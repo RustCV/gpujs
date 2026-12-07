@@ -34,11 +34,13 @@ jobs:
 
       - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.1'
 
       - name: Install workspace dependencies
         run: npm ci
 
-      - name: Build WASM core, TypeScript SDK, Website & embedded Playground
+      - name: Build WASM core, TypeScript SDK, Docs, Website & Playground
         run: npm run build:wasm && npm run build:sdk && npm run build:site
 
       - name: Upload GitHub Pages artifact
