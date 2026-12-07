@@ -101,7 +101,7 @@ impl CullingSystem {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.cull_instances_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/compute/cull_instances.wgsl").into(),
+                crate::include_wgsl!("compute/cull_instances.wgsl").into(),
             ),
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

@@ -404,7 +404,7 @@ impl ShadowSystem {
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.shadow_depth_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/shadow_depth.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::include_wgsl!("shadow_depth.wgsl").into()),
         });
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

@@ -157,7 +157,7 @@ impl IblGenerator {
         let equirect_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.ibl_equirect_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/compute/ibl_equirect_to_cube.wgsl").into(),
+                crate::include_wgsl!("compute/ibl_equirect_to_cube.wgsl").into(),
             ),
         });
         let equirect_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -209,7 +209,7 @@ impl IblGenerator {
         let irradiance_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.ibl_irradiance_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/compute/ibl_irradiance.wgsl").into(),
+                crate::include_wgsl!("compute/ibl_irradiance.wgsl").into(),
             ),
         });
         let irradiance_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -273,7 +273,7 @@ impl IblGenerator {
         let prefilter_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.ibl_prefilter_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/compute/ibl_prefilter.wgsl").into(),
+                crate::include_wgsl!("compute/ibl_prefilter.wgsl").into(),
             ),
         });
         let prefilter_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -346,7 +346,7 @@ impl IblGenerator {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.ibl_brdf_lut_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/compute/ibl_brdf_lut.wgsl").into(),
+                crate::include_wgsl!("compute/ibl_brdf_lut.wgsl").into(),
             ),
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

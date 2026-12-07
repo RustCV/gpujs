@@ -49,7 +49,7 @@ impl DebugOverlay {
         depth_format: wgpu::TextureFormat,
     ) -> Self {
         let wgsl = shaders
-            .preprocess_source("debug_lines.wgsl", include_str!("../shaders/debug_lines.wgsl"), &[])
+            .preprocess_source("debug_lines.wgsl", crate::include_wgsl!("debug_lines.wgsl"), &[])
             .expect("debug_lines.wgsl must preprocess cleanly");
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.debug_lines_wgsl"),

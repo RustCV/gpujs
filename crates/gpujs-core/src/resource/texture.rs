@@ -127,7 +127,7 @@ impl TextureManager {
 
         let mipmap_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.mipmap_blit_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/mipmap_blit.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::include_wgsl!("mipmap_blit.wgsl").into()),
         });
         let mipmap_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("gpujs.mipmap_blit_pl"),

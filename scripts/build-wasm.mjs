@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants as zlibConst, gzipSync } from 'node:zlib';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
@@ -18,17 +18,25 @@ function hasCommand(cmd) {
   }
 }
 
-function run(cmd, cwd = rootDir) {
+function run(cmd, cwd = rootDir, extraEnv = {}) {
   console.log(`> ${cmd}`);
-  execSync(cmd, { cwd, stdio: 'inherit' });
+  execSync(cmd, { cwd, stdio: 'inherit', env: { ...process.env, ...extraEnv } });
 }
 
 mkdirSync(outDir, { recursive: true });
 
+// Enable WASM SIMD128 for faster CPU math/BVH/image decoding (universally supported by all WebGPU browsers).
+const existingRustFlags = process.env.RUSTFLAGS ? `${process.env.RUSTFLAGS} ` : '';
+const wasmEnv = { RUSTFLAGS: `${existingRustFlags}-C target-feature=+simd128` };
+
 if (hasCommand('wasm-pack')) {
-  run(`wasm-pack build "${wasmCrateDir}" --target web --release --out-dir "${outDir}" --out-name gpujs_wasm`);
+  run(
+    `wasm-pack build "${wasmCrateDir}" --target web --release --out-dir "${outDir}" --out-name gpujs_wasm`,
+    rootDir,
+    wasmEnv,
+  );
 } else if (hasCommand('wasm-bindgen')) {
-  run('cargo build -p gpujs-wasm --target wasm32-unknown-unknown --release');
+  run('cargo build -p gpujs-wasm --target wasm32-unknown-unknown --release', rootDir, wasmEnv);
   const rawWasm = resolve(rootDir, 'target/wasm32-unknown-unknown/release/gpujs_wasm.wasm');
   run(`wasm-bindgen --target web --out-dir "${outDir}" --out-name gpujs_wasm "${rawWasm}"`);
 } else {
@@ -50,13 +58,22 @@ for (const junk of ['.gitignore', 'package.json']) {
 }
 if (existsSync(wasmFile)) {
   if (!hasCommand('wasm-pack') && hasCommand('wasm-opt')) {
-    run(`wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int "${wasmFile}" -o "${wasmFile}"`);
+    run(
+      `wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-simd --strip-debug --strip-producers --converge "${wasmFile}" -o "${wasmFile}"`,
+    );
   }
+  const rawBuf = readFileSync(wasmFile);
   const rawBytes = statSync(wasmFile).size;
-  const gzipBytes = gzipSync(readFileSync(wasmFile), { level: 9 }).length;
+  const gzipBytes = gzipSync(rawBuf, { level: 9 }).length;
+  const brotliBytes = brotliCompressSync(rawBuf, {
+    params: { [zlibConst.BROTLI_PARAM_QUALITY]: 11 },
+  }).length;
   const rawKb = (rawBytes / 1024).toFixed(1);
   const gzipKb = (gzipBytes / 1024).toFixed(1);
-  console.log(`\n[gpujs wasm budget] raw=${rawKb} KB | gzip=${gzipKb} KB (Constitution ceiling: 500.0 KB)`);
+  const brKb = (brotliBytes / 1024).toFixed(1);
+  console.log(
+    `\n[gpujs wasm budget] raw=${rawKb} KB | gzip-9=${gzipKb} KB | brotli-11=${brKb} KB (Constitution ceiling: 500.0 KB gzip)`,
+  );
   if (gzipBytes > 500 * 1024) {
     console.warn(`WARNING: WASM gzip size (${gzipKb} KB) exceeded 500 KB Constitution ceiling!`);
   }

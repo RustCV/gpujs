@@ -128,9 +128,13 @@ async function bootstrap() {
   const benchBoardMeta = document.getElementById('bench-board-meta') as HTMLSpanElement;
   const benchBoardBody = document.getElementById('bench-board-body') as HTMLTableSectionElement;
 
+  const sharedWasmMeta = document
+    .querySelector<HTMLMetaElement>('meta[name="gpujs-wasm-url"]')
+    ?.getAttribute('content');
   const renderer = await WebGPURenderer.create(gpuCanvas, {
     autoResize: true,
     maxDevicePixelRatio: 2,
+    ...(sharedWasmMeta ? { wasmUrl: new URL(sharedWasmMeta, window.location.href) } : {}),
   });
   renderer.onDeviceLost((err) => showError(err));
 

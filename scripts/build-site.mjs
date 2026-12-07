@@ -3,6 +3,8 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { dedupeSiteWasmAndInjectPreload } from './site-wasm-opt.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
 const websiteDir = resolve(rootDir, 'apps/website');
@@ -34,6 +36,16 @@ cpSync(playgroundDist, embeddedPlayground, { recursive: true });
 // 4. Add .nojekyll and CNAME (`gpujs.org`) for GitHub Pages custom domain deployment
 writeFileSync(resolve(websiteDist, '.nojekyll'), '');
 writeFileSync(resolve(websiteDist, 'CNAME'), 'gpujs.org\n');
+
+// 5. Inject parallel `<link rel="preload">` for `.wasm` and deduplicate Playground's copy
+// so Homepage -> Playground shares 100% browser WASM cache (0 KB repeat download!).
+const opt = dedupeSiteWasmAndInjectPreload(websiteDist);
+if (opt.wasmFile) {
+  const savedKb = (opt.removedDuplicateBytes / 1024).toFixed(1);
+  console.log(
+    `[gpujs site] WASM preload injected + Playground deduped (${opt.wasmFile}, saved ${savedKb} KB duplicate)`,
+  );
+}
 
 console.log(`\n[gpujs site] Unified static bundle ready for GitHub Pages at:\n  ${websiteDist}`);
 console.log(`  - Landing page : ${websiteDist}/index.html`);

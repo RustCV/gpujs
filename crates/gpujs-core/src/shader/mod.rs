@@ -12,9 +12,21 @@
 //! - **Conditional gating**: `#import` directives inside inactive `#ifdef`/`#ifndef` branches
 //!   are completely skipped and neither resolved nor marked as included.
 
+mod minify;
+
 use std::collections::{HashMap, HashSet};
 
 use crate::error::{GpuJsError, GpuJsResult};
+
+pub use minify::minify_wgsl;
+
+/// Includes a compile-time minified WGSL shader emitted by `build.rs` into `$OUT_DIR/shaders/`.
+#[macro_export]
+macro_rules! include_wgsl {
+    ($rel:expr) => {
+        include_str!(concat!(env!("OUT_DIR"), "/shaders/", $rel))
+    };
+}
 
 /// Zero-dependency WGSL module registry & preprocessor supporting `#import "path"` and
 /// nested `#ifdef` / `#ifndef` / `#else` / `#endif` directives without pulling `naga_oil`
@@ -39,11 +51,11 @@ impl ShaderRegistry {
     /// (`common/frame.wgsl`, `common/brdf.wgsl`, `pbr.wgsl`, and `skybox.wgsl`).
     pub fn with_builtins() -> Self {
         let mut reg = Self::new();
-        reg.register("common/frame.wgsl", include_str!("../shaders/common/frame.wgsl"));
-        reg.register("common/brdf.wgsl", include_str!("../shaders/common/brdf.wgsl"));
-        reg.register("common/shadow.wgsl", include_str!("../shaders/common/shadow.wgsl"));
-        reg.register("pbr.wgsl", include_str!("../shaders/pbr.wgsl"));
-        reg.register("skybox.wgsl", include_str!("../shaders/skybox.wgsl"));
+        reg.register("common/frame.wgsl", crate::include_wgsl!("common/frame.wgsl"));
+        reg.register("common/brdf.wgsl", crate::include_wgsl!("common/brdf.wgsl"));
+        reg.register("common/shadow.wgsl", crate::include_wgsl!("common/shadow.wgsl"));
+        reg.register("pbr.wgsl", crate::include_wgsl!("pbr.wgsl"));
+        reg.register("skybox.wgsl", crate::include_wgsl!("skybox.wgsl"));
         reg
     }
 
@@ -240,5 +252,40 @@ mod tests {
             .preprocess_source("broken.wgsl", "#ifdef X\nconst A = 1;", &["X"])
             .unwrap_err();
         assert_eq!(err.code(), "SHADER_COMPILATION_ERROR");
+    }
+
+    #[test]
+    fn minify_wgsl_strips_comments_preserves_directives_and_gpujs_markers() {
+        let src = r#"
+            // Top-level pedagogical comment
+            #import "common/frame.wgsl"
+
+            /* Multi-line
+               block comment */
+            #ifdef PBR_HOOKS
+            // __GPUJS_PBR_HOOK_FUNCTIONS__
+            #endif
+
+            fn foo(a: f32) -> f32 { // inline comment
+                return a * 2.0;
+            }
+        "#;
+        let min = minify_wgsl(src);
+        assert!(!min.contains("pedagogical"));
+        assert!(!min.contains("Multi-line"));
+        assert!(!min.contains("inline comment"));
+        assert!(min.contains("#import \"common/frame.wgsl\""));
+        assert!(min.contains("#ifdef PBR_HOOKS"));
+        assert!(min.contains("// __GPUJS_PBR_HOOK_FUNCTIONS__"));
+        assert!(min.contains("#endif"));
+        assert!(min.contains("fn foo(a: f32) -> f32 {"));
+        assert!(min.contains("return a * 2.0;"));
+        assert!(min.len() < src.len() / 2);
+
+        // Verify built-in pbr.wgsl embedded into binary is actually minified while preserving marker
+        let reg = ShaderRegistry::with_builtins();
+        let pbr = reg.preprocess("pbr.wgsl", &["HDR_OUTPUT", "PBR_HOOKS"]).unwrap();
+        assert!(pbr.contains("// __GPUJS_PBR_HOOK_FUNCTIONS__"));
+        assert!(!pbr.contains("Cook-Torrance"));
     }
 }

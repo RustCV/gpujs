@@ -153,7 +153,7 @@ impl GpuPickingSystem {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.picking_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/picking.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::include_wgsl!("picking.wgsl").into()),
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("gpujs.picking_pipeline_layout"),

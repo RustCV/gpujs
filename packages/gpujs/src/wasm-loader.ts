@@ -155,7 +155,9 @@ export interface WasmEngineHandle {
  */
 export interface WasmModule {
   /** Instantiates the `.wasm` binary and returns its exported `WebAssembly.Memory`. */
-  default: (input?: string | URL) => Promise<{ memory: WebAssembly.Memory }>;
+  default: (
+    input?: string | URL | { module_or_path: string | URL },
+  ) => Promise<{ memory: WebAssembly.Memory }>;
   WasmEngine: {
     /** Asynchronously initializes the WebGPU adapter, device, surface, and engine pipelines. */
     create(
@@ -196,7 +198,9 @@ export function loadWasmModule(wasmUrl?: string | URL): Promise<LoadedWasm> {
   if (!wasmInitPromise) {
     wasmInitPromise = (async () => {
       const mod = (await import('../wasm/gpujs_wasm.js')) as unknown as WasmModule;
-      const initOut = await mod.default(wasmUrl);
+      const initOut = await (wasmUrl !== undefined
+        ? mod.default({ module_or_path: wasmUrl })
+        : mod.default());
       return { module: mod, memory: initOut.memory };
     })();
   }

@@ -317,7 +317,7 @@ impl Engine {
 
         let basic_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.basic_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/basic.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::include_wgsl!("basic.wgsl").into()),
         });
 
         let pbr_wgsl = shaders

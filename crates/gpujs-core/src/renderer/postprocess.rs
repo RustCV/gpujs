@@ -285,18 +285,18 @@ impl PostProcessSystem {
         let ds_mod = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.bloom_downsample_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/post/bloom_downsample.wgsl").into(),
+                crate::include_wgsl!("post/bloom_downsample.wgsl").into(),
             ),
         });
         let us_mod = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.bloom_upsample_wgsl"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../shaders/post/bloom_upsample.wgsl").into(),
+                crate::include_wgsl!("post/bloom_upsample.wgsl").into(),
             ),
         });
         let tm_mod = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.tonemap_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/post/tonemap.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(crate::include_wgsl!("post/tonemap.wgsl").into()),
         });
 
         let downsample_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
