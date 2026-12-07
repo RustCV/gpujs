@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>gpujs Playground — Week 1 Reverse-Z Foundation</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0f121a; color: #e6edf3; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+      #canvas { width: 100%; height: 100%; display: block; }
+      #hud {
+        position: fixed; top: 16px; left: 16px; padding: 14px 16px;
+        background: rgba(15, 18, 26, 0.82); backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px;
+        display: flex; flex-direction: column; gap: 10px; min-width: 260px;
+        font-size: 13px;
+      }
+      #hud h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+      #hud .meta { color: #8b949e; font-size: 12px; }
+      #hud label { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+      #error-banner {
+        display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
+        background: rgba(15, 18, 26, 0.94); padding: 24px;
+      }
+      #error-banner .card {
+        max-width: 520px; padding: 24px; border-radius: 12px;
+        border: 1px solid rgba(248, 81, 73, 0.45); background: #161b22;
+      }
+      #error-banner h2 { color: #f85149; margin-bottom: 8px; font-size: 18px; }
+      #error-banner code { display: inline-block; margin-top: 8px; color: #ffa657; }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas"></canvas>
+    <div id="hud">
+      <div>
+        <h1>gpujs — Spec 001 Demo</h1>
+        <div class="meta" id="stats">Initializing WebGPU...</div>
+      </div>
+      <label>
+        <span>Show Parent Hierarchy</span>
+        <input type="checkbox" id="toggle-visible" checked />
+      </label>
+      <label>
+        <span>Show Layer 2 Ring</span>
+        <input type="checkbox" id="toggle-layer2" />
+      </label>
+      <label>
+        <span>Orthographic Camera</span>
+        <input type="checkbox" id="toggle-ortho" />
+      </label>
+    </div>
+    <div id="error-banner">
+      <div class="card">
+        <h2>WebGPU Initialization Failed</h2>
+        <p id="error-message"></p>
+        <code id="error-code"></code>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

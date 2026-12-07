@@ -1,0 +1,18 @@
+{
+  "name": "gpujs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "build:sdk": "npm --workspace packages/gpujs run build",
+    "build:playground": "npm --workspace apps/playground run build",
+    "build": "npm run build:wasm && npm run build:sdk && npm run build:playground",
+    "typecheck": "npm --workspace packages/gpujs run typecheck && npm --workspace apps/playground run typecheck",
+    "dev": "npm --workspace apps/playground run dev"
+  }
+}

@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/gpujs-core",
+    "crates/gpujs-native",
+    "crates/gpujs-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/RustCV/gpujs"
+
+[workspace.dependencies]
+wgpu = "31.0.1"
+glam = { version = "0.34.3", features = ["bytemuck"] }
+bytemuck = { version = "1", features = ["derive"] }
+slotmap = "1"
+thiserror = "2"
+log = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+winit = "0.30"
+pollster = "1.0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+[profile.release]
+lto = true
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

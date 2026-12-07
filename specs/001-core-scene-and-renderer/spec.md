@@ -1,6 +1,6 @@
 # Feature Spec: 001 Core Scene Graph, Renderer & Dual-Target Runtime
 
-- **Status**: Approved
+- **Status**: Implemented
 - **Milestone**: v0.1 / Week 1
 - **Related ADRs**: ADR-001, ADR-002, ADR-003, ADR-007, ADR-008, ADR-009, ADR-010
 

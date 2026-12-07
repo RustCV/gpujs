@@ -1,0 +1,14 @@
+[package]
+name = "gpujs-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+wgpu.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+slotmap.workspace = true
+thiserror.workspace = true
+log.workspace = true
