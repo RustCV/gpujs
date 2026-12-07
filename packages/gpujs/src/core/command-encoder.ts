@@ -51,6 +51,8 @@ export const Opcode = {
   ATTACH_MESH: 0x22,
   /** Detach mesh rendering state from a node. */
   DETACH_MESH: 0x23,
+  /** Update `castShadow` / `receiveShadow` flags on an attached mesh (`[nodeId: u32, flags: u32]`, 8B). */
+  SET_MESH_FLAGS: 0x24,
 
   /** Destroy a GPU texture (`[texId: u32]`, 4B). */
   DESTROY_TEXTURE: 0x31,
@@ -71,6 +73,8 @@ export const Opcode = {
   DESTROY_LIGHT: 0x42,
   /** Set HDR IBL environment intensity and azimuth rotation (`[intensity: f32, rotation: f32]`, 8B). */
   SET_ENV_PARAMS: 0x43,
+  /** Configure directional light Reverse-Z shadow map size, ortho bounds, and biases (`40B`). */
+  SET_LIGHT_SHADOW: 0x44,
 
   /** Allocate a zero-copy `InstancedPool` in WASM linear memory and GPU storage buffers (`24B`). */
   CREATE_INSTANCED_POOL: 0x50,
@@ -85,6 +89,8 @@ export const Opcode = {
   /** Destroy an instanced pool and release its GPU & WASM backing buffers (`[poolId: u32]`, 4B). */
   DESTROY_INSTANCED_POOL: 0x55,
 
+  /** Update global HDR/MSAA/Bloom/ToneMapping configuration (`32B`). */
+  SET_RENDER_CONFIG: 0x60,
   /** Toggle frozen GPU culling frustum + wireframe overlay (`[enabled: u32]`, 4B). */
   SET_FREEZE_CULLING: 0x61,
 } as const;

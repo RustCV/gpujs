@@ -7,7 +7,9 @@
 
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
-use slotmap::{SlotMap, new_key_type};
+use slotmap::{SecondaryMap, SlotMap, new_key_type};
+
+use crate::renderer::shadow::DirectionalShadowConfig;
 
 new_key_type! {
     /// Generational handle to a `LightRecord` inside `LightPool`.
@@ -142,6 +144,7 @@ const _: () = {
 #[derive(Debug, Default)]
 pub struct LightPool {
     lights: SlotMap<LightKey, LightRecord>,
+    shadow_configs: SecondaryMap<LightKey, DirectionalShadowConfig>,
 }
 
 impl LightPool {
@@ -160,8 +163,50 @@ impl LightPool {
         self.lights.get_mut(key)
     }
 
+    /// Assigns directional shadow map parameters to a light key.
+    pub fn set_shadow_config(&mut self, key: LightKey, config: DirectionalShadowConfig) {
+        if self.lights.contains_key(key) {
+            self.shadow_configs.insert(key, config.sanitized());
+        }
+    }
+
+    /// Returns the shadow configuration for `key`, falling back to `DirectionalShadowConfig::default()`.
+    pub fn shadow_config(&self, key: LightKey) -> DirectionalShadowConfig {
+        self.shadow_configs
+            .get(key)
+            .copied()
+            .unwrap_or_default()
+            .sanitized()
+    }
+
+    /// Returns the primary enabled shadow-casting directional light's `(direction_toward_light, config)`,
+    /// matching the exact light granted `shadow_idx = 0.0` during [`LightPool::pack_gpu`].
+    pub fn primary_shadow_caster(&self) -> Option<(Vec3, DirectionalShadowConfig)> {
+        let mut dir_count = 0usize;
+        for (key, light) in &self.lights {
+            if !light.enabled {
+                continue;
+            }
+            if let LightKind::Directional {
+                direction,
+                cast_shadow,
+                ..
+            } = light.kind
+            {
+                if dir_count < MAX_DIRECTIONAL_LIGHTS {
+                    dir_count += 1;
+                    if cast_shadow {
+                        return Some((direction.normalize_or(Vec3::Y), self.shadow_config(key)));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Removes a light from the pool, returning `true` if it existed.
     pub fn remove(&mut self, key: LightKey) -> bool {
+        self.shadow_configs.remove(key);
         self.lights.remove(key).is_some()
     }
 
@@ -195,6 +240,7 @@ impl LightPool {
         let mut punctual_count = 0usize;
         let mut dir_overflow = 0usize;
         let mut punctual_overflow = 0usize;
+        let mut shadow_assigned = false;
 
         for (_, light) in &self.lights {
             if !light.enabled {
@@ -209,14 +255,15 @@ impl LightPool {
                 } => {
                     if dir_count < MAX_DIRECTIONAL_LIGHTS {
                         let toward = direction.normalize_or(Vec3::Y);
+                        let shadow_idx = if cast_shadow && !shadow_assigned {
+                            shadow_assigned = true;
+                            0.0
+                        } else {
+                            -1.0
+                        };
                         out.dir_lights[dir_count] = DirectionalLightGpu {
                             direction_intensity: [toward.x, toward.y, toward.z, intensity.max(0.0)],
-                            color_shadow_idx: [
-                                color.x,
-                                color.y,
-                                color.z,
-                                if cast_shadow && dir_count == 0 { 0.0 } else { -1.0 },
-                            ],
+                            color_shadow_idx: [color.x, color.y, color.z, shadow_idx],
                         };
                         dir_count += 1;
                     } else {

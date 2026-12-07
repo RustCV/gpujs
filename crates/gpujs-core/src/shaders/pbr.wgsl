@@ -45,6 +45,7 @@
 
 #import "common/frame.wgsl"
 #import "common/brdf.wgsl"
+#import "common/shadow.wgsl"
 
 // Per-material PBR parameters and mode flags.
 // Rust correspondence: `PbrMaterialUniformGpu` in `crates/gpujs-core/src/resource/material.rs`.
@@ -114,6 +115,7 @@ struct VertexOutput {
     @location(2) world_tangent: vec4<f32>,
     @location(3) uv: vec2<f32>,
     @location(4) instance_color: vec4<f32>,
+    @location(5) @interpolate(flat) mesh_flags: u32,
 };
 
 @vertex
@@ -136,6 +138,7 @@ fn vs_main(in: VertexInput) -> VertexOutput {
     out.world_tangent = vec4<f32>(world_tangent_xyz, in.tangent.w);
     out.uv = in.uv;
     out.instance_color = obj.base_color;
+    out.mesh_flags = obj.ids.z;
     return out;
 }
 
@@ -238,12 +241,18 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location
     // Accumulator for direct outgoing radiance L_o from all analytical lights.
     var lo = vec3<f32>(0.0);
 
-    // Directional Lights (up to 4): infinite-distance parallel rays, no attenuation.
+    // Directional Lights (up to 4): infinite-distance parallel rays, no distance attenuation.
+    // Primary shadow-casting directional light (`color_shadow_idx.w >= 0.0`) modulates radiance
+    // by Reverse-Z hardware PCF shadow visibility.
     let dir_count = min(lights.counts.x, 4u);
     for (var i = 0u; i < dir_count; i = i + 1u) {
         let dl = lights.dir_lights[i];
         let l = normalize(dl.direction_intensity.xyz);
-        let radiance = dl.color_shadow_idx.rgb * dl.direction_intensity.w;
+        var shadow_vis = 1.0;
+        if (dl.color_shadow_idx.w >= 0.0) {
+            shadow_vis = evaluate_directional_shadow(in.world_pos, geom_n, in.mesh_flags);
+        }
+        let radiance = dl.color_shadow_idx.rgb * dl.direction_intensity.w * shadow_vis;
         lo += evaluate_brdf(n, v, l, base_color.rgb, metallic, roughness, f0) * radiance;
     }
 

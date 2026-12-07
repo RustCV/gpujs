@@ -27,6 +27,12 @@
 //       from `ibl_brdf_lut.wgsl`.
 //   - @group(0) @binding(5) : `ibl_sampler` (`sampler`)
 //       Trilinear clamp-to-edge filtering sampler shared across all IBL lookups.
+//   - @group(0) @binding(6) : `shadow` (`ShadowUniform`, uniform, 80 B)
+//       Directional light Reverse-Z orthographic matrix & bias parameters.
+//   - @group(0) @binding(7) : `shadow_map` (`texture_depth_2d`)
+//       Active directional `Depth32Float` shadow map (or 1x1 neutral fallback).
+//   - @group(0) @binding(8) : `shadow_sampler` (`sampler_comparison`)
+//       Hardware `GreaterEqual` linear PCF comparison sampler.
 //
 // Alignment rationale:
 //   Every struct packs scalar fields into `vec4<f32>` / `vec4<u32>` slots and
@@ -122,6 +128,17 @@ struct ObjectGpuData {
     ids: vec4<u32>,
 };
 
+// Directional shadow map projection and Reverse-Z bias uniform.
+// Rust correspondence: `ShadowUniformGpu` in `crates/gpujs-core/src/renderer/shadow.rs`.
+// Size: 80 bytes (16-byte aligned; compile-time asserted in Rust):
+//   offset  0..64 : light_view_proj — Reverse-Z orthographic light-space matrix
+//   offset 64..80 : bias_params     — x = depth_bias, y = world normal bias,
+//                                     z = 1 / shadow_map_size, w = enabled (0 or 1)
+struct ShadowUniform {
+    light_view_proj: mat4x4<f32>,
+    bias_params: vec4<f32>,
+};
+
 @group(0) @binding(0)
 var<uniform> frame: FrameUniform;
 
@@ -139,6 +156,15 @@ var ibl_brdf_lut: texture_2d<f32>;
 
 @group(0) @binding(5)
 var ibl_sampler: sampler;
+
+@group(0) @binding(6)
+var<uniform> shadow: ShadowUniform;
+
+@group(0) @binding(7)
+var shadow_map: texture_depth_2d;
+
+@group(0) @binding(8)
+var shadow_sampler: sampler_comparison;
 
 // Rotates a 3D direction vector around the world +Y axis by `angle` radians.
 // Used by `pbr.wgsl` and `skybox.wgsl` to rotate the IBL environment map and

@@ -273,9 +273,16 @@ pub struct InstancedPoolRecord {
     pub indirect_args_buf: wgpu::Buffer,
     /// 144-byte `CullParamsGpu` uniform buffer (`@binding(0)` in cull pass).
     pub cull_params_buf: wgpu::Buffer,
+    /// Dedicated 20-byte `DrawIndexedIndirectArgs` buffer for `ShadowMapPass` light-frustum culling
+    /// so `queue.write_buffer` never races with main-camera culling inside the same command encoder.
+    pub shadow_indirect_args_buf: wgpu::Buffer,
+    /// Dedicated 144-byte `CullParamsGpu` uniform buffer for `ShadowMapPass` light-frustum culling.
+    pub shadow_cull_params_buf: wgpu::Buffer,
 
     /// Pre-built compute-pass bind group covering bindings `0..=7` of `cull_instances.wgsl`.
     pub cull_bind_group: wgpu::BindGroup,
+    /// Pre-built compute-pass bind group for shadow-pass light-frustum culling.
+    pub shadow_cull_bind_group: wgpu::BindGroup,
     /// Pre-built render-pass `@group(2)` bind group binding `assembled_gpu_data_buf` and `visible_indices_buf`.
     pub render_group2_bind_group: wgpu::BindGroup,
 
@@ -364,7 +371,10 @@ impl InstancedPoolRecord {
             visible_indices_buf: buffers.visible_indices_buf,
             indirect_args_buf: buffers.indirect_args_buf,
             cull_params_buf: buffers.cull_params_buf,
+            shadow_indirect_args_buf: buffers.shadow_indirect_args_buf,
+            shadow_cull_params_buf: buffers.shadow_cull_params_buf,
             cull_bind_group: buffers.cull_bind_group,
+            shadow_cull_bind_group: buffers.shadow_cull_bind_group,
             render_group2_bind_group: buffers.render_group2_bind_group,
             readback_bufs,
             readback_states,
@@ -471,45 +481,69 @@ impl InstancedPoolRecord {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-
-        let cull_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("gpujs.pool_cull_bg"),
-            layout: cull_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: cull_params_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: raw_transform_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: color_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: user_data_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: flags_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: assembled_gpu_data_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: visible_indices_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: indirect_args_buf.as_entire_binding(),
-                },
-            ],
+        let shadow_indirect_args_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpujs.pool_shadow_indirect_args"),
+            size: std::mem::size_of::<DrawIndexedIndirectArgs>() as u64,
+            usage: wgpu::BufferUsages::INDIRECT
+                | wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
+        let shadow_cull_params_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpujs.pool_shadow_cull_params"),
+            size: std::mem::size_of::<CullParamsGpu>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let make_cull_bg =
+            |label: &str, params: &wgpu::Buffer, indirect: &wgpu::Buffer| {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some(label),
+                    layout: cull_bgl,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: params.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: raw_transform_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: color_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: user_data_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: flags_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: assembled_gpu_data_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 6,
+                            resource: visible_indices_buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 7,
+                            resource: indirect.as_entire_binding(),
+                        },
+                    ],
+                })
+            };
+        let cull_bind_group =
+            make_cull_bg("gpujs.pool_cull_bg", &cull_params_buf, &indirect_args_buf);
+        let shadow_cull_bind_group = make_cull_bg(
+            "gpujs.pool_shadow_cull_bg",
+            &shadow_cull_params_buf,
+            &shadow_indirect_args_buf,
+        );
 
         let render_group2_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("gpujs.pool_group2_render_bg"),
@@ -535,7 +569,10 @@ impl InstancedPoolRecord {
             visible_indices_buf,
             indirect_args_buf,
             cull_params_buf,
+            shadow_indirect_args_buf,
+            shadow_cull_params_buf,
             cull_bind_group,
+            shadow_cull_bind_group,
             render_group2_bind_group,
         }
     }
@@ -575,7 +612,10 @@ impl InstancedPoolRecord {
         self.visible_indices_buf = buffers.visible_indices_buf;
         self.indirect_args_buf = buffers.indirect_args_buf;
         self.cull_params_buf = buffers.cull_params_buf;
+        self.shadow_indirect_args_buf = buffers.shadow_indirect_args_buf;
+        self.shadow_cull_params_buf = buffers.shadow_cull_params_buf;
         self.cull_bind_group = buffers.cull_bind_group;
+        self.shadow_cull_bind_group = buffers.shadow_cull_bind_group;
         self.render_group2_bind_group = buffers.render_group2_bind_group;
         self.capacity = new_capacity;
 
@@ -724,7 +764,10 @@ struct PoolGpuBuffers {
     visible_indices_buf: wgpu::Buffer,
     indirect_args_buf: wgpu::Buffer,
     cull_params_buf: wgpu::Buffer,
+    shadow_indirect_args_buf: wgpu::Buffer,
+    shadow_cull_params_buf: wgpu::Buffer,
     cull_bind_group: wgpu::BindGroup,
+    shadow_cull_bind_group: wgpu::BindGroup,
     render_group2_bind_group: wgpu::BindGroup,
 }
 

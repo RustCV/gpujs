@@ -37,9 +37,12 @@
 
 pub mod culling;
 pub mod debug_overlay;
+pub mod graph;
 pub mod hdr;
 pub mod ibl;
 pub mod mega_buffer;
+pub mod postprocess;
+pub mod shadow;
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
@@ -55,9 +58,17 @@ use crate::loader::gltf_loader::{GltfImportResult, load_glb_into_engine};
 use crate::math::extract_frustum_planes_reverse_z;
 use crate::renderer::culling::CullingSystem;
 use crate::renderer::debug_overlay::DebugOverlay;
+use crate::renderer::graph::{
+    HDR_COLOR_FORMAT, PassBuilder, RenderConfig, RenderGraph, RenderPassNode, RenderTargets,
+    RenderTargetsKey,
+};
 use crate::renderer::hdr::decode_radiance_hdr;
 use crate::renderer::ibl::{EnvironmentMap, IblGenerator};
 use crate::renderer::mega_buffer::{GeometrySlice, MegaBuffer};
+use crate::renderer::postprocess::PostProcessSystem;
+use crate::renderer::shadow::{
+    ShadowSystem, ShadowUniformGpu, compute_directional_light_view_proj,
+};
 use crate::resource::{
     AlphaMode, BasicMaterialData, CameraKey, CullMode, GeometryKey, MaterialKey, MaterialRecord,
     MeshAttachment, PbrMaterialDesc, PbrMaterialUniformGpu, TextureColorSpace, TextureKey,
@@ -152,8 +163,10 @@ struct PipelineKey {
     alpha_mode: AlphaMode,
     /// Back-face, front-face, or disabled (`None`, double-sided) rasterizer culling.
     cull_mode: CullMode,
-    /// Color attachment pixel format of the target surface or headless texture.
+    /// Color attachment pixel format (`Rgba16Float` HDR target).
     color_format: wgpu::TextureFormat,
+    /// Active MSAA sample count (`1` or `4`).
+    sample_count: u32,
 }
 
 /// Platform-agnostic core `wgpu` rendering engine driving both Native and WebGPU/WASM targets.
@@ -171,8 +184,10 @@ pub struct Engine {
     width: u32,
     /// Current viewport height in physical pixels (`0` when minimized).
     height: u32,
-    /// Lazily (re-)allocated Reverse-Z `Depth32Float` texture view matching `(width, height)`.
-    depth_view: Option<wgpu::TextureView>,
+    /// Global HDR/MSAA/Bloom/ToneMap rendering configuration (`FR-003..FR-005`).
+    render_config: RenderConfig,
+    /// Lazily (re-)allocated transient HDR/MSAA/Depth/Bloom attachments matching `(width, height, config)`.
+    render_targets: Option<RenderTargets>,
 
     /// Hierarchical scene graph, cameras, lights, and background/environment settings.
     pub scene: Scene,
@@ -198,8 +213,14 @@ pub struct Engine {
 
     /// Compute frustum-culling & indirect-draw pipeline.
     culling_system: CullingSystem,
+    /// Reverse-Z directional shadow map pipelines, fallback texture, and comparison sampler.
+    shadow_system: ShadowSystem,
+    /// Physical Mipmap Bloom and ACES/AgX/None ToneMap composite pipelines.
+    postprocess: PostProcessSystem,
     /// Wireframe debug renderer visualizing the frozen culling frustum.
     debug_overlay: DebugOverlay,
+    /// Tracks whether `group0_bind_group` currently binds the real shadow map (`true`) or `1x1` dummy (`false`).
+    group0_using_real_shadow: bool,
     /// When `true`, compute culling tests against `frozen_frustum` instead of the live camera.
     freeze_culling: bool,
     /// Captured `(frustum_planes, inv_view_proj)` snapshot while `freeze_culling` is active.
@@ -209,10 +230,12 @@ pub struct Engine {
 
     /// Compiled WGSL module for `basic.wgsl`.
     basic_shader_module: wgpu::ShaderModule,
-    /// Preprocessed and compiled WGSL module for `pbr.wgsl`.
+    /// Preprocessed and compiled WGSL module for `pbr.wgsl` (`#define HDR_OUTPUT`).
     pbr_shader_module: wgpu::ShaderModule,
-    /// Dedicated fullscreen-triangle HDR skybox pipeline (Reverse-Z `z = 0.0`, `GreaterEqual`).
-    skybox_pipeline: wgpu::RenderPipeline,
+    /// Fullscreen-triangle HDR skybox pipeline for `sample_count = 1`.
+    skybox_pipeline_1x: wgpu::RenderPipeline,
+    /// Fullscreen-triangle HDR skybox pipeline for `sample_count = 4`.
+    skybox_pipeline_4x: wgpu::RenderPipeline,
 
     /// `@group(0)` layout: `FrameUniformGpu` + `LightUniformBufferGpu` + IBL textures & sampler.
     group0_layout: wgpu::BindGroupLayout,
@@ -276,7 +299,7 @@ impl Engine {
         });
 
         let pbr_wgsl = shaders
-            .preprocess("pbr.wgsl", &[])
+            .preprocess("pbr.wgsl", &["HDR_OUTPUT"])
             .expect("built-in pbr.wgsl must preprocess cleanly");
         let pbr_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.pbr_wgsl"),
@@ -284,7 +307,7 @@ impl Engine {
         });
 
         let skybox_wgsl = shaders
-            .preprocess("skybox.wgsl", &[])
+            .preprocess("skybox.wgsl", &["HDR_OUTPUT"])
             .expect("built-in skybox.wgsl must preprocess cleanly");
         let skybox_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.skybox_wgsl"),
@@ -353,6 +376,34 @@ impl Engine {
                     binding: 5,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(
+                            std::mem::size_of::<ShadowUniformGpu>() as u64,
+                        ),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
             ],
@@ -462,41 +513,49 @@ impl Engine {
             bind_group_layouts: &[Some(&group0_layout)],
             immediate_size: 0,
         });
-        let skybox_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("gpujs.skybox_pipeline"),
-            layout: Some(&skybox_pl),
-            vertex: wgpu::VertexState {
-                module: &skybox_shader_module,
-                entry_point: Some("vs_skybox"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: Self::DEPTH_FORMAT,
-                depth_write_enabled: Some(false),
-                // Drawn at z=0.0 (Reverse-Z far plane); only shades untouched background pixels!
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: wgpu::StencilState::default(),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &skybox_shader_module,
-                entry_point: Some("fs_skybox"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: color_format,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_skybox_pipeline = |sample_count: u32, label: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&skybox_pl),
+                vertex: wgpu::VertexState {
+                    module: &skybox_shader_module,
+                    entry_point: Some("vs_skybox"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: Self::DEPTH_FORMAT,
+                    depth_write_enabled: Some(false),
+                    // Drawn at z=0.0 (Reverse-Z far plane); only shades untouched background pixels!
+                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count: sample_count,
+                    mask: !0,
+                    alpha_to_coverage_enabled: false,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &skybox_shader_module,
+                    entry_point: Some("fs_skybox"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: HDR_COLOR_FORMAT,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let skybox_pipeline_1x = make_skybox_pipeline(1, "gpujs.skybox_pipeline_1x");
+        let skybox_pipeline_4x = make_skybox_pipeline(4, "gpujs.skybox_pipeline_4x");
 
         let frame_uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("gpujs.frame_uniform_buf"),
@@ -511,6 +570,9 @@ impl Engine {
             mapped_at_creation: false,
         });
 
+        let shadow_system = ShadowSystem::new(&device, &queue, &group2_layout);
+        let postprocess = PostProcessSystem::new(&device, &queue, color_format);
+
         let group0_bind_group = Self::build_group0_bind_group(
             &device,
             &group0_layout,
@@ -518,6 +580,8 @@ impl Engine {
             &light_storage_buf,
             &environment,
             &ibl_generator,
+            &shadow_system,
+            false,
         );
 
         let group1_empty_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -529,8 +593,12 @@ impl Engine {
         let (object_storage_buf, visible_indices_buf, group2_bind_group) =
             Self::create_object_buffers(&device, &group2_layout, Self::INITIAL_OBJECT_CAPACITY);
 
-        let depth_view = if width > 0 && height > 0 {
-            Some(Self::create_depth_view(&device, width, height))
+        let render_config = RenderConfig::default();
+        let render_targets = if width > 0 && height > 0 {
+            Some(RenderTargets::new(
+                &device,
+                RenderTargetsKey::from_config(width, height, &render_config),
+            ))
         } else {
             None
         };
@@ -541,7 +609,7 @@ impl Engine {
             &device,
             &shaders,
             &group0_layout,
-            color_format,
+            HDR_COLOR_FORMAT,
             Self::DEPTH_FORMAT,
         );
 
@@ -551,7 +619,8 @@ impl Engine {
             color_format,
             width,
             height,
-            depth_view,
+            render_config,
+            render_targets,
             scene: Scene::new(),
             id_table: ClientIdTable::default(),
             shaders,
@@ -563,13 +632,17 @@ impl Engine {
             materials: SlotMap::with_key(),
             instanced_pools: SlotMap::with_key(),
             culling_system,
+            shadow_system,
+            postprocess,
             debug_overlay,
+            group0_using_real_shadow: false,
             freeze_culling: false,
             frozen_frustum: None,
             last_stats: FrameStats::default(),
             basic_shader_module,
             pbr_shader_module,
-            skybox_pipeline,
+            skybox_pipeline_1x,
+            skybox_pipeline_4x,
             group0_layout,
             group1_pbr_layout,
             group2_layout,
@@ -587,8 +660,9 @@ impl Engine {
         }
     }
 
-    /// Builds the `@group(0)` bind group pairing per-frame buffers with the active [`EnvironmentMap`]
-    /// and device-lifetime BRDF LUT. Called at init and whenever a new `.hdr` environment is loaded.
+    /// Builds the `@group(0)` bind group pairing per-frame buffers with the active [`EnvironmentMap`],
+    /// device-lifetime BRDF LUT, and directional [`ShadowSystem`] resources.
+    #[allow(clippy::too_many_arguments)]
     fn build_group0_bind_group(
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
@@ -596,9 +670,16 @@ impl Engine {
         light_storage_buf: &wgpu::Buffer,
         env: &EnvironmentMap,
         ibl: &IblGenerator,
+        shadow: &ShadowSystem,
+        use_real_shadow: bool,
     ) -> wgpu::BindGroup {
+        let shadow_view = if use_real_shadow {
+            &shadow.shadow_view
+        } else {
+            &shadow.dummy_shadow_view
+        };
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("gpujs.group0_frame_ibl_bg"),
+            label: Some("gpujs.group0_frame_ibl_shadow_bg"),
             layout,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -624,6 +705,18 @@ impl Engine {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&ibl.ibl_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: shadow.shadow_uniform_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::Sampler(&shadow.comparison_sampler),
                 },
             ],
         })
@@ -662,6 +755,17 @@ impl Engine {
     /// Returns the GPU rendering and culling telemetry recorded on the last rendered frame.
     pub fn frame_stats(&self) -> FrameStats {
         self.last_stats
+    }
+
+    /// Returns the active HDR/MSAA/Bloom/ToneMapping [`RenderConfig`].
+    pub fn render_config(&self) -> RenderConfig {
+        self.render_config
+    }
+
+    /// Updates the HDR/MSAA/Bloom/ToneMapping [`RenderConfig`] (sanitized immediately).
+    /// Transient attachments are atomically rebuilt on the next frame if MSAA or Bloom changed.
+    pub fn set_render_config(&mut self, config: RenderConfig) {
+        self.render_config = config.sanitized();
     }
 
     /// Toggles culling-frustum freeze mode for debugging GPU frustum culling.
@@ -726,26 +830,6 @@ impl Engine {
         self.instanced_pools.get_mut(key)
     }
 
-    /// Allocates a `Depth32Float` Reverse-Z depth texture and view for `(width, height)`.
-    fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
-        let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("gpujs.depth_reverse_z"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            texture_binding_view_dimension: None,
-            format: Self::DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        tex.create_view(&wgpu::TextureViewDescriptor::default())
-    }
-
     /// Allocates the standard-mesh `@group(2)` storage buffers (`ObjectGpuData[]` + `visible_indices`)
     /// and their bind group for `capacity` meshes.
     fn create_object_buffers(
@@ -783,9 +867,9 @@ impl Engine {
         (obj_buf, idx_buf, bg)
     }
 
-    /// Updates the viewport dimensions and recreates the Reverse-Z depth attachment.
+    /// Updates the viewport dimensions and recreates transient HDR/MSAA/Depth/Bloom attachments.
     ///
-    /// Passing `0` for either dimension drops the depth attachment and causes subsequent
+    /// Passing `0` for either dimension drops the transient attachment bundle and causes subsequent
     /// [`Self::render_to_view`] calls to gracefully no-op (handling minimized windows/canvases).
     pub fn resize(&mut self, width: u32, height: u32) {
         if self.width == width && self.height == height {
@@ -793,11 +877,16 @@ impl Engine {
         }
         self.width = width;
         self.height = height;
-        self.depth_view = if width > 0 && height > 0 {
-            Some(Self::create_depth_view(&self.device, width, height))
+        if width == 0 || height == 0 {
+            self.render_targets = None;
         } else {
-            None
-        };
+            let key = RenderTargetsKey::from_config(width, height, &self.render_config);
+            if let Some(targets) = &mut self.render_targets {
+                targets.ensure(&self.device, key);
+            } else {
+                self.render_targets = Some(RenderTargets::new(&self.device, key));
+            }
+        }
     }
 
     /// Uploads mesh `data` into the unified [`MegaBuffer`] and returns its generational [`GeometryKey`].
@@ -919,6 +1008,8 @@ impl Engine {
             &self.light_storage_buf,
             &self.environment,
             &self.ibl_generator,
+            &self.shadow_system,
+            self.group0_using_real_shadow,
         );
         Ok(())
     }
@@ -1192,6 +1283,23 @@ impl Engine {
                         self.instanced_pools.remove(pk);
                     }
                 }
+                DecodedCommand::SetMeshFlags { node_id, flags } => {
+                    if let Some(&key) = self.id_table.nodes.get(&node_id)
+                        && let Some(node) = self.scene.nodes.get_mut(key)
+                        && let Some(mesh) = &mut node.mesh
+                    {
+                        mesh.cast_shadow = (flags & 1) != 0;
+                        mesh.receive_shadow = (flags & 2) != 0;
+                    }
+                }
+                DecodedCommand::SetLightShadow { light_id, config } => {
+                    if let Some(&key) = self.id_table.lights.get(&light_id) {
+                        self.scene.lights.set_shadow_config(key, config);
+                    }
+                }
+                DecodedCommand::SetRenderConfig { config } => {
+                    self.set_render_config(config);
+                }
                 DecodedCommand::SetFreezeCulling { enabled } => {
                     self.set_freeze_culling_frustum(enabled);
                 }
@@ -1212,12 +1320,15 @@ impl Engine {
         is_pbr: bool,
         alpha_mode: AlphaMode,
         cull_mode: CullMode,
+        sample_count: u32,
     ) -> &wgpu::RenderPipeline {
+        let samples = if sample_count >= 4 { 4 } else { 1 };
         let key = PipelineKey {
             is_pbr,
             alpha_mode,
             cull_mode,
-            color_format: self.color_format,
+            color_format: HDR_COLOR_FORMAT,
+            sample_count: samples,
         };
         if !self.pipeline_cache.contains_key(&key) {
             let is_transparent = alpha_mode == AlphaMode::Blend;
@@ -1259,13 +1370,17 @@ impl Engine {
                         stencil: wgpu::StencilState::default(),
                         bias: wgpu::DepthBiasState::default(),
                     }),
-                    multisample: wgpu::MultisampleState::default(),
+                    multisample: wgpu::MultisampleState {
+                        count: samples,
+                        mask: !0,
+                        alpha_to_coverage_enabled: false,
+                    },
                     fragment: Some(wgpu::FragmentState {
                         module,
                         entry_point: Some("fs_main"),
                         compilation_options: wgpu::PipelineCompilationOptions::default(),
                         targets: &[Some(wgpu::ColorTargetState {
-                            format: self.color_format,
+                            format: HDR_COLOR_FORMAT,
                             blend: Some(blend),
                             write_mask: wgpu::ColorWrites::ALL,
                         })],
@@ -1328,12 +1443,13 @@ impl Engine {
         if self.width == 0 || self.height == 0 {
             return Ok(());
         }
-        if self.depth_view.is_none() {
-            self.depth_view = Some(Self::create_depth_view(
-                &self.device,
-                self.width,
-                self.height,
-            ));
+
+        let cfg = self.render_config.sanitized();
+        let target_key = RenderTargetsKey::from_config(self.width, self.height, &cfg);
+        if let Some(targets) = &mut self.render_targets {
+            targets.ensure(&self.device, target_key);
+        } else {
+            self.render_targets = Some(RenderTargets::new(&self.device, target_key));
         }
 
         self.scene.update_world_matrices();
@@ -1386,6 +1502,47 @@ impl Engine {
         self.queue
             .write_buffer(&self.light_storage_buf, 0, bytemuck::bytes_of(&light_gpu));
 
+        // Resolve directional shadow caster state and ensure shadow map + @group(0) binding parity.
+        let shadow_caster = self.scene.lights.primary_shadow_caster();
+        let mut light_frustum: Option<[Vec4; 6]> = None;
+        let use_real_shadow = shadow_caster.is_some();
+        let mut shadow_map_resized = false;
+        if let Some((sun_dir, sun_cfg)) = shadow_caster {
+            let sun_cfg = sun_cfg.sanitized();
+            shadow_map_resized = self.shadow_system.ensure_size(&self.device, sun_cfg.map_size);
+            let (light_vp, texel_world_size) =
+                compute_directional_light_view_proj(sun_dir, glam::Vec3::ZERO, &sun_cfg);
+            light_frustum = Some(extract_frustum_planes_reverse_z(light_vp));
+            let shadow_uniform = ShadowUniformGpu {
+                light_view_proj: light_vp.to_cols_array_2d(),
+                bias_params: [
+                    sun_cfg.depth_bias,
+                    sun_cfg.normal_bias * texel_world_size,
+                    1.0 / sun_cfg.map_size as f32,
+                    1.0,
+                ],
+            };
+            self.shadow_system
+                .write_uniform(&self.queue, &shadow_uniform);
+        } else {
+            self.shadow_system
+                .write_uniform(&self.queue, &ShadowUniformGpu::disabled());
+        }
+
+        if shadow_map_resized || self.group0_using_real_shadow != use_real_shadow {
+            self.group0_using_real_shadow = use_real_shadow;
+            self.group0_bind_group = Self::build_group0_bind_group(
+                &self.device,
+                &self.group0_layout,
+                &self.frame_uniform_buf,
+                &self.light_storage_buf,
+                &self.environment,
+                &self.ibl_generator,
+                &self.shadow_system,
+                use_real_shadow,
+            );
+        }
+
         let visible_meshes = self.scene.visible_meshes_for_camera(camera_key);
 
         struct DrawEntry {
@@ -1394,6 +1551,7 @@ impl Engine {
             pipeline_key: PipelineKey,
             obj_idx: u32,
             view_z: f32,
+            cast_shadow: bool,
         }
 
         let mut opaque_draws: Vec<DrawEntry> = Vec::with_capacity(visible_meshes.len());
@@ -1436,10 +1594,12 @@ impl Engine {
                     is_pbr: mat.is_pbr(),
                     alpha_mode,
                     cull_mode: mat.cull_mode(),
-                    color_format: self.color_format,
+                    color_format: HDR_COLOR_FORMAT,
+                    sample_count: cfg.msaa_samples,
                 },
                 obj_idx: idx,
                 view_z,
+                cast_shadow: item.mesh.cast_shadow && alpha_mode != AlphaMode::Blend,
             };
             if alpha_mode == AlphaMode::Blend {
                 transparent_draws.push(entry);
@@ -1494,11 +1654,12 @@ impl Engine {
                 d.pipeline_key.is_pbr,
                 d.pipeline_key.alpha_mode,
                 d.pipeline_key.cull_mode,
+                cfg.msaa_samples,
             );
         }
 
-        // Collect active visible InstancedPools matching camera layers
-        let mut active_pool_keys: Vec<(InstancedPoolKey, PipelineKey, MaterialKey, bool)> =
+        // Collect active visible InstancedPools matching camera layers.
+        let mut active_pool_keys: Vec<(InstancedPoolKey, PipelineKey, MaterialKey, bool, bool)> =
             Vec::new();
         for (pk, pool) in &self.instanced_pools {
             if !pool.visible || pool.active_count == 0 || (pool.layers & camera.layers) == 0 {
@@ -1515,15 +1676,27 @@ impl Engine {
                 is_pbr: mat.is_pbr(),
                 alpha_mode,
                 cull_mode: mat.cull_mode(),
-                color_format: self.color_format,
+                color_format: HDR_COLOR_FORMAT,
+                sample_count: cfg.msaa_samples,
             };
-            active_pool_keys.push((pk, pkey, pool.material, alpha_mode == AlphaMode::Blend));
+            active_pool_keys.push((
+                pk,
+                pkey,
+                pool.material,
+                alpha_mode == AlphaMode::Blend,
+                pool.cast_shadow && alpha_mode != AlphaMode::Blend,
+            ));
         }
-        for &(_, pkey, _, _) in &active_pool_keys {
-            let _ = self.get_or_create_pipeline(pkey.is_pbr, pkey.alpha_mode, pkey.cull_mode);
+        for &(_, pkey, _, _, _) in &active_pool_keys {
+            let _ = self.get_or_create_pipeline(
+                pkey.is_pbr,
+                pkey.alpha_mode,
+                pkey.cull_mode,
+                cfg.msaa_samples,
+            );
         }
 
-        // Resolve culling frustum (active camera vs frozen debug frustum)
+        // Resolve culling frustum (active camera vs frozen debug frustum).
         let active_cull_frustum = if self.freeze_culling {
             let (frozen_planes, frozen_inv_vp) =
                 *self.frozen_frustum.get_or_insert((frustum, inv_view_proj));
@@ -1536,174 +1709,460 @@ impl Engine {
         let draw_skybox = matches!(self.scene.background, BackgroundMode::Skybox { .. });
         let draw_debug_frustum = self.freeze_culling && self.frozen_frustum.is_some();
 
-        let mut encoder = self
+        let encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gpujs.frame_encoder"),
             });
 
-        // Stage 0: GPU Compute Frustum Culling & Transform Assembly for all active InstancedPools
-        let mut total_instances = 0u32;
-        let mut visible_instances = 0u32;
-        for &(pk, _, _, _) in &active_pool_keys {
-            if let Some(pool) = self.instanced_pools.get_mut(pk)
-                && let Some(geo_slice) = self.geometries.get(pool.geometry)
-            {
-                self.culling_system.prepare_and_dispatch(
-                    &self.queue,
-                    &mut encoder,
-                    pool,
-                    geo_slice,
-                    &active_cull_frustum,
-                );
-                total_instances = total_instances.saturating_add(pool.active_count as u32);
-                visible_instances = visible_instances.saturating_add(
-                    if pool.gpu_culling {
-                        pool.last_visible_count.min(pool.active_count as u32)
-                    } else {
-                        pool.active_count as u32
-                    },
-                );
-            }
+        // Declarative RenderGraph context borrowing engine subsystems cleanly across passes.
+        struct FrameCtx<'a> {
+            device: &'a wgpu::Device,
+            queue: &'a wgpu::Queue,
+            encoder: wgpu::CommandEncoder,
+            cfg: RenderConfig,
+            targets: &'a RenderTargets,
+            output_view: &'a wgpu::TextureView,
+            clear_color: [f32; 4],
+            draw_skybox: bool,
+            draw_debug_frustum: bool,
+            light_frustum: Option<[Vec4; 6]>,
+            active_cull_frustum: [Vec4; 6],
+            mega_buffer: &'a MegaBuffer,
+            geometries: &'a SlotMap<GeometryKey, GeometrySlice>,
+            materials: &'a SlotMap<MaterialKey, MaterialRecord>,
+            instanced_pools: &'a mut SlotMap<InstancedPoolKey, InstancedPoolRecord>,
+            culling_system: &'a CullingSystem,
+            shadow_system: &'a ShadowSystem,
+            postprocess: &'a PostProcessSystem,
+            debug_overlay: &'a DebugOverlay,
+            skybox_pipeline: &'a wgpu::RenderPipeline,
+            pipeline_cache: &'a HashMap<PipelineKey, wgpu::RenderPipeline>,
+            group0_bind_group: &'a wgpu::BindGroup,
+            group1_empty_bind_group: &'a wgpu::BindGroup,
+            group2_bind_group: &'a wgpu::BindGroup,
+            opaque_draws: &'a [DrawEntry],
+            transparent_draws: &'a [DrawEntry],
+            active_pool_keys: &'a [(InstancedPoolKey, PipelineKey, MaterialKey, bool, bool)],
+            total_instances: u32,
+            visible_instances: u32,
+            draw_calls: u32,
+            bloom_executed: bool,
         }
 
-        let mut draw_calls = 0u32;
-        let depth_view = self.depth_view.as_ref().unwrap();
+        struct ShadowMapPassNode {
+            shadow_res: crate::renderer::graph::GraphResourceId,
+        }
+        impl<'a> RenderPassNode<FrameCtx<'a>> for ShadowMapPassNode {
+            fn name(&self) -> &'static str {
+                "ShadowMapPass"
+            }
+            fn setup(&self, builder: &mut PassBuilder) {
+                builder.write(self.shadow_res);
+            }
+            fn is_enabled(&self, ctx: &FrameCtx<'a>) -> bool {
+                ctx.light_frustum.is_some()
+            }
+            fn execute(&self, ctx: &mut FrameCtx<'a>) {
+                let Some(light_planes) = ctx.light_frustum else {
+                    return;
+                };
 
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("gpujs.main_reverse_z_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: color_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: clear_color[0] as f64,
-                            g: clear_color[1] as f64,
-                            b: clear_color[2] as f64,
-                            a: clear_color[3] as f64,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        // Reverse-Z clears to 0.0 (far plane); near plane maps to 1.0 (`GreaterEqual`).
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
-
-            // Bind `@group(0)` (camera, lights, IBL) once for all passes.
-            pass.set_bind_group(0, &self.group0_bind_group, &[]);
-
-            // Draws a sorted slice of standard meshes with a single MegaBuffer vertex/index bind,
-            // tracking active pipeline & material keys to avoid redundant state switches.
-            let draw_batch = |pass: &mut wgpu::RenderPass<'_>, items: &[DrawEntry]| -> u32 {
-                if items.is_empty() {
-                    return 0;
+                // 1. Light-frustum compute culling for shadow-casting InstancedPools using
+                //    dedicated shadow uniform/indirect buffers (no write hazard with main pass).
+                for &(pk, _, _, _, cast_shadow) in ctx.active_pool_keys {
+                    if !cast_shadow {
+                        continue;
+                    }
+                    if let Some(pool) = ctx.instanced_pools.get_mut(pk)
+                        && let Some(geo_slice) = ctx.geometries.get(pool.geometry)
+                    {
+                        ctx.culling_system.prepare_and_dispatch_shadow(
+                            ctx.queue,
+                            &mut ctx.encoder,
+                            pool,
+                            geo_slice,
+                            &light_planes,
+                        );
+                    }
                 }
-                pass.set_bind_group(2, &self.group2_bind_group, &[]);
-                pass.set_vertex_buffer(0, self.mega_buffer.vertex_buffer().slice(..));
+
+                // 2. Depth-only Reverse-Z shadow render pass (`clear = 0.0`, `GreaterEqual`).
+                let mut pass = ctx
+                    .encoder
+                    .begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("gpujs.shadow_map_pass"),
+                        color_attachments: &[],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &ctx.shadow_system.shadow_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(0.0),
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        ..Default::default()
+                    });
+                pass.set_pipeline(&ctx.shadow_system.opaque_pipeline);
+                pass.set_bind_group(0, &ctx.shadow_system.depth_group0_bind_group, &[]);
+                pass.set_vertex_buffer(0, ctx.mega_buffer.vertex_buffer().slice(..));
                 pass.set_index_buffer(
-                    self.mega_buffer.index_buffer().slice(..),
+                    ctx.mega_buffer.index_buffer().slice(..),
                     wgpu::IndexFormat::Uint32,
                 );
 
-                let mut calls = 0u32;
-                let mut active_pipe: Option<PipelineKey> = None;
-                let mut active_mat: Option<MaterialKey> = None;
-                for item in items {
-                    if active_pipe != Some(item.pipeline_key) {
-                        pass.set_pipeline(&self.pipeline_cache[&item.pipeline_key]);
-                        active_pipe = Some(item.pipeline_key);
+                // Standard shadow-casting meshes.
+                let mut bound_standard = false;
+                for item in ctx.opaque_draws {
+                    if !item.cast_shadow {
+                        continue;
                     }
-                    if active_mat != Some(item.mat_key) {
-                        match &self.materials[item.mat_key] {
-                            MaterialRecord::Basic(_) => {
-                                pass.set_bind_group(1, &self.group1_empty_bind_group, &[]);
-                            }
-                            MaterialRecord::Pbr { bind_group, .. } => {
-                                pass.set_bind_group(1, bind_group, &[]);
-                            }
-                        }
-                        active_mat = Some(item.mat_key);
+                    if !bound_standard {
+                        pass.set_bind_group(1, ctx.group2_bind_group, &[]);
+                        bound_standard = true;
                     }
-                    // `first_instance = item.obj_idx` indexes into `@group(2)` via `@builtin(instance_index)`.
                     pass.draw_indexed(
                         item.slice.first_index..(item.slice.first_index + item.slice.index_count),
                         item.slice.base_vertex,
                         item.obj_idx..(item.obj_idx + 1),
                     );
-                    calls += 1;
                 }
-                calls
-            };
 
-            // Draws active `InstancedPool`s matching `transparent_only` via 1 `draw_indexed_indirect`
-            // per pool, consuming `indirect_args_buf` and `@group(2)` populated in Stage 0.
-            let draw_pools = |pass: &mut wgpu::RenderPass<'_>, transparent_only: bool| -> u32 {
-                let mut calls = 0u32;
-                for &(pk, pkey, mat_key, is_trans) in &active_pool_keys {
-                    if is_trans != transparent_only {
+                // GPU-driven shadow-casting InstancedPools.
+                for &(pk, _, _, _, cast_shadow) in ctx.active_pool_keys {
+                    if !cast_shadow {
                         continue;
                     }
-                    let Some(pool) = self.instanced_pools.get(pk) else {
-                        continue;
-                    };
-                    pass.set_pipeline(&self.pipeline_cache[&pkey]);
-                    match &self.materials[mat_key] {
-                        MaterialRecord::Basic(_) => {
-                            pass.set_bind_group(1, &self.group1_empty_bind_group, &[]);
-                        }
-                        MaterialRecord::Pbr { bind_group, .. } => {
-                            pass.set_bind_group(1, bind_group, &[]);
-                        }
+                    if let Some(pool) = ctx.instanced_pools.get(pk) {
+                        pass.set_bind_group(1, &pool.render_group2_bind_group, &[]);
+                        pass.draw_indexed_indirect(&pool.shadow_indirect_args_buf, 0);
                     }
-                    pass.set_bind_group(2, &pool.render_group2_bind_group, &[]);
-                    pass.set_vertex_buffer(0, self.mega_buffer.vertex_buffer().slice(..));
-                    pass.set_index_buffer(
-                        self.mega_buffer.index_buffer().slice(..),
-                        wgpu::IndexFormat::Uint32,
-                    );
-                    pass.draw_indexed_indirect(&pool.indirect_args_buf, 0);
-                    calls += 1;
                 }
-                calls
-            };
-
-            // 1. Opaque & Alpha-Mask standard meshes + GPU-Driven InstancedPools
-            draw_calls += draw_batch(&mut pass, &opaque_draws);
-            draw_calls += draw_pools(&mut pass, false);
-
-            // 2. HDR Skybox (at Reverse-Z depth 0.0, only fills uncovered background)
-            if draw_skybox {
-                pass.set_pipeline(&self.skybox_pipeline);
-                pass.set_bind_group(0, &self.group0_bind_group, &[]);
-                pass.draw(0..3, 0..1);
-                draw_calls += 1;
-            }
-
-            // 3. Back-to-front Alpha-Blend transparent meshes + transparent pools
-            draw_calls += draw_batch(&mut pass, &transparent_draws);
-            draw_calls += draw_pools(&mut pass, true);
-
-            // 4. Optional Freeze-Frustum wireframe debug overlay
-            if draw_debug_frustum {
-                self.debug_overlay.draw(&mut pass, &self.group0_bind_group);
-                draw_calls += 1;
             }
         }
 
-        self.queue.submit(std::iter::once(encoder.finish()));
+        struct ComputeCullingPassNode {
+            visible_res: crate::renderer::graph::GraphResourceId,
+        }
+        impl<'a> RenderPassNode<FrameCtx<'a>> for ComputeCullingPassNode {
+            fn name(&self) -> &'static str {
+                "ComputeCullingPass"
+            }
+            fn setup(&self, builder: &mut PassBuilder) {
+                builder.write(self.visible_res);
+            }
+            fn is_enabled(&self, ctx: &FrameCtx<'a>) -> bool {
+                !ctx.active_pool_keys.is_empty()
+            }
+            fn execute(&self, ctx: &mut FrameCtx<'a>) {
+                for &(pk, _, _, _, _) in ctx.active_pool_keys {
+                    if let Some(pool) = ctx.instanced_pools.get_mut(pk)
+                        && let Some(geo_slice) = ctx.geometries.get(pool.geometry)
+                    {
+                        ctx.culling_system.prepare_and_dispatch(
+                            ctx.queue,
+                            &mut ctx.encoder,
+                            pool,
+                            geo_slice,
+                            &ctx.active_cull_frustum,
+                        );
+                        ctx.total_instances =
+                            ctx.total_instances.saturating_add(pool.active_count as u32);
+                        ctx.visible_instances = ctx.visible_instances.saturating_add(
+                            if pool.gpu_culling {
+                                pool.last_visible_count.min(pool.active_count as u32)
+                            } else {
+                                pool.active_count as u32
+                            },
+                        );
+                    }
+                }
+            }
+        }
 
-        // Initiate non-blocking async readback for active pools
-        for &(pk, _, _, _) in &active_pool_keys {
+        struct MainHdrPassNode {
+            visible_res: crate::renderer::graph::GraphResourceId,
+            shadow_res: crate::renderer::graph::GraphResourceId,
+            hdr_res: crate::renderer::graph::GraphResourceId,
+        }
+        impl<'a> RenderPassNode<FrameCtx<'a>> for MainHdrPassNode {
+            fn name(&self) -> &'static str {
+                "MainHdrPass"
+            }
+            fn setup(&self, builder: &mut PassBuilder) {
+                builder.read(self.visible_res);
+                builder.read(self.shadow_res);
+                builder.write(self.hdr_res);
+            }
+            fn execute(&self, ctx: &mut FrameCtx<'a>) {
+                let (color_attach_view, resolve_target, color_store) =
+                    if let Some(msaa_view) = &ctx.targets.hdr_msaa_view {
+                        (
+                            msaa_view,
+                            Some(&ctx.targets.hdr_resolved_view),
+                            wgpu::StoreOp::Discard,
+                        )
+                    } else {
+                        (&ctx.targets.hdr_resolved_view, None, wgpu::StoreOp::Store)
+                    };
+
+                let mut pass = ctx
+                    .encoder
+                    .begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("gpujs.main_hdr_reverse_z_pass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: color_attach_view,
+                            depth_slice: None,
+                            resolve_target,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: ctx.clear_color[0] as f64,
+                                    g: ctx.clear_color[1] as f64,
+                                    b: ctx.clear_color[2] as f64,
+                                    a: ctx.clear_color[3] as f64,
+                                }),
+                                store: color_store,
+                            },
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &ctx.targets.depth_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(0.0),
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        ..Default::default()
+                    });
+
+                pass.set_bind_group(0, ctx.group0_bind_group, &[]);
+
+                let draw_batch = |pass: &mut wgpu::RenderPass<'_>, items: &[DrawEntry]| -> u32 {
+                    if items.is_empty() {
+                        return 0;
+                    }
+                    pass.set_bind_group(2, ctx.group2_bind_group, &[]);
+                    pass.set_vertex_buffer(0, ctx.mega_buffer.vertex_buffer().slice(..));
+                    pass.set_index_buffer(
+                        ctx.mega_buffer.index_buffer().slice(..),
+                        wgpu::IndexFormat::Uint32,
+                    );
+
+                    let mut calls = 0u32;
+                    let mut active_pipe: Option<PipelineKey> = None;
+                    let mut active_mat: Option<MaterialKey> = None;
+                    for item in items {
+                        if active_pipe != Some(item.pipeline_key) {
+                            pass.set_pipeline(&ctx.pipeline_cache[&item.pipeline_key]);
+                            active_pipe = Some(item.pipeline_key);
+                        }
+                        if active_mat != Some(item.mat_key) {
+                            match &ctx.materials[item.mat_key] {
+                                MaterialRecord::Basic(_) => {
+                                    pass.set_bind_group(1, ctx.group1_empty_bind_group, &[]);
+                                }
+                                MaterialRecord::Pbr { bind_group, .. } => {
+                                    pass.set_bind_group(1, bind_group, &[]);
+                                }
+                            }
+                            active_mat = Some(item.mat_key);
+                        }
+                        pass.draw_indexed(
+                            item.slice.first_index..(item.slice.first_index + item.slice.index_count),
+                            item.slice.base_vertex,
+                            item.obj_idx..(item.obj_idx + 1),
+                        );
+                        calls += 1;
+                    }
+                    calls
+                };
+
+                let draw_pools = |pass: &mut wgpu::RenderPass<'_>, transparent_only: bool| -> u32 {
+                    let mut calls = 0u32;
+                    for &(pk, pkey, mat_key, is_trans, _) in ctx.active_pool_keys {
+                        if is_trans != transparent_only {
+                            continue;
+                        }
+                        let Some(pool) = ctx.instanced_pools.get(pk) else {
+                            continue;
+                        };
+                        pass.set_pipeline(&ctx.pipeline_cache[&pkey]);
+                        match &ctx.materials[mat_key] {
+                            MaterialRecord::Basic(_) => {
+                                pass.set_bind_group(1, ctx.group1_empty_bind_group, &[]);
+                            }
+                            MaterialRecord::Pbr { bind_group, .. } => {
+                                pass.set_bind_group(1, bind_group, &[]);
+                            }
+                        }
+                        pass.set_bind_group(2, &pool.render_group2_bind_group, &[]);
+                        pass.set_vertex_buffer(0, ctx.mega_buffer.vertex_buffer().slice(..));
+                        pass.set_index_buffer(
+                            ctx.mega_buffer.index_buffer().slice(..),
+                            wgpu::IndexFormat::Uint32,
+                        );
+                        pass.draw_indexed_indirect(&pool.indirect_args_buf, 0);
+                        calls += 1;
+                    }
+                    calls
+                };
+
+                // 1. Opaque & Alpha-Mask standard meshes + GPU-Driven InstancedPools
+                ctx.draw_calls += draw_batch(&mut pass, ctx.opaque_draws);
+                ctx.draw_calls += draw_pools(&mut pass, false);
+
+                // 2. HDR Skybox (at Reverse-Z depth 0.0, only fills uncovered background)
+                if ctx.draw_skybox {
+                    pass.set_pipeline(ctx.skybox_pipeline);
+                    pass.set_bind_group(0, ctx.group0_bind_group, &[]);
+                    pass.draw(0..3, 0..1);
+                    ctx.draw_calls += 1;
+                }
+
+                // 3. Back-to-front Alpha-Blend transparent meshes + transparent pools
+                ctx.draw_calls += draw_batch(&mut pass, ctx.transparent_draws);
+                ctx.draw_calls += draw_pools(&mut pass, true);
+
+                // 4. Optional Freeze-Frustum wireframe debug overlay
+                if ctx.draw_debug_frustum {
+                    ctx.debug_overlay
+                        .draw(&mut pass, ctx.group0_bind_group, ctx.cfg.msaa_samples);
+                    ctx.draw_calls += 1;
+                }
+            }
+        }
+
+        struct BloomPassNode {
+            hdr_res: crate::renderer::graph::GraphResourceId,
+            bloom_res: crate::renderer::graph::GraphResourceId,
+        }
+        impl<'a> RenderPassNode<FrameCtx<'a>> for BloomPassNode {
+            fn name(&self) -> &'static str {
+                "BloomPass"
+            }
+            fn setup(&self, builder: &mut PassBuilder) {
+                builder.read(self.hdr_res);
+                builder.write(self.bloom_res);
+            }
+            fn is_enabled(&self, ctx: &FrameCtx<'a>) -> bool {
+                ctx.cfg.bloom.enabled
+                    && !ctx.targets.bloom_mips.is_empty()
+                    && ctx.cfg.bloom.intensity > 0.0
+            }
+            fn execute(&self, ctx: &mut FrameCtx<'a>) {
+                ctx.bloom_executed = ctx.postprocess.encode_bloom(
+                    ctx.device,
+                    ctx.queue,
+                    &mut ctx.encoder,
+                    ctx.targets,
+                    &ctx.cfg,
+                );
+            }
+        }
+
+        struct ToneMapPassNode {
+            hdr_res: crate::renderer::graph::GraphResourceId,
+            bloom_res: crate::renderer::graph::GraphResourceId,
+            swapchain_res: crate::renderer::graph::GraphResourceId,
+        }
+        impl<'a> RenderPassNode<FrameCtx<'a>> for ToneMapPassNode {
+            fn name(&self) -> &'static str {
+                "ToneMapCompositePass"
+            }
+            fn setup(&self, builder: &mut PassBuilder) {
+                builder.read(self.hdr_res);
+                builder.read(self.bloom_res);
+                builder.write(self.swapchain_res);
+            }
+            fn execute(&self, ctx: &mut FrameCtx<'a>) {
+                ctx.postprocess.encode_tonemap(
+                    ctx.device,
+                    ctx.queue,
+                    &mut ctx.encoder,
+                    ctx.targets,
+                    ctx.output_view,
+                    &ctx.cfg,
+                    ctx.bloom_executed,
+                );
+            }
+        }
+
+        let (total_instances, visible_instances, draw_calls, command_buffer) = {
+            let mut graph = RenderGraph::<FrameCtx<'_>>::new();
+            let visible_res = graph.declare_resource("visible_instances");
+            let shadow_res = graph.declare_resource("shadow_map");
+            let hdr_res = graph.declare_resource("hdr_color_resolved");
+            let bloom_res = graph.declare_resource("bloom_mip0");
+            let swapchain_res = graph.declare_resource("swapchain_output");
+
+            graph.add_pass(ShadowMapPassNode { shadow_res });
+            graph.add_pass(ComputeCullingPassNode { visible_res });
+            graph.add_pass(MainHdrPassNode {
+                visible_res,
+                shadow_res,
+                hdr_res,
+            });
+            graph.add_pass(BloomPassNode { hdr_res, bloom_res });
+            graph.add_pass(ToneMapPassNode {
+                hdr_res,
+                bloom_res,
+                swapchain_res,
+            });
+
+            let targets = self.render_targets.as_ref().unwrap();
+            let skybox_pipeline = if cfg.msaa_samples >= 4 {
+                &self.skybox_pipeline_4x
+            } else {
+                &self.skybox_pipeline_1x
+            };
+
+            let mut frame_ctx = FrameCtx {
+                device: &self.device,
+                queue: &self.queue,
+                encoder,
+                cfg,
+                targets,
+                output_view: color_view,
+                clear_color,
+                draw_skybox,
+                draw_debug_frustum,
+                light_frustum,
+                active_cull_frustum,
+                mega_buffer: &self.mega_buffer,
+                geometries: &self.geometries,
+                materials: &self.materials,
+                instanced_pools: &mut self.instanced_pools,
+                culling_system: &self.culling_system,
+                shadow_system: &self.shadow_system,
+                postprocess: &self.postprocess,
+                debug_overlay: &self.debug_overlay,
+                skybox_pipeline,
+                pipeline_cache: &self.pipeline_cache,
+                group0_bind_group: &self.group0_bind_group,
+                group1_empty_bind_group: &self.group1_empty_bind_group,
+                group2_bind_group: &self.group2_bind_group,
+                opaque_draws: &opaque_draws,
+                transparent_draws: &transparent_draws,
+                active_pool_keys: &active_pool_keys,
+                total_instances: 0,
+                visible_instances: 0,
+                draw_calls: 0,
+                bloom_executed: false,
+            };
+
+            let _executed_passes = graph.execute(&mut frame_ctx);
+            (
+                frame_ctx.total_instances,
+                frame_ctx.visible_instances,
+                frame_ctx.draw_calls,
+                frame_ctx.encoder.finish(),
+            )
+        };
+
+        self.queue.submit(std::iter::once(command_buffer));
+
+        // Initiate non-blocking async readback for active pools.
+        for &(pk, _, _, _, _) in &active_pool_keys {
             if let Some(pool) = self.instanced_pools.get_mut(pk) {
                 CullingSystem::schedule_readback_map(pool);
             }

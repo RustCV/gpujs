@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use glam::{Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
+use gpujs_core::renderer::graph::{BloomConfig, RenderConfig, ToneMappingMode};
 use gpujs_core::resource::{AlphaMode, CullMode, MeshAttachment, PbrMaterialDesc};
 use gpujs_core::scene::light::{LightKind, LightRecord};
 use gpujs_core::scene::{BackgroundMode, CameraRecord, Transform};
@@ -25,6 +26,15 @@ fn golden_pbr_5x5_metallic_roughness_grid_with_hdr_ibl() {
     let height = 640;
     let t0 = Instant::now();
     let mut renderer = HeadlessRenderer::new(width, height).expect("headless GPU init failed");
+    renderer.engine.set_render_config(RenderConfig {
+        msaa_samples: 1,
+        tone_mapping: ToneMappingMode::Aces,
+        exposure: 1.0,
+        bloom: BloomConfig {
+            enabled: false,
+            ..Default::default()
+        },
+    });
     let init_ms = t0.elapsed().as_millis();
     assert!(
         init_ms < 2000,

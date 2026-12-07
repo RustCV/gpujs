@@ -23,6 +23,8 @@ use glam::{Quat, Vec3, Vec4};
 
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::geometry::{GeometryData, VertexPbr};
+use crate::renderer::graph::{BloomConfig, RenderConfig, ToneMappingMode};
+use crate::renderer::shadow::DirectionalShadowConfig;
 use crate::resource::{
     AlphaMode, BasicMaterialData, CameraKey, CullMode, GeometryKey, MaterialKey, NodeKey,
     TextureKey,
@@ -71,6 +73,8 @@ pub mod opcode {
     pub const ATTACH_MESH: u32 = 0x22;
     /// `0x23` (4 bytes): `[node_id: u32 @ 0]`.
     pub const DETACH_MESH: u32 = 0x23;
+    /// `0x24` (8 bytes): `[node_id: u32 @ 0, flags: u32 @ 4 (bit 0 = cast_shadow, bit 1 = receive_shadow)]`.
+    pub const SET_MESH_FLAGS: u32 = 0x24;
 
     /// `0x31` (4 bytes): `[tex_id: u32 @ 0]`.
     pub const DESTROY_TEXTURE: u32 = 0x31;
@@ -91,6 +95,8 @@ pub mod opcode {
     pub const DESTROY_LIGHT: u32 = 0x42;
     /// `0x43` (8 bytes): `[intensity: f32 @ 0, rotation_rad: f32 @ 4]`.
     pub const SET_ENV_PARAMS: u32 = 0x43;
+    /// `0x44` (40 bytes): `[light_id: u32 @ 0, map_size: u32 @ 4, left..far: [f32; 6] @ 8, depth_bias: f32 @ 32, normal_bias: f32 @ 36]`.
+    pub const SET_LIGHT_SHADOW: u32 = 0x44;
 
     /// `0x50` (24 bytes): `[pool_id: u32 @ 0, geo_id: u32 @ 4, mat_id: u32 @ 8, capacity: u32 @ 12, transform_mode: u32 @ 16 (0=Trs, 1=Mat4), gpu_culling: u32 @ 20]`.
     pub const CREATE_INSTANCED_POOL: u32 = 0x50;
@@ -105,6 +111,8 @@ pub mod opcode {
     /// `0x55` (4 bytes): `[pool_id: u32 @ 0]`.
     pub const DESTROY_INSTANCED_POOL: u32 = 0x55;
 
+    /// `0x60` (32 bytes): `[msaa_samples: u32 @ 0, tone_mapping: u32 @ 4, exposure: f32 @ 8, bloom_enabled: u32 @ 12, bloom_threshold: f32 @ 16, bloom_knee: f32 @ 20, bloom_intensity: f32 @ 24, bloom_radius: f32 @ 28]`.
+    pub const SET_RENDER_CONFIG: u32 = 0x60;
     /// `0x61` (4 bytes): `[enabled: u32 @ 0]` (locks culling frustum & draws debug wireframe).
     pub const SET_FREEZE_CULLING: u32 = 0x61;
 }
@@ -318,6 +326,20 @@ pub enum DecodedCommand {
     /// Destroys an instanced object pool and releases its GPU buffers (`opcode::DESTROY_INSTANCED_POOL`).
     DestroyInstancedPool {
         pool_id: u32,
+    },
+    /// Updates shadow flags on a node's attached mesh (`opcode::SET_MESH_FLAGS`).
+    SetMeshFlags {
+        node_id: u32,
+        flags: u32,
+    },
+    /// Configures directional light shadow frustum bounds, resolution, and biases (`opcode::SET_LIGHT_SHADOW`).
+    SetLightShadow {
+        light_id: u32,
+        config: DirectionalShadowConfig,
+    },
+    /// Updates global HDR/MSAA/Bloom/ToneMapping configuration (`opcode::SET_RENDER_CONFIG`).
+    SetRenderConfig {
+        config: RenderConfig,
     },
     /// Toggles debug frustum-culling freeze mode (`opcode::SET_FREEZE_CULLING`).
     SetFreezeCulling {
@@ -651,6 +673,10 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
             opcode::DETACH_MESH => DecodedCommand::DetachMesh {
                 node_id: p.read_u32()?,
             },
+            opcode::SET_MESH_FLAGS => DecodedCommand::SetMeshFlags {
+                node_id: p.read_u32()?,
+                flags: p.read_u32()?,
+            },
             opcode::DESTROY_TEXTURE => DecodedCommand::DestroyTexture {
                 tex_id: p.read_u32()?,
             },
@@ -702,6 +728,21 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
                 intensity: p.read_f32()?,
                 rotation_rad: p.read_f32()?,
             },
+            opcode::SET_LIGHT_SHADOW => DecodedCommand::SetLightShadow {
+                light_id: p.read_u32()?,
+                config: DirectionalShadowConfig {
+                    map_size: p.read_u32()?,
+                    left: p.read_f32()?,
+                    right: p.read_f32()?,
+                    bottom: p.read_f32()?,
+                    top: p.read_f32()?,
+                    near: p.read_f32()?,
+                    far: p.read_f32()?,
+                    depth_bias: p.read_f32()?,
+                    normal_bias: p.read_f32()?,
+                }
+                .sanitized(),
+            },
             opcode::CREATE_INSTANCED_POOL => DecodedCommand::CreateInstancedPool {
                 pool_id: p.read_u32()?,
                 geo_id: p.read_u32()?,
@@ -733,6 +774,21 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
             },
             opcode::DESTROY_INSTANCED_POOL => DecodedCommand::DestroyInstancedPool {
                 pool_id: p.read_u32()?,
+            },
+            opcode::SET_RENDER_CONFIG => DecodedCommand::SetRenderConfig {
+                config: RenderConfig {
+                    msaa_samples: p.read_u32()?,
+                    tone_mapping: ToneMappingMode::from_u32(p.read_u32()?),
+                    exposure: p.read_f32()?,
+                    bloom: BloomConfig {
+                        enabled: p.read_u32()? != 0,
+                        threshold: p.read_f32()?,
+                        knee: p.read_f32()?,
+                        intensity: p.read_f32()?,
+                        radius: p.read_f32()?,
+                    },
+                }
+                .sanitized(),
             },
             opcode::SET_FREEZE_CULLING => DecodedCommand::SetFreezeCulling {
                 enabled: p.read_u32()? != 0,
@@ -798,6 +854,87 @@ mod tests {
         bad.extend_from_slice(&opcode::CREATE_NODE.to_le_bytes());
         bad.extend_from_slice(&16u32.to_le_bytes());
         bad.extend_from_slice(&1u32.to_le_bytes());
+        assert_eq!(
+            decode_command_stream(&bad).unwrap_err().code(),
+            "COMMAND_DECODE_ERROR"
+        );
+    }
+
+    #[test]
+    fn roundtrip_render_config_shadow_and_mesh_flags_commands() {
+        let mut buf = Vec::new();
+
+        // 0x60 SET_RENDER_CONFIG (32 bytes)
+        let mut p_cfg = Vec::new();
+        p_cfg.extend_from_slice(&4u32.to_le_bytes()); // msaa_samples
+        p_cfg.extend_from_slice(&1u32.to_le_bytes()); // tone_mapping = Agx
+        p_cfg.extend_from_slice(&1.35f32.to_le_bytes()); // exposure
+        p_cfg.extend_from_slice(&1u32.to_le_bytes()); // bloom_enabled
+        p_cfg.extend_from_slice(&0.85f32.to_le_bytes()); // threshold
+        p_cfg.extend_from_slice(&0.4f32.to_le_bytes()); // knee
+        p_cfg.extend_from_slice(&0.6f32.to_le_bytes()); // intensity
+        p_cfg.extend_from_slice(&1.25f32.to_le_bytes()); // radius
+        push_cmd(&mut buf, opcode::SET_RENDER_CONFIG, &p_cfg);
+
+        // 0x24 SET_MESH_FLAGS (8 bytes): node 12, cast=false, receive=true (0b10)
+        let mut p_flags = Vec::new();
+        p_flags.extend_from_slice(&12u32.to_le_bytes());
+        p_flags.extend_from_slice(&2u32.to_le_bytes());
+        push_cmd(&mut buf, opcode::SET_MESH_FLAGS, &p_flags);
+
+        // 0x44 SET_LIGHT_SHADOW (40 bytes)
+        let mut p_shadow = Vec::new();
+        p_shadow.extend_from_slice(&3u32.to_le_bytes()); // light_id
+        p_shadow.extend_from_slice(&4096u32.to_le_bytes()); // map_size
+        for f in [-20.0f32, 20.0, -18.0, 18.0, 0.25, 80.0, 0.0008, 2.0] {
+            p_shadow.extend_from_slice(&f.to_le_bytes());
+        }
+        push_cmd(&mut buf, opcode::SET_LIGHT_SHADOW, &p_shadow);
+
+        let cmds = decode_command_stream(&buf).unwrap();
+        assert_eq!(cmds.len(), 3);
+
+        match &cmds[0] {
+            DecodedCommand::SetRenderConfig { config } => {
+                assert_eq!(config.msaa_samples, 4);
+                assert_eq!(config.tone_mapping, ToneMappingMode::Agx);
+                assert!((config.exposure - 1.35).abs() < 1e-6);
+                assert!(config.bloom.enabled);
+                assert!((config.bloom.threshold - 0.85).abs() < 1e-6);
+                assert!((config.bloom.knee - 0.4).abs() < 1e-6);
+                assert!((config.bloom.intensity - 0.6).abs() < 1e-6);
+                assert!((config.bloom.radius - 1.25).abs() < 1e-6);
+            }
+            other => panic!("expected SetRenderConfig, got {other:?}"),
+        }
+
+        match &cmds[1] {
+            DecodedCommand::SetMeshFlags { node_id, flags } => {
+                assert_eq!(*node_id, 12);
+                assert_eq!(*flags, 2);
+            }
+            other => panic!("expected SetMeshFlags, got {other:?}"),
+        }
+
+        match &cmds[2] {
+            DecodedCommand::SetLightShadow { light_id, config } => {
+                assert_eq!(*light_id, 3);
+                assert_eq!(config.map_size, 4096);
+                assert_eq!(config.left, -20.0);
+                assert_eq!(config.right, 20.0);
+                assert_eq!(config.bottom, -18.0);
+                assert_eq!(config.top, 18.0);
+                assert_eq!(config.near, 0.25);
+                assert_eq!(config.far, 80.0);
+                assert!((config.depth_bias - 0.0008).abs() < 1e-6);
+                assert!((config.normal_bias - 2.0).abs() < 1e-6);
+            }
+            other => panic!("expected SetLightShadow, got {other:?}"),
+        }
+
+        // Truncated SET_RENDER_CONFIG payload must fail cleanly with COMMAND_DECODE_ERROR.
+        let mut bad = Vec::new();
+        push_cmd(&mut bad, opcode::SET_RENDER_CONFIG, &[0u8; 16]);
         assert_eq!(
             decode_command_stream(&bad).unwrap_err().code(),
             "COMMAND_DECODE_ERROR"

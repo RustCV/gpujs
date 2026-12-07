@@ -296,13 +296,35 @@ export class Mesh extends ObjectNode {
   public readonly geometry: Geometry;
   /** Material shading this mesh (`BasicMaterial` or `PbrMaterial`). */
   public readonly material: Material;
-  /** Whether this mesh renders into shadow maps (default `true`). */
-  public castShadow = true;
-  /** Whether this mesh samples shadow maps during lighting (default `true`). */
-  public receiveShadow = true;
+  private _castShadow = true;
+  private _receiveShadow = true;
 
   /** @internal */
   public _meshAttachedSessions = new WeakSet<object>();
+  /** @internal */
+  public _dirtyMeshFlags = false;
+
+  /** Whether this mesh renders into shadow maps (default `true`). */
+  get castShadow(): boolean {
+    return this._castShadow;
+  }
+  set castShadow(v: boolean) {
+    if (this._castShadow !== v) {
+      this._castShadow = v;
+      this._dirtyMeshFlags = true;
+    }
+  }
+
+  /** Whether this mesh samples shadow maps during lighting (default `true`). */
+  get receiveShadow(): boolean {
+    return this._receiveShadow;
+  }
+  set receiveShadow(v: boolean) {
+    if (this._receiveShadow !== v) {
+      this._receiveShadow = v;
+      this._dirtyMeshFlags = true;
+    }
+  }
 
   /**
    * Creates a renderable mesh node.

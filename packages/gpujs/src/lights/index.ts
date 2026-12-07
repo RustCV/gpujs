@@ -2,6 +2,19 @@ import { Vec3 } from '../math/index.js';
 
 let nextLightId = 1;
 
+/** Supported directional shadow map resolutions in texels. */
+export type ShadowMapSize = 512 | 1024 | 2048 | 4096;
+
+/** Orthographic light-space frustum bounds for directional shadow mapping. */
+export interface DirectionalShadowBounds {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+  near: number;
+  far: number;
+}
+
 /** Constructor options for {@link DirectionalLight}. */
 export interface DirectionalLightOptions {
   /** Linear RGB light color (default `[1, 1, 1]`). */
@@ -12,6 +25,14 @@ export interface DirectionalLightOptions {
   direction?: [number, number, number];
   /** Whether this directional light casts shadows (default `false`). */
   castShadow?: boolean;
+  /** Directional shadow map resolution (`512 | 1024 | 2048 | 4096`, default `2048`). */
+  shadowMapSize?: ShadowMapSize;
+  /** Orthographic shadow frustum bounds (default `[-15..15, -15..15, 0.1..60]`). */
+  shadowBounds?: Partial<DirectionalShadowBounds>;
+  /** Reverse-Z constant depth bias added during PCF comparison (default `0.0005`). */
+  depthBias?: number;
+  /** Normal-offset bias in shadow-map texels (default `1.5`). */
+  normalBias?: number;
 }
 
 /** Constructor options for {@link PointLight}. */
@@ -148,11 +169,17 @@ export abstract class Light {
  */
 export class DirectionalLight extends Light {
   private _castShadowVal: boolean;
+  private _shadowMapSize: ShadowMapSize;
+  private _shadowBounds: DirectionalShadowBounds;
+  private _depthBias: number;
+  private _normalBias: number;
+  /** @internal */
+  public _dirtyShadow = true;
 
   /**
    * Creates a directional light.
    *
-   * @param options - Optional color, intensity, direction, and shadow flag.
+   * @param options - Optional color, intensity, direction, and Reverse-Z shadow configuration.
    */
   constructor(options: DirectionalLightOptions = {}) {
     super(
@@ -162,6 +189,17 @@ export class DirectionalLight extends Light {
       options.direction ?? [0.6, 0.8, 0.5],
     );
     this._castShadowVal = options.castShadow ?? false;
+    this._shadowMapSize = options.shadowMapSize ?? 2048;
+    this._shadowBounds = {
+      left: options.shadowBounds?.left ?? -15,
+      right: options.shadowBounds?.right ?? 15,
+      bottom: options.shadowBounds?.bottom ?? -15,
+      top: options.shadowBounds?.top ?? 15,
+      near: options.shadowBounds?.near ?? 0.1,
+      far: options.shadowBounds?.far ?? 60,
+    };
+    this._depthBias = options.depthBias ?? 0.0005;
+    this._normalBias = options.normalBias ?? 1.5;
   }
 
   /** Whether this directional light participates in shadow map generation. */
@@ -171,6 +209,42 @@ export class DirectionalLight extends Light {
   set castShadow(v: boolean) {
     this._castShadowVal = v;
     this._dirty = true;
+  }
+
+  /** Shadow map resolution (`512 | 1024 | 2048 | 4096`). */
+  get shadowMapSize(): ShadowMapSize {
+    return this._shadowMapSize;
+  }
+  set shadowMapSize(v: ShadowMapSize) {
+    this._shadowMapSize = v;
+    this._dirtyShadow = true;
+  }
+
+  /** Orthographic shadow frustum bounds. */
+  get shadowBounds(): Readonly<DirectionalShadowBounds> {
+    return this._shadowBounds;
+  }
+  set shadowBounds(b: Partial<DirectionalShadowBounds>) {
+    this._shadowBounds = { ...this._shadowBounds, ...b };
+    this._dirtyShadow = true;
+  }
+
+  /** Reverse-Z constant depth bias. */
+  get depthBias(): number {
+    return this._depthBias;
+  }
+  set depthBias(v: number) {
+    this._depthBias = v;
+    this._dirtyShadow = true;
+  }
+
+  /** Normal-offset bias in shadow-map texels. */
+  get normalBias(): number {
+    return this._normalBias;
+  }
+  set normalBias(v: number) {
+    this._normalBias = v;
+    this._dirtyShadow = true;
   }
 
   /** @internal */

@@ -9,6 +9,7 @@
 
 use glam::{EulerRot, Quat, Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
+use gpujs_core::renderer::graph::{BloomConfig, RenderConfig, ToneMappingMode};
 use gpujs_core::resource::{BasicMaterialData, CullMode, MeshAttachment};
 use gpujs_core::scene::{CameraRecord, Transform};
 use gpujs_native::{GoldenTestConfig, HeadlessRenderer, assert_golden_image};
@@ -20,6 +21,15 @@ fn golden_week1_reverse_z_cube_hierarchy() {
     let width = 512;
     let height = 512;
     let mut renderer = HeadlessRenderer::new(width, height).expect("headless GPU init failed");
+    renderer.engine.set_render_config(RenderConfig {
+        msaa_samples: 1,
+        tone_mapping: ToneMappingMode::None,
+        exposure: 1.0,
+        bloom: BloomConfig {
+            enabled: false,
+            ..Default::default()
+        },
+    });
 
     let mut cam = CameraRecord::new_perspective(50.0f32.to_radians(), 1.0, 0.05, 50_000.0);
     cam.look_at(Vec3::new(0.0, 1.8, 5.2), Vec3::ZERO, Vec3::Y);

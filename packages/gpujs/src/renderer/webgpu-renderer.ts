@@ -1,7 +1,7 @@
 import { CommandEncoder, NO_PARENT_ID, NO_TEXTURE_ID, Opcode } from '../core/command-encoder.js';
 import { GpuJsError } from '../errors.js';
 import { Geometry } from '../geometry/index.js';
-import { Light } from '../lights/index.js';
+import { DirectionalLight, Light } from '../lights/index.js';
 import { BasicMaterial, type Material, PbrMaterial } from '../material/index.js';
 import {
   Camera,
@@ -34,6 +34,31 @@ export interface FrameStats {
   fps: number;
 }
 
+/** Selectable HDR-to-display tone mapping curve applied in `ToneMapCompositePass`. */
+export type ToneMappingMode = 'aces' | 'agx' | 'none';
+
+/** Configuration options for the physical Mipmap Bloom post-processing pass. */
+export interface BloomOptions {
+  /** Enables or bypasses the Bloom pass (default `true`). */
+  enabled?: boolean;
+  /** Linear HDR luminance threshold above which pixels bloom (default `1.0`). */
+  threshold?: number;
+  /** Soft quadratic knee width around `threshold` (default `0.5`). */
+  knee?: number;
+  /** Additive bloom intensity weight (default `0.35`). */
+  intensity?: number;
+  /** 9-tap tent upsample filter radius in texels (default `1.0`). */
+  radius?: number;
+}
+
+/** Resolved runtime HDR/MSAA/Bloom/ToneMapping configuration snapshot. */
+export interface RenderConfigSnapshot {
+  msaa: 1 | 4;
+  toneMapping: ToneMappingMode;
+  exposure: number;
+  bloom: Required<BloomOptions>;
+}
+
 /** Configuration options for {@link WebGPURenderer.create}. */
 export interface WebGPURendererOptions {
   /** Automatically observe canvas size changes with ResizeObserver (default: true). */
@@ -42,6 +67,14 @@ export interface WebGPURendererOptions {
   maxDevicePixelRatio?: number;
   /** Optional custom URL for the `.wasm` binary when self-hosting. */
   wasmUrl?: string | URL;
+  /** MSAA sample count for the HDR main pass (`4` default, or `1` for off). */
+  msaa?: 1 | 4;
+  /** Active HDR tone mapping curve (`'aces'` default, `'agx'`, or `'none'`). */
+  toneMapping?: ToneMappingMode;
+  /** Linear exposure multiplier applied prior to tone mapping (default `1.0`). */
+  exposure?: number;
+  /** Physical Mipmap Bloom parameters. */
+  bloom?: BloomOptions;
 }
 
 /** Payload held by `FinalizationRegistry` to enqueue a deferred GPU `DESTROY_*` opcode on GC. */
@@ -88,6 +121,10 @@ export class WebGPURenderer {
   private width = 0;
   private height = 0;
   private disposed = false;
+  private lastRenderedScene: Scene | null = null;
+  private readonly activePoolVis = new Map<InstancedPool, boolean>();
+  private renderConfig: RenderConfigSnapshot;
+  private dirtyRenderConfig = true;
 
   private constructor(
     canvas: HTMLCanvasElement,
@@ -103,6 +140,18 @@ export class WebGPURenderer {
     this.width = width;
     this.height = height;
     this.maxDpr = options.maxDevicePixelRatio ?? 2;
+    this.renderConfig = {
+      msaa: options.msaa === 1 ? 1 : 4,
+      toneMapping: options.toneMapping ?? 'aces',
+      exposure: options.exposure ?? 1.0,
+      bloom: {
+        enabled: options.bloom?.enabled ?? true,
+        threshold: options.bloom?.threshold ?? 1.0,
+        knee: options.bloom?.knee ?? 0.5,
+        intensity: options.bloom?.intensity ?? 0.35,
+        radius: options.bloom?.radius ?? 1.0,
+      },
+    };
 
     // Register a GC finalizer as a fallback leak guard; explicit `.dispose()` remains the primary path.
     this.finalizer =
@@ -175,6 +224,7 @@ export class WebGPURenderer {
       this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
       // Flush synchronously so `pool_*_ptr()` queries immediately return valid WASM heap addresses.
       this.flushNow();
+      this.activePoolVis.set(pool, true);
     };
 
     // Reuses a cached Float32Array only when the live `WebAssembly.Memory.buffer` has not been
@@ -600,42 +650,127 @@ export class WebGPURenderer {
     }
   }
 
+  /**
+   * Toggles MSAA sample count (`4` for 4× MSAA, `1` for off) dynamically on the next frame
+   * without reloading the scene or leaking intermediate GPU textures.
+   */
+  setMsaa(samples: 1 | 4): void {
+    const clean: 1 | 4 = samples >= 4 ? 4 : 1;
+    if (this.renderConfig.msaa !== clean) {
+      this.renderConfig.msaa = clean;
+      this.dirtyRenderConfig = true;
+    }
+  }
+
+  /** Selects the active HDR tone mapping operator (`'aces'`, `'agx'`, or `'none'`). */
+  setToneMapping(mode: ToneMappingMode): void {
+    if (this.renderConfig.toneMapping !== mode) {
+      this.renderConfig.toneMapping = mode;
+      this.dirtyRenderConfig = true;
+    }
+  }
+
+  /** Sets linear exposure multiplier applied prior to HDR tone mapping (default `1.0`). */
+  setExposure(exposure: number): void {
+    const clean = Number.isFinite(exposure) ? Math.max(0, exposure) : 1.0;
+    if (this.renderConfig.exposure !== clean) {
+      this.renderConfig.exposure = clean;
+      this.dirtyRenderConfig = true;
+    }
+  }
+
+  /** Updates one or more physical Mipmap Bloom parameters dynamically at runtime. */
+  setBloom(options: BloomOptions): void {
+    const b = this.renderConfig.bloom;
+    if (options.enabled !== undefined) b.enabled = options.enabled;
+    if (options.threshold !== undefined) b.threshold = Math.max(0, options.threshold);
+    if (options.knee !== undefined) b.knee = Math.max(0, options.knee);
+    if (options.intensity !== undefined) b.intensity = Math.max(0, options.intensity);
+    if (options.radius !== undefined) b.radius = Math.max(0, Math.min(4, options.radius));
+    this.dirtyRenderConfig = true;
+  }
+
+  /** Returns a shallow snapshot of the active HDR/MSAA/Bloom/ToneMapping configuration. */
+  getRenderConfig(): Readonly<RenderConfigSnapshot> {
+    return {
+      ...this.renderConfig,
+      bloom: { ...this.renderConfig.bloom },
+    };
+  }
+
+  /** Encodes `SET_RENDER_CONFIG` (32B) whenever MSAA, Bloom, Exposure, or ToneMapping changed. */
+  private syncRenderConfig(): void {
+    if (!this.dirtyRenderConfig) return;
+    const c = this.renderConfig;
+    const toneCode = c.toneMapping === 'agx' ? 1 : c.toneMapping === 'none' ? 2 : 0;
+    this.encoder.beginCommand(Opcode.SET_RENDER_CONFIG, 32);
+    this.encoder.writeU32(c.msaa);
+    this.encoder.writeU32(toneCode);
+    this.encoder.writeF32(c.exposure);
+    this.encoder.writeU32(c.bloom.enabled ? 1 : 0);
+    this.encoder.writeF32(c.bloom.threshold);
+    this.encoder.writeF32(c.bloom.knee);
+    this.encoder.writeF32(c.bloom.intensity);
+    this.encoder.writeF32(c.bloom.radius);
+    this.dirtyRenderConfig = false;
+  }
+
   /** Encodes `CREATE_LIGHT` or `UPDATE_LIGHT` (68B) whenever a light is new or dirty. */
   private syncLight(light: Light): void {
     if (light.disposed) return;
     const isNew = !light._createdSessions.has(this.sessionTag);
-    if (!isNew && !light._dirty) return;
+    const dirDirtyShadow = light instanceof DirectionalLight && light._dirtyShadow;
+    if (!isNew && !light._dirty && !dirDirtyShadow) return;
 
-    if (isNew) {
-      light._createdSessions.add(this.sessionTag);
-      light._onDispose = (id) => {
-        this.encoder.beginCommand(Opcode.DESTROY_LIGHT, 4);
-        this.encoder.writeU32(id);
-      };
-      this.finalizer?.register(light, { opcode: Opcode.DESTROY_LIGHT, id: light.id });
+    if (isNew || light._dirty) {
+      if (isNew) {
+        light._createdSessions.add(this.sessionTag);
+        light._onDispose = (id) => {
+          this.encoder.beginCommand(Opcode.DESTROY_LIGHT, 4);
+          this.encoder.writeU32(id);
+        };
+        this.finalizer?.register(light, { opcode: Opcode.DESTROY_LIGHT, id: light.id });
+      }
+
+      const [cosInner, cosOuter] = light._coneCos();
+      // 17 * 4 = 68 bytes
+      this.encoder.beginCommand(isNew ? Opcode.CREATE_LIGHT : Opcode.UPDATE_LIGHT, 68);
+      this.encoder.writeU32(light.id);
+      this.encoder.writeU32(light._kindTag());
+      this.encoder.writeU32(light.enabled ? 1 : 0);
+      this.encoder.writeU32(light._castShadow() ? 1 : 0);
+      this.encoder.writeF32(light.position.x);
+      this.encoder.writeF32(light.position.y);
+      this.encoder.writeF32(light.position.z);
+      this.encoder.writeF32(light.direction.x);
+      this.encoder.writeF32(light.direction.y);
+      this.encoder.writeF32(light.direction.z);
+      this.encoder.writeF32(light.color[0]);
+      this.encoder.writeF32(light.color[1]);
+      this.encoder.writeF32(light.color[2]);
+      this.encoder.writeF32(light.intensity);
+      this.encoder.writeF32(light._range());
+      this.encoder.writeF32(cosInner);
+      this.encoder.writeF32(cosOuter);
+      light._dirty = false;
     }
 
-    const [cosInner, cosOuter] = light._coneCos();
-    // 17 * 4 = 68 bytes
-    this.encoder.beginCommand(isNew ? Opcode.CREATE_LIGHT : Opcode.UPDATE_LIGHT, 68);
-    this.encoder.writeU32(light.id);
-    this.encoder.writeU32(light._kindTag());
-    this.encoder.writeU32(light.enabled ? 1 : 0);
-    this.encoder.writeU32(light._castShadow() ? 1 : 0);
-    this.encoder.writeF32(light.position.x);
-    this.encoder.writeF32(light.position.y);
-    this.encoder.writeF32(light.position.z);
-    this.encoder.writeF32(light.direction.x);
-    this.encoder.writeF32(light.direction.y);
-    this.encoder.writeF32(light.direction.z);
-    this.encoder.writeF32(light.color[0]);
-    this.encoder.writeF32(light.color[1]);
-    this.encoder.writeF32(light.color[2]);
-    this.encoder.writeF32(light.intensity);
-    this.encoder.writeF32(light._range());
-    this.encoder.writeF32(cosInner);
-    this.encoder.writeF32(cosOuter);
-    light._dirty = false;
+    if (light instanceof DirectionalLight && (isNew || light._dirtyShadow)) {
+      const b = light.shadowBounds;
+      // 10 * 4 = 40 bytes
+      this.encoder.beginCommand(Opcode.SET_LIGHT_SHADOW, 40);
+      this.encoder.writeU32(light.id);
+      this.encoder.writeU32(light.shadowMapSize);
+      this.encoder.writeF32(b.left);
+      this.encoder.writeF32(b.right);
+      this.encoder.writeF32(b.bottom);
+      this.encoder.writeF32(b.top);
+      this.encoder.writeF32(b.near);
+      this.encoder.writeF32(b.far);
+      this.encoder.writeF32(light.depthBias);
+      this.encoder.writeF32(light.normalBias);
+      light._dirtyShadow = false;
+    }
   }
 
   /** Synchronizes node creation, hierarchy parent links, local TRS transforms, visibility, and mesh attachment. */
@@ -704,6 +839,13 @@ export class WebGPURenderer {
         this.encoder.writeU32(node.geometry.id);
         this.encoder.writeU32(node.material.id);
         this.encoder.writeU32(flags);
+        node._dirtyMeshFlags = false;
+      } else if (node._dirtyMeshFlags) {
+        const flags = (node.castShadow ? 1 : 0) | (node.receiveShadow ? 2 : 0);
+        this.encoder.beginCommand(Opcode.SET_MESH_FLAGS, 8);
+        this.encoder.writeU32(node.id);
+        this.encoder.writeU32(flags);
+        node._dirtyMeshFlags = false;
       }
     }
   }
@@ -799,6 +941,65 @@ export class WebGPURenderer {
       }
     }
 
+    // Isolate multiple JS `Scene` instances sharing one underlying Rust Engine:
+    // when switching scenes, hide the previous scene's root, lights, and instanced pools,
+    // and mark the newly active scene dirty so its state is restored cleanly.
+    if (this.lastRenderedScene && this.lastRenderedScene !== scene) {
+      const prev = this.lastRenderedScene;
+      if (prev._createdSessions.has(this.sessionTag)) {
+        this.encoder.beginCommand(Opcode.SET_VISIBLE, 8);
+        this.encoder.writeU32(prev.id);
+        this.encoder.writeU32(0);
+      }
+      for (const light of prev.lights) {
+        if (!light.disposed && light._createdSessions.has(this.sessionTag)) {
+          const [cosInner, cosOuter] = light._coneCos();
+          this.encoder.beginCommand(Opcode.UPDATE_LIGHT, 68);
+          this.encoder.writeU32(light.id);
+          this.encoder.writeU32(light._kindTag());
+          this.encoder.writeU32(0); // temporarily disabled while inactive
+          this.encoder.writeU32(light._castShadow() ? 1 : 0);
+          this.encoder.writeF32(light.position.x);
+          this.encoder.writeF32(light.position.y);
+          this.encoder.writeF32(light.position.z);
+          this.encoder.writeF32(light.direction.x);
+          this.encoder.writeF32(light.direction.y);
+          this.encoder.writeF32(light.direction.z);
+          this.encoder.writeF32(light.color[0]);
+          this.encoder.writeF32(light.color[1]);
+          this.encoder.writeF32(light.color[2]);
+          this.encoder.writeF32(light.intensity);
+          this.encoder.writeF32(light._range());
+          this.encoder.writeF32(cosInner);
+          this.encoder.writeF32(cosOuter);
+        }
+      }
+      for (const pool of prev.instancedPools) {
+        if (!pool.disposed && pool._createdSessions.has(this.sessionTag)) {
+          const shadowFlags = (pool.castShadow ? 1 : 0) | (pool.receiveShadow ? 2 : 0);
+          this.encoder.beginCommand(Opcode.SET_POOL_FLAGS, 20);
+          this.encoder.writeU32(pool.id);
+          this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
+          this.encoder.writeU32(0); // temporarily hidden while inactive
+          this.encoder.writeU32(pool.layers);
+          this.encoder.writeU32(shadowFlags);
+        }
+      }
+
+      scene._dirtyState = true;
+      scene._dirtyBackground = true;
+      scene._dirtyEnv = true;
+      for (const light of scene.lights) {
+        light._dirty = true;
+        if (light instanceof DirectionalLight) light._dirtyShadow = true;
+      }
+      for (const pool of scene.instancedPools) {
+        pool._dirtyFlags = true;
+      }
+    }
+    this.lastRenderedScene = scene;
+
+    this.syncRenderConfig();
     this.syncBackground(scene);
     if (scene._dirtyEnv) {
       this.encoder.beginCommand(Opcode.SET_ENV_PARAMS, 8);
@@ -810,12 +1011,28 @@ export class WebGPURenderer {
     for (const light of scene.lights) {
       this.syncLight(light);
     }
+    for (const [pool, gpuVisible] of this.activePoolVis) {
+      if (pool.disposed) {
+        this.activePoolVis.delete(pool);
+        continue;
+      }
+      if (!scene.instancedPools.includes(pool) && gpuVisible) {
+        const shadowFlags = (pool.castShadow ? 1 : 0) | (pool.receiveShadow ? 2 : 0);
+        this.encoder.beginCommand(Opcode.SET_POOL_FLAGS, 20);
+        this.encoder.writeU32(pool.id);
+        this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
+        this.encoder.writeU32(0);
+        this.encoder.writeU32(pool.layers);
+        this.encoder.writeU32(shadowFlags);
+        this.activePoolVis.set(pool, false);
+      }
+    }
     for (const pool of scene.instancedPools) {
       if (pool.disposed) continue;
       if (!pool._bridge) pool._bridge = this.poolBridge;
       this.poolBridge.ensurePoolAllocated(pool);
       this.syncMaterial(pool.material);
-      if (pool._dirtyFlags) {
+      if (pool._dirtyFlags || this.activePoolVis.get(pool) !== pool.visible) {
         const shadowFlags = (pool.castShadow ? 1 : 0) | (pool.receiveShadow ? 2 : 0);
         this.encoder.beginCommand(Opcode.SET_POOL_FLAGS, 20);
         this.encoder.writeU32(pool.id);
@@ -823,6 +1040,7 @@ export class WebGPURenderer {
         this.encoder.writeU32(pool.visible ? 1 : 0);
         this.encoder.writeU32(pool.layers);
         this.encoder.writeU32(shadowFlags);
+        this.activePoolVis.set(pool, pool.visible);
         pool._dirtyFlags = false;
       }
     }

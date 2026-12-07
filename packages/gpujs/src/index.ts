@@ -42,7 +42,9 @@ export {
   PointLight,
   SpotLight,
   type DirectionalLightOptions,
+  type DirectionalShadowBounds,
   type PointLightOptions,
+  type ShadowMapSize,
   type SpotLightOptions,
 } from './lights/index.js';
 export {
@@ -62,6 +64,9 @@ export {
 } from './scene/instanced-pool.js';
 export {
   WebGPURenderer,
+  type BloomOptions,
   type FrameStats,
+  type RenderConfigSnapshot,
+  type ToneMappingMode,
   type WebGPURendererOptions,
 } from './renderer/webgpu-renderer.js';

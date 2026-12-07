@@ -41,6 +41,7 @@ impl ShaderRegistry {
         let mut reg = Self::new();
         reg.register("common/frame.wgsl", include_str!("../shaders/common/frame.wgsl"));
         reg.register("common/brdf.wgsl", include_str!("../shaders/common/brdf.wgsl"));
+        reg.register("common/shadow.wgsl", include_str!("../shaders/common/shadow.wgsl"));
         reg.register("pbr.wgsl", include_str!("../shaders/pbr.wgsl"));
         reg.register("skybox.wgsl", include_str!("../shaders/skybox.wgsl"));
         reg

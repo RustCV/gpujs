@@ -17,10 +17,12 @@ import {
   ObjectNode,
   PbrMaterial,
   PerspectiveCamera,
+  PlaneGeometry,
   PointLight,
   Scene,
   SphereGeometry,
   SpotLight,
+  type ToneMappingMode,
   TorusGeometry,
   WebGPURenderer,
 } from 'gpujs';
@@ -49,11 +51,18 @@ async function bootstrap() {
   const secBench = document.getElementById('sec-benchmark')!;
 
   const bgSelect = document.getElementById('bg-select') as HTMLSelectElement;
+  const toggleShadows = document.getElementById('toggle-shadows') as HTMLInputElement;
   const blurSlider = document.getElementById('blur-slider') as HTMLInputElement;
   const envSlider = document.getElementById('env-slider') as HTMLInputElement;
   const btnHelmet = document.getElementById('btn-helmet') as HTMLButtonElement;
   const btnFile = document.getElementById('btn-file') as HTMLButtonElement;
   const fileInput = document.getElementById('file-input') as HTMLInputElement;
+
+  const msaaSelect = document.getElementById('msaa-select') as HTMLSelectElement;
+  const tonemapSelect = document.getElementById('tonemap-select') as HTMLSelectElement;
+  const exposureSlider = document.getElementById('exposure-slider') as HTMLInputElement;
+  const toggleBloom = document.getElementById('toggle-bloom') as HTMLInputElement;
+  const bloomSlider = document.getElementById('bloom-slider') as HTMLInputElement;
 
   const instCountSelect = document.getElementById('inst-count') as HTMLSelectElement;
   const toggleCulling = document.getElementById('toggle-culling') as HTMLInputElement;
@@ -86,36 +95,75 @@ async function bootstrap() {
   rootCube.add(childOrbit);
   hierarchyScene.add(rootCube);
 
-  // --- Demo 1: PBR, IBL & glTF ---
+  // --- Demo 1: PBR, Reverse-Z PCF Soft Shadows, HDR Bloom & glTF ---
   const pbrScene = new Scene();
   const pbrCamera = new PerspectiveCamera(45, gpuCanvas.width / gpuCanvas.height, 0.05, 50_000);
-  pbrCamera.position.set(0, 0.3, 8.8);
-  pbrCamera.lookAt([0, 0, 0]);
+  pbrCamera.position.set(0, 1.4, 9.6);
+  pbrCamera.lookAt([0, -0.35, 0]);
+  const keySun = new DirectionalLight({
+    direction: [0.55, 0.85, 0.45],
+    color: [1.0, 0.96, 0.9],
+    intensity: 2.6,
+    castShadow: true,
+    shadowMapSize: 2048,
+    shadowBounds: { left: -10, right: 10, bottom: -10, top: 10, near: 0.5, far: 40 },
+    depthBias: 0.0005,
+    normalBias: 1.5,
+  });
   pbrScene.add(
-    new DirectionalLight({ direction: [0.6, 0.85, 0.5], color: [1.0, 0.96, 0.9], intensity: 2.2 }),
-    new PointLight({ position: [-4.5, -2.5, 4.0], color: [0.25, 0.78, 1.0], intensity: 18, range: 18 }),
+    keySun,
+    new PointLight({ position: [-4.5, -1.5, 4.0], color: [0.25, 0.78, 1.0], intensity: 16, range: 18 }),
     new SpotLight({
       position: [4.5, 3.0, 5.0],
       direction: [-0.5, -0.35, -0.75],
       color: [1.0, 0.52, 0.28],
-      intensity: 24,
+      intensity: 22,
       range: 22,
     }),
   );
 
-  // 4 rows (metallic 0 -> 1) x 5 columns (roughness 0.08 -> 1.0) golden PBR calibration grid.
+  // Ground shadow receiver plane underneath the PBR spheres and loaded glTF models.
+  const groundPlane = new Mesh(
+    PlaneGeometry.create(24, 24, 1, 1),
+    new PbrMaterial({
+      baseColor: [0.68, 0.71, 0.76, 1.0],
+      metallic: 0.05,
+      roughness: 0.82,
+      cullMode: 'none',
+    }),
+  );
+  groundPlane.position.set(0, -2.55, 0);
+  groundPlane.rotation.set(-Math.PI * 0.5, 0, 0);
+  groundPlane.castShadow = false;
+  groundPlane.receiveShadow = true;
+  pbrScene.add(groundPlane);
+
+  // 4 rows (metallic 0 -> 1) x 5 columns (roughness 0.08 -> 1.0) golden PBR calibration grid
+  // plus a bright HDR emissive core orb to showcase physical Mipmap Bloom & AgX/ACES curves.
   const pbrShowcaseGroup = new ObjectNode();
-  const sphereGeo = SphereGeometry.create(0.55, 32, 24);
+  const sphereGeo = SphereGeometry.create(0.52, 32, 24);
   for (let row = 0; row < 4; row++) {
     const metallic = row / 3;
     for (let col = 0; col < 5; col++) {
       const roughness = 0.08 + (col / 4) * 0.92;
       const mat = new PbrMaterial({ baseColor: [0.92, 0.72, 0.34, 1.0], metallic, roughness });
       const sphere = new Mesh(sphereGeo, mat);
-      sphere.position.set((col - 2) * 1.45, (row - 1.5) * 1.45, 0);
+      sphere.position.set((col - 2) * 1.4, (row - 1.2) * 1.35, 0);
       pbrShowcaseGroup.add(sphere);
     }
   }
+  const emissiveOrb = new Mesh(
+    SphereGeometry.create(0.45, 24, 16),
+    new PbrMaterial({
+      baseColor: [0.1, 0.1, 0.1, 1.0],
+      emissive: [6.0, 2.2, 0.5],
+      metallic: 0.0,
+      roughness: 0.25,
+    }),
+  );
+  emissiveOrb.position.set(4.1, 0.35, 0.6);
+  emissiveOrb.receiveShadow = false;
+  pbrShowcaseGroup.add(emissiveOrb);
   pbrScene.add(pbrShowcaseGroup);
   let loadedModel: ObjectNode | null = null;
 
@@ -252,6 +300,24 @@ async function bootstrap() {
   benchEngineSelect.addEventListener('change', () => void applyBenchmarkMode());
   benchCountSelect.addEventListener('change', () => void applyBenchmarkMode());
 
+  const applyPostControls = () => {
+    renderer.setMsaa(parseInt(msaaSelect.value, 10) >= 4 ? 4 : 1);
+    renderer.setToneMapping(tonemapSelect.value as ToneMappingMode);
+    renderer.setExposure(parseFloat(exposureSlider.value));
+    renderer.setBloom({
+      enabled: toggleBloom.checked,
+      intensity: parseFloat(bloomSlider.value),
+    });
+    keySun.castShadow = toggleShadows.checked;
+  };
+  msaaSelect.addEventListener('change', applyPostControls);
+  tonemapSelect.addEventListener('change', applyPostControls);
+  exposureSlider.addEventListener('input', applyPostControls);
+  toggleBloom.addEventListener('change', applyPostControls);
+  bloomSlider.addEventListener('input', applyPostControls);
+  toggleShadows.addEventListener('change', applyPostControls);
+  applyPostControls();
+
   const applyEnvControls = () => {
     const blur = parseFloat(blurSlider.value);
     const envI = parseFloat(envSlider.value);
@@ -282,9 +348,10 @@ async function bootstrap() {
       }
       pbrShowcaseGroup.visible = false;
       loadedModel = root;
-      loadedModel.scale.set(2.0, 2.0, 2.0);
-      pbrCamera.position.set(0, 0.2, 5.6);
-      pbrCamera.lookAt([0, 0, 0]);
+      loadedModel.scale.set(1.85, 1.85, 1.85);
+      loadedModel.position.set(0, -0.35, 0);
+      pbrCamera.position.set(0, 0.95, 5.8);
+      pbrCamera.lookAt([0, -0.55, 0]);
       demoSelect.value = 'pbr';
       syncDemoSections();
       statusHint.textContent = `Loaded ${label} (Rust glTF 2.0 + HDR IBL).`;

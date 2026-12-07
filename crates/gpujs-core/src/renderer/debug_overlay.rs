@@ -27,8 +27,10 @@ struct LineVertexGpu {
 /// Shares the engine's `@group(0)` frame uniform bind group layout so line endpoints are projected
 /// with the live camera's `view_proj` matrix while testing against the scene's Reverse-Z depth.
 pub struct DebugOverlay {
-    /// `LineList` render pipeline configured for Reverse-Z `GreaterEqual` depth test and alpha blending.
-    pipeline: wgpu::RenderPipeline,
+    /// `LineList` pipeline for `sample_count = 1` HDR passes.
+    pipeline_1x: wgpu::RenderPipeline,
+    /// `LineList` pipeline for `sample_count = 4` MSAA HDR passes.
+    pipeline_4x: wgpu::RenderPipeline,
     /// Fixed-size GPU vertex buffer holding up to [`Self::MAX_VERTICES`] line endpoints.
     vertex_buf: wgpu::Buffer,
 }
@@ -66,41 +68,49 @@ impl DebugOverlay {
             attributes: &attrs,
         };
 
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("gpujs.debug_lines_pipeline"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_line"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(vlayout)],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::LineList,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: depth_format,
-                // Do not pollute scene depth; test against existing Reverse-Z depth (`GreaterEqual`).
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: wgpu::StencilState::default(),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_line"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: color_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_pipeline = |sample_count: u32, label: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_line"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(vlayout.clone())],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::LineList,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: depth_format,
+                    // Do not pollute scene depth; test against existing Reverse-Z depth (`GreaterEqual`).
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count: sample_count,
+                    mask: !0,
+                    alpha_to_coverage_enabled: false,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs_line"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: color_format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline_1x = make_pipeline(1, "gpujs.debug_lines_pipeline_1x");
+        let pipeline_4x = make_pipeline(4, "gpujs.debug_lines_pipeline_4x");
 
         let vertex_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("gpujs.debug_frustum_lines"),
@@ -110,7 +120,8 @@ impl DebugOverlay {
         });
 
         Self {
-            pipeline,
+            pipeline_1x,
+            pipeline_4x,
             vertex_buf,
         }
     }
@@ -173,8 +184,14 @@ impl DebugOverlay {
         &'a self,
         pass: &mut wgpu::RenderPass<'a>,
         group0_bind_group: &'a wgpu::BindGroup,
+        sample_count: u32,
     ) {
-        pass.set_pipeline(&self.pipeline);
+        let pipe = if sample_count >= 4 {
+            &self.pipeline_4x
+        } else {
+            &self.pipeline_1x
+        };
+        pass.set_pipeline(pipe);
         pass.set_bind_group(0, group0_bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
         pass.draw(0..Self::MAX_VERTICES as u32, 0..1);

@@ -11,6 +11,7 @@
 
 use glam::{Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
+use gpujs_core::renderer::graph::{BloomConfig, RenderConfig, ToneMappingMode};
 use gpujs_core::resource::{AlphaMode, CullMode, MeshAttachment, PbrMaterialDesc};
 use gpujs_core::scene::light::{LightKind, LightRecord};
 use gpujs_core::scene::{BackgroundMode, CameraRecord, Transform};
@@ -23,6 +24,15 @@ fn golden_transparency_sorting_and_transparent_canvas() {
     let width = 512;
     let height = 512;
     let mut renderer = HeadlessRenderer::new(width, height).expect("headless GPU init failed");
+    renderer.engine.set_render_config(RenderConfig {
+        msaa_samples: 1,
+        tone_mapping: ToneMappingMode::Aces,
+        exposure: 1.0,
+        bloom: BloomConfig {
+            enabled: false,
+            ..Default::default()
+        },
+    });
     renderer.engine.scene.background = BackgroundMode::Transparent;
 
     renderer.engine.scene.lights.insert(LightRecord {

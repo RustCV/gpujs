@@ -75,15 +75,15 @@
       <label>
         <span>Demo</span>
         <select id="demo-select">
+          <option value="pbr">Demo 1: PBR, Shadows, Bloom &amp; glTF</option>
           <option value="instancing">Demo 2: 100k GPU-Driven Culling</option>
           <option value="benchmark">Demo 3: Fair Three.js Benchmark</option>
-          <option value="pbr">Demo 1: PBR, IBL &amp; glTF</option>
           <option value="hierarchy">Demo 0: Reverse-Z Hierarchy</option>
         </select>
       </label>
 
       <!-- Demo 1 Controls -->
-      <div class="section" id="sec-pbr">
+      <div class="section active" id="sec-pbr">
         <label>
           <span>Background</span>
           <select id="bg-select">
@@ -93,12 +93,16 @@
           </select>
         </label>
         <label>
+          <span>PCF Soft Shadows</span>
+          <input type="checkbox" id="toggle-shadows" checked />
+        </label>
+        <label>
           <span>Skybox Blur</span>
           <input type="range" id="blur-slider" min="0" max="1" step="0.05" value="0.3" />
         </label>
         <label>
           <span>Env Intensity</span>
-          <input type="range" id="env-slider" min="0" max="2.5" step="0.1" value="1.1" />
+          <input type="range" id="env-slider" min="0" max="2.5" step="0.1" value="1.0" />
         </label>
         <div class="btn-row">
           <button id="btn-helmet">Load DamagedHelmet.glb</button>
@@ -108,7 +112,7 @@
       </div>
 
       <!-- Demo 2 Controls -->
-      <div class="section active" id="sec-instancing">
+      <div class="section" id="sec-instancing">
         <label>
           <span>Instances</span>
           <select id="inst-count">
@@ -155,8 +159,39 @@
         </div>
       </div>
 
+      <!-- Global HDR Render Graph & Post-Processing Controls -->
+      <div class="section active" id="sec-post">
+        <label>
+          <span>MSAA</span>
+          <select id="msaa-select">
+            <option value="4" selected>4x MSAA</option>
+            <option value="1">1x (Off)</option>
+          </select>
+        </label>
+        <label>
+          <span>Tone Mapping</span>
+          <select id="tonemap-select">
+            <option value="aces" selected>ACES Filmic</option>
+            <option value="agx">AgX</option>
+            <option value="none">None (Linear)</option>
+          </select>
+        </label>
+        <label>
+          <span>Exposure</span>
+          <input type="range" id="exposure-slider" min="0.2" max="2.5" step="0.05" value="1.0" />
+        </label>
+        <label>
+          <span>HDR Bloom</span>
+          <input type="checkbox" id="toggle-bloom" checked />
+        </label>
+        <label>
+          <span>Bloom Intensity</span>
+          <input type="range" id="bloom-slider" min="0" max="1.5" step="0.05" value="0.35" />
+        </label>
+      </div>
+
       <div class="hint" id="status-hint">
-        100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.
+        PBR + Reverse-Z PCF Soft Shadows + MSAA 4x + Mipmap Bloom + ACES/AgX Tone Mapping.
       </div>
     </div>
 

@@ -13,6 +13,7 @@
 
 use glam::{EulerRot, Quat, Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
+use gpujs_core::renderer::graph::{BloomConfig, RenderConfig, ToneMappingMode};
 use gpujs_core::resource::{AlphaMode, CullMode, PbrMaterialDesc};
 use gpujs_core::scene::instanced_pool::TransformMode;
 use gpujs_core::scene::light::{LightKind, LightRecord};
@@ -26,6 +27,15 @@ fn golden_10k_gpu_driven_instancing_culling_parity_and_reserve() {
     let width = 512;
     let height = 512;
     let mut renderer = HeadlessRenderer::new(width, height).expect("headless GPU init failed");
+    renderer.engine.set_render_config(RenderConfig {
+        msaa_samples: 1,
+        tone_mapping: ToneMappingMode::Aces,
+        exposure: 1.0,
+        bloom: BloomConfig {
+            enabled: false,
+            ..Default::default()
+        },
+    });
     renderer.engine.scene.background = BackgroundMode::Solid([0.05, 0.06, 0.09, 1.0]);
 
     renderer.engine.scene.lights.insert(LightRecord {

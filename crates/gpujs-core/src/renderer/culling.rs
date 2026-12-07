@@ -196,6 +196,71 @@ impl CullingSystem {
         }
     }
 
+    /// Dispatches light-frustum compute culling for `ShadowMapPass` using the pool's dedicated
+    /// shadow cull uniforms and indirect args buffer (`shadow_cull_params_buf` /
+    /// `shadow_indirect_args_buf`), avoiding `queue.write_buffer` overwrite hazards with the
+    /// subsequent main-camera culling pass.
+    pub fn prepare_and_dispatch_shadow(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        pool: &mut InstancedPoolRecord,
+        geo_slice: &GeometrySlice,
+        light_frustum_planes: &[Vec4; 6],
+    ) {
+        if pool.active_count == 0 {
+            return;
+        }
+
+        // Ensure dirty instance data is uploaded before the shadow pass executes.
+        pool.upload_dirty(queue);
+
+        let reset_args = DrawIndexedIndirectArgs {
+            index_count: geo_slice.index_count,
+            instance_count: 0,
+            first_index: geo_slice.first_index,
+            base_vertex: geo_slice.base_vertex,
+            first_instance: 0,
+        };
+        queue.write_buffer(
+            &pool.shadow_indirect_args_buf,
+            0,
+            bytemuck::bytes_of(&reset_args),
+        );
+
+        let mesh_flags = u32::from(pool.cast_shadow) | (u32::from(pool.receive_shadow) << 1);
+        let cull_params = CullParamsGpu {
+            frustum_planes: light_frustum_planes.map(|v| v.to_array()),
+            local_bounding_sphere: [
+                geo_slice.bounding_sphere.center.x,
+                geo_slice.bounding_sphere.center.y,
+                geo_slice.bounding_sphere.center.z,
+                geo_slice.bounding_sphere.radius,
+            ],
+            counts_and_flags: [
+                pool.active_count as u32,
+                u32::from(pool.gpu_culling),
+                pool.transform_mode as u32,
+                pool.client_id,
+            ],
+            material_and_flags: [mesh_flags, 0, 0, 0],
+        };
+        queue.write_buffer(
+            &pool.shadow_cull_params_buf,
+            0,
+            bytemuck::bytes_of(&cull_params),
+        );
+
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("gpujs.shadow_cull_instances_pass"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &pool.shadow_cull_bind_group, &[]);
+        let groups = (pool.active_count as u32).div_ceil(64);
+        pass.dispatch_workgroups(groups, 1, 1);
+    }
+
     /// Initiates non-blocking `map_async(MapMode::Read)` on the staging slot copied during this
     /// frame's [`Self::prepare_and_dispatch`].
     ///

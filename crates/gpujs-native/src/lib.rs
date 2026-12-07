@@ -112,6 +112,19 @@ impl HeadlessRenderer {
         })
     }
 
+    /// Resizes both the offscreen color texture and the internal [`Engine`] transient targets.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.width = width;
+        self.height = height;
+        self.engine.resize(width, height);
+        if width > 0 && height > 0 {
+            self.color_texture = Self::create_color_texture(self.engine.device(), width, height);
+            self.color_view = self
+                .color_texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
+        }
+    }
+
     /// Renders a frame into the offscreen color texture without reading pixels back to CPU.
     ///
     /// Useful for warming up multi-frame async pipelines or testing edge cases like `0×0` resize
