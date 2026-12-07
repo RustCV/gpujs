@@ -1,10 +1,33 @@
+//! Linear algebra helpers, Reverse-Z projection matrices, frustum plane extraction,
+//! and bounding volumes for Right-Handed Y-up 3D rendering.
+//!
+//! # Coordinate & Depth Conventions
+//!
+//! - **World & View Space**: Right-Handed Y-up (`+X` right, `+Y` up, camera looks along `-Z`).
+//! - **Clip & NDC Space (WebGPU)**: `x, y` in `[-1.0, 1.0]` with `+Y` up; depth `z_ndc` in
+//!   `[0.0, 1.0]` using **Reverse-Z** (`z_view = -near` maps to `1.0`, `z_view = -far` maps to
+//!   `0.0`). Pairing Reverse-Z with a floating-point depth buffer (`Depth32Float`) cancels the
+//!   hyperbolic `1/z` compression against IEEE-754 mantissa density near `0.0`, eliminating
+//!   z-fighting across extreme near/far ratios (e.g., `0.05` to `50_000.0` or infinity).
+//! - **Matrices**: Column-major `glam::Mat4`, directly compatible with WGSL `mat4x4<f32>`.
+
 use glam::{Mat4, Vec3, Vec4};
 
-/// Right-Handed Y-up view matrix looking from `eye` toward `target` with up vector `up`.
+/// Builds a Right-Handed Y-up view matrix looking from `eye` toward `target` with reference `up`.
+///
+/// Constructs an orthonormal camera basis `(s, u, -f)` where:
+/// - `f = normalize(target - eye)` is the camera forward direction (mapped to view `-Z`),
+/// - `s = normalize(f x up)` is the camera right vector (mapped to view `+X`),
+/// - `u = s x f` is the orthogonalized camera up vector (mapped to view `+Y`).
+///
+/// Falls back to `-Z` / `+X` if `eye == target` or `f` is collinear with `up` so the returned
+/// matrix never contains `NaN`.
 pub fn look_at_rh(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
     let f = (target - eye).normalize_or(Vec3::NEG_Z);
     let s = f.cross(up).normalize_or(Vec3::X);
     let u = s.cross(f);
+    // Row vectors of the rotation are [s, u, -f], transposed into column-major storage,
+    // with the last column encoding `-R * eye`.
     Mat4::from_cols(
         Vec4::new(s.x, u.x, -f.x, 0.0),
         Vec4::new(s.y, u.y, -f.y, 0.0),
@@ -13,16 +36,24 @@ pub fn look_at_rh(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
     )
 }
 
-/// Right-Handed Y-up perspective projection mapped to WebGPU Reverse-Z depth `[1.0, 0.0]`.
+/// Builds a Right-Handed Y-up perspective projection mapped to WebGPU Reverse-Z depth `[1.0, 0.0]`.
 ///
-/// - View space looks down `-Z` (`z_view = -near` maps to `z_ndc = 1.0`).
-/// - If `far` is infinite (`f32::INFINITY`), uses an infinite Reverse-Z projection.
-/// - Otherwise maps `z_view = -far` to `z_ndc = 0.0`.
+/// - View space looks down `-Z`, so `w_clip = -z_view`.
+/// - `z_view = -near` always maps to `z_ndc = 1.0`.
+/// - When `far` is infinite (`f32::INFINITY`), produces an infinite Reverse-Z projection:
+///   `z_ndc = near / (-z_view)`, approaching `0.0` asymptotically as `-z_view -> +inf`.
+/// - Otherwise maps `z_view = -far` to `z_ndc = 0.0` via:
+///   `a = near / (far - near)`, `b = (near * far) / (far - near)`,
+///   giving `z_ndc = (a * z_view + b) / (-z_view)`.
+///
+/// `near`, `aspect_ratio`, and finite `far` are clamped away from degenerate/zero values to
+/// prevent division by zero.
 pub fn perspective_reverse_z_rh(fov_y_radians: f32, aspect_ratio: f32, near: f32, far: f32) -> Mat4 {
     let near = near.max(1e-5);
     let aspect = aspect_ratio.max(1e-5);
     let f = 1.0 / (0.5 * fov_y_radians).tan();
     if far.is_infinite() {
+        // Limit as far -> +inf: a = near/(far-near) -> 0, b = (near*far)/(far-near) -> near.
         return Mat4::from_cols(
             Vec4::new(f / aspect, 0.0, 0.0, 0.0),
             Vec4::new(0.0, f, 0.0, 0.0),
@@ -43,9 +74,11 @@ pub fn perspective_reverse_z_rh(fov_y_radians: f32, aspect_ratio: f32, near: f32
     )
 }
 
-/// Right-Handed Y-up orthographic projection mapped to WebGPU Reverse-Z depth `[1.0, 0.0]`.
+/// Builds a Right-Handed Y-up orthographic projection mapped to WebGPU Reverse-Z depth `[1.0, 0.0]`.
 ///
-/// Maps `z_view = -near` to `z_ndc = 1.0` and `z_view = -far` to `z_ndc = 0.0`.
+/// Maps `[left, right]` and `[bottom, top]` linearly to `[-1.0, 1.0]`, and maps view-space depth
+/// `z_view = -near` to `z_ndc = 1.0` and `z_view = -far` to `z_ndc = 0.0` via:
+/// `z_ndc = (z_view + far) / (far - near)`.
 pub fn orthographic_reverse_z_rh(
     left: f32,
     right: f32,
@@ -71,10 +104,20 @@ pub fn orthographic_reverse_z_rh(
     )
 }
 
-/// Extracts 6 normalized frustum planes `[left, right, bottom, top, far, near]`
-/// from a Reverse-Z `view_proj` matrix (`0 <= z_clip <= w_clip`).
+/// Extracts 6 unit-normal frustum planes `[left, right, bottom, top, far, near]` from a
+/// Reverse-Z `view_proj` matrix using the Gribb-Hartmann method.
 ///
-/// Plane convention: `dot(plane.xyz, point) + plane.w >= 0.0` indicates the point is inside.
+/// Under WebGPU Reverse-Z clip bounds (`-w <= x, y <= w` and `0 <= z <= w`), each clip-space
+/// inequality yields an inward-pointing world-space half-space `dot(plane.xyz, p) + plane.w >= 0`:
+/// - Index 0 (`Left`):   `row3 + row0` (`x >= -w`)
+/// - Index 1 (`Right`):  `row3 - row0` (`x <=  w`)
+/// - Index 2 (`Bottom`): `row3 + row1` (`y >= -w`)
+/// - Index 3 (`Top`):    `row3 - row1` (`y <=  w`)
+/// - Index 4 (`Far`):    `row2`        (`z >=  0`, Reverse-Z far plane; vanishes to `0` at inf)
+/// - Index 5 (`Near`):   `row3 - row2` (`z <=  w`, Reverse-Z near plane)
+///
+/// Each plane is normalized by `||plane.xyz||` so `dot(plane.xyz, p) + plane.w` is the exact
+/// signed Euclidean distance from `p` to the plane (used by both CPU and GPU sphere culling).
 pub fn extract_frustum_planes_reverse_z(view_proj: Mat4) -> [Vec4; 6] {
     let r0 = view_proj.row(0);
     let r1 = view_proj.row(1);
@@ -92,18 +135,23 @@ pub fn extract_frustum_planes_reverse_z(view_proj: Mat4) -> [Vec4; 6] {
 
     raw.map(|p| {
         let len = p.truncate().length();
+        // Guard against degenerate planes (e.g., infinite-far plane where xyz == 0).
         if len > 1e-8 { p / len } else { p }
     })
 }
 
-/// Axis-aligned bounding box in 3D space.
+/// Axis-aligned bounding box (AABB) in 3D space represented by minimum and maximum corners.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Aabb {
+    /// Minimum `(x, y, z)` corner.
     pub min: Vec3,
+    /// Maximum `(x, y, z)` corner.
     pub max: Vec3,
 }
 
 impl Aabb {
+    /// Returns an inverted sentinel AABB (`min = +inf`, `max = -inf`) ready to be expanded by
+    /// `expand_point`.
     pub fn empty() -> Self {
         Self {
             min: Vec3::splat(f32::INFINITY),
@@ -111,6 +159,8 @@ impl Aabb {
         }
     }
 
+    /// Computes the tightest AABB enclosing all points in `points`, or a zero-sized box at the
+    /// origin if the iterator is empty.
     pub fn from_points(points: impl IntoIterator<Item = Vec3>) -> Self {
         let mut aabb = Self::empty();
         for p in points {
@@ -125,28 +175,36 @@ impl Aabb {
         aabb
     }
 
+    /// Grows this AABB component-wise to include point `p`.
     #[inline]
     pub fn expand_point(&mut self, p: Vec3) {
         self.min = self.min.min(p);
         self.max = self.max.max(p);
     }
 
+    /// Returns `true` if `min <= max` along all three axes (i.e., non-empty).
     #[inline]
     pub fn is_valid(&self) -> bool {
         self.min.x <= self.max.x && self.min.y <= self.max.y && self.min.z <= self.max.z
     }
 
+    /// Returns the geometric center `0.5 * (min + max)`.
     #[inline]
     pub fn center(&self) -> Vec3 {
         0.5 * (self.min + self.max)
     }
 
+    /// Returns the half-extents `0.5 * (max - min)` along each axis.
     #[inline]
     pub fn half_extents(&self) -> Vec3 {
         0.5 * (self.max - self.min)
     }
 
-    /// Computes a conservative world-space AABB after applying an affine `Mat4`.
+    /// Computes a conservative world-space AABB after applying an affine `Mat4` (Arvo's method).
+    ///
+    /// Instead of transforming all 8 corners, transforms the center once and projects the local
+    /// half-extents through the component-wise absolute values of the upper-left 3x3 basis
+    /// columns: `world_he = |M_x| * he.x + |M_y| * he.y + |M_z| * he.z`.
     pub fn transform(&self, mat: Mat4) -> Self {
         let center = mat.transform_point3(self.center());
         let he = self.half_extents();
@@ -161,14 +219,20 @@ impl Aabb {
     }
 }
 
-/// Bounding sphere used for fast frustum culling and broad-phase tests.
+/// Bounding sphere used for fast frustum culling and broad-phase spatial tests.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct BoundingSphere {
+    /// Center of the sphere in local or world space.
     pub center: Vec3,
+    /// Non-negative radius enclosing the target geometry.
     pub radius: f32,
 }
 
 impl BoundingSphere {
+    /// Builds a bounding sphere centered at the AABB midpoint of `points` with radius equal to the
+    /// maximum Euclidean distance from that center to any point.
+    ///
+    /// Returns a zero-radius sphere at the origin if `points` is empty.
     pub fn from_points(points: &[Vec3]) -> Self {
         if points.is_empty() {
             return Self {
@@ -188,7 +252,11 @@ impl BoundingSphere {
         }
     }
 
-    /// Transforms the bounding sphere conservatively using max axis scale.
+    /// Transforms the bounding sphere conservatively into world space using `mat`.
+    ///
+    /// Non-uniform scaling turns a sphere into an ellipsoid; multiplying `radius` by the largest
+    /// basis-column norm `max(||col0||, ||col1||, ||col2||)` guarantees full containment without
+    /// false culling.
     pub fn transform(&self, mat: Mat4) -> Self {
         let center = mat.transform_point3(self.center);
         let sx = mat.x_axis.truncate().length();
@@ -201,7 +269,11 @@ impl BoundingSphere {
         }
     }
 
-    /// Returns `true` if the sphere intersects or lies inside all 6 frustum planes.
+    /// Returns `true` if the sphere intersects or lies completely inside all 6 normalized
+    /// inward-pointing frustum planes.
+    ///
+    /// A sphere is culled as soon as its signed distance to any plane is strictly less than
+    /// `-self.radius`.
     pub fn intersects_frustum(&self, planes: &[Vec4; 6]) -> bool {
         for plane in planes {
             let signed_dist = plane.truncate().dot(self.center) + plane.w;

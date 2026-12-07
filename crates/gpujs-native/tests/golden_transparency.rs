@@ -1,3 +1,14 @@
+//! Native Headless Golden Image test for Week 2 back-to-front transparency sorting and transparent
+//! canvas backgrounds.
+//!
+//! Verifies:
+//! - `BackgroundMode::Transparent` clears untouched pixels to `alpha == 0` for DOM compositing.
+//! - Dynamic camera-dependent back-to-front sorting of `AlphaMode::Blend` double-sided glass
+//!   panes (`CullMode::None`, depth write disabled): from `+Z` the green pane blends over red,
+//!   while from `-Z` the red pane blends over green.
+//! - Opaque Reverse-Z depth occlusion behind overlapping translucent panes and Golden Image parity
+//!   against `week2_transparency_front.png`.
+
 use glam::{Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
 use gpujs_core::resource::{AlphaMode, CullMode, MeshAttachment, PbrMaterialDesc};
@@ -5,6 +16,8 @@ use gpujs_core::scene::light::{LightKind, LightRecord};
 use gpujs_core::scene::{BackgroundMode, CameraRecord, Transform};
 use gpujs_native::{GoldenTestConfig, HeadlessRenderer, assert_golden_image};
 
+/// Renders overlapping red and green translucent planes in front of an opaque cube from both
+/// front (`+Z`) and back (`-Z`) viewpoints to verify transparent background alpha and painter order.
 #[test]
 fn golden_transparency_sorting_and_transparent_canvas() {
     let width = 512;

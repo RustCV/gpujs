@@ -1,3 +1,18 @@
+//! Binary glTF 2.0 (`.glb`) importer writing meshes, textures, PBR materials, and scene nodes
+//! directly into an `Engine`.
+//!
+//! # Import Pipeline
+//! 1. Decodes the `.glb` container, binary buffer chunks, and embedded images via `gltf::import_slice`.
+//! 2. Uploads embedded images on demand with full GPU mipmap chains, caching textures by
+//!    `(image_index, TextureColorSpace)` so sRGB (base color, emissive) and Linear
+//!    (metallic-roughness, normal, occlusion) usages never alias the same GPU texture format.
+//! 3. Translates every glTF Metallic-Roughness material into a GPU-resident `MaterialRecord::Pbr`.
+//! 4. Creates a synthetic `"gltf_root"` wrapper node and recursively imports the default scene's
+//!    hierarchy, registering every created node in `Engine::id_table.nodes` so JS/native clients
+//!    can transform, hide, or destroy imported subtrees using returned `client_id`s.
+//! 5. Decomposes multi-primitive glTF meshes into child `<name>_prim_<i>` nodes because each
+//!    `NodeRecord` owns at most one `MeshAttachment`.
+
 use std::collections::HashMap;
 
 use glam::{Quat, Vec3, Vec4};
@@ -11,25 +26,42 @@ use crate::resource::{
 };
 use crate::scene::Transform;
 
-/// Metadata for each node created during a glTF 2.0 `.glb` import.
+/// Metadata for a single scene node created during a glTF 2.0 `.glb` import.
 #[derive(Debug, Clone)]
 pub struct ImportedNodeInfo {
+    /// Monotonic client ID registered in `Engine::id_table.nodes`.
     pub client_id: u32,
+    /// Internal generational `NodeKey` inside `Engine::scene.nodes`.
     pub node_key: NodeKey,
+    /// Client ID of this node's parent (`None` for the synthetic `"gltf_root"` wrapper).
     pub parent_client_id: Option<u32>,
+    /// glTF node name (or synthesized `"gltf_root"` / `"<name>_prim_<i>"` label).
     pub name: Option<String>,
 }
 
 /// Result of importing a `.glb` asset directly into an `Engine`.
 #[derive(Debug, Clone)]
 pub struct GltfImportResult {
+    /// Client ID of the synthetic `"gltf_root"` wrapper node owning all top-level glTF nodes.
     pub root_client_id: u32,
+    /// Internal `NodeKey` of the synthetic `"gltf_root"` wrapper node.
     pub root_node: NodeKey,
+    /// Flat list of all imported nodes in pre-order (starting with `root_node`), used by
+    /// WASM/TypeScript wrappers to reconstruct lightweight JS node handles.
     pub nodes: Vec<ImportedNodeInfo>,
 }
 
 /// Parses a binary `.glb` slice directly in Rust, uploading all geometries, embedded textures,
 /// PBR materials, and scene hierarchy nodes into `engine`.
+///
+/// `next_client_id` is incremented monotonically for every created node (root, glTF nodes, and
+/// multi-primitive child nodes). Non-triangle primitives (points/lines) are currently skipped.
+///
+/// # Errors
+/// - `GpuJsError::AssetDecodeError` for invalid `.glb` bytes, missing texture/image indices, or
+///   unsupported pixel formats.
+/// - `GpuJsError::BufferLayoutError` / `OutOfBounds` if mesh attribute buffers fail `GeometryData`
+///   validation.
 pub fn load_glb_into_engine(
     engine: &mut Engine,
     bytes: &[u8],
@@ -150,6 +182,7 @@ pub fn load_glb_into_engine(
         mat_keys.push(engine.create_pbr_material(desc));
     }
 
+    // Fallback material used by glTF primitives that omit a material index.
     let default_mat = engine.create_pbr_material(PbrMaterialDesc::default());
 
     // Create a synthetic root wrapper node for the imported GLB
@@ -189,6 +222,12 @@ pub fn load_glb_into_engine(
     })
 }
 
+/// Recursively imports one glTF node, uploads its triangle mesh primitive(s), and descends into
+/// its children.
+///
+/// When a glTF mesh contains a single primitive it is attached directly to `node_key`; when it
+/// contains multiple primitives (e.g., distinct materials per sub-mesh), each primitive becomes a
+/// child node named `"<node>_prim_<i>"` inheriting `node_key`'s transform.
 #[allow(clippy::too_many_arguments)]
 fn import_node_recursive(
     engine: &mut Engine,
@@ -304,12 +343,20 @@ fn import_node_recursive(
     Ok(())
 }
 
+/// Allocates the next monotonic client ID, saturating at `u32::MAX` to avoid wrap-around.
 fn alloc_id(counter: &mut u32) -> u32 {
     let id = *counter;
     *counter = counter.saturating_add(1);
     id
 }
 
+/// Expands 1-, 2-, 3-, or 4-channel 8-bit glTF images into tightly packed RGBA8 bytes required
+/// by `TextureManager::create_rgba8`.
+///
+/// - `R8G8B8A8`: cloned verbatim.
+/// - `R8G8B8`: padded with opaque alpha (`255`).
+/// - `R8G8`: mapped to `[R, G, 0, 255]`.
+/// - `R8`: splatted to grayscale `[R, R, R, 255]` (preserves AO in `.r` and monochrome albedo).
 fn gltf_image_to_rgba8(img: &gltf::image::Data) -> GpuJsResult<Vec<u8>> {
     use gltf::image::Format;
     let pixels = &img.pixels;

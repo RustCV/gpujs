@@ -1,3 +1,14 @@
+//! Unified PBR vertex layout, validated mesh construction, and built-in 3D primitives.
+//!
+//! Every renderable mesh in `gpujs`—whether procedural, user-supplied via the binary command
+//! buffer, or imported from `.glb`—is normalized into the same 48-byte interleaved `VertexPbr`
+//! format and `u32` triangle-list index stream. Using one canonical vertex layout allows all
+//! geometries to be sub-allocated into a single GPU `MegaBuffer` and drawn across PBR, shadow,
+//! instanced, and picking passes without vertex-layout pipeline permutations.
+//!
+//! All built-in primitives use Right-Handed Y-up coordinates with counter-clockwise (CCW) outward
+//! front-face winding and top-left `(0, 0)` UV origin matching WebGPU texture coordinates.
+
 use std::f32::consts::TAU;
 
 use bytemuck::{Pod, Zeroable};
@@ -6,19 +17,32 @@ use glam::{Vec2, Vec3, Vec4};
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::math::{Aabb, BoundingSphere};
 
-/// Unified 48-byte PBR vertex layout shared across standard meshes, glTF, instancing, shadows, and picking.
+/// Unified 48-byte interleaved PBR vertex layout shared across standard meshes, glTF, instancing,
+/// shadows, and picking.
+///
+/// Exact `#[repr(C)]` memory layout (stride = 48 bytes, 4-byte aligned, `Pod`/`Zeroable`):
+/// - `position`: `[f32; 3]` at byte offset `0..12` (`@location(0)`, `Float32x3`)
+/// - `normal`:   `[f32; 3]` at byte offset `12..24` (`@location(1)`, `Float32x3`)
+/// - `uv`:       `[f32; 2]` at byte offset `24..32` (`@location(2)`, `Float32x2`)
+/// - `tangent`:  `[f32; 4]` at byte offset `32..48` (`@location(3)`, `Float32x4`)
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Pod, Zeroable, PartialEq)]
 pub struct VertexPbr {
+    /// Local-space 3D vertex position (`@location(0)`, offset 0).
     pub position: [f32; 3], // @location(0), offset 0
+    /// Unit-length local-space surface normal (`@location(1)`, offset 12).
     pub normal: [f32; 3],   // @location(1), offset 12
+    /// Primary texture coordinate set `TEXCOORD_0` (`@location(2)`, offset 24).
     pub uv: [f32; 2],       // @location(2), offset 24
+    /// Unit-length tangent vector in `.xyz` plus bitangent handedness sign `w` in `{-1.0, +1.0}`
+    /// (`@location(3)`, offset 32). In the shader, `bitangent = cross(normal, tangent.xyz) * tangent.w`.
     pub tangent: [f32; 4],  // @location(3), offset 32 (xyz + handedness w in {-1, +1})
 }
 
 const _: () = assert!(std::mem::size_of::<VertexPbr>() == 48);
 
 impl VertexPbr {
+    /// Static `wgpu` vertex attribute descriptors matching `pbr.wgsl` `VertexInput` locations `0..=3`.
     pub const ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
         0 => Float32x3,
         1 => Float32x3,
@@ -26,6 +50,7 @@ impl VertexPbr {
         3 => Float32x4,
     ];
 
+    /// Returns the `wgpu::VertexBufferLayout` for a tightly packed `VertexPbr` buffer (`stride = 48`).
     pub fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Self>() as wgpu::BufferAddress,
@@ -35,18 +60,37 @@ impl VertexPbr {
     }
 }
 
-/// CPU-side geometry representation with precomputed bounds.
+/// CPU-side validated triangle-list geometry with precomputed local-space bounding volumes.
+///
+/// Uploaded into the engine's GPU `MegaBuffer` via `Engine::create_geometry`; its `bounding_sphere`
+/// is retained on the CPU and uploaded into `CullParamsGpu` for GPU frustum culling.
 #[derive(Debug, Clone)]
 pub struct GeometryData {
+    /// Interleaved 48-byte PBR vertex array.
     pub vertices: Vec<VertexPbr>,
+    /// 32-bit triangle-list indices (always non-empty and a multiple of 3; every index `< vertices.len()`).
     pub indices: Vec<u32>,
+    /// Local-space axis-aligned bounding box enclosing all vertex positions.
     pub aabb: Aabb,
+    /// Local-space bounding sphere used for conservative frustum culling.
     pub bounding_sphere: BoundingSphere,
 }
 
 impl GeometryData {
     /// Builds validated geometry from raw attribute slices, auto-generating missing normals,
     /// UVs, tangents, AABB, and bounding sphere.
+    ///
+    /// # Defaults for Omitted Attributes
+    /// - `indices == None`: synthesizes `0..positions.len()` (requires `positions.len() % 3 == 0`).
+    /// - `normals == None`: computes area-weighted smooth vertex normals from triangle winding.
+    /// - `uvs == None`: fills `[0.0, 0.0]` for every vertex.
+    /// - `tangents == None`: computes orthonormal tangents + bitangent handedness from positions/UVs.
+    ///
+    /// # Errors
+    /// - `GpuJsError::BufferLayoutError` if `positions` is empty, any optional attribute slice
+    ///   length disagrees with `positions.len()`, or index/vertex counts are not a non-zero
+    ///   multiple of 3.
+    /// - `GpuJsError::OutOfBounds` if any entry in `indices` is `>= positions.len()`.
     pub fn from_attributes(
         positions: &[[f32; 3]],
         normals: Option<&[[f32; 3]]>,
@@ -152,7 +196,8 @@ impl GeometryData {
         })
     }
 
-    /// 1. Box primitive centered at origin with crisp per-face normals, UVs, and tangents.
+    /// Generates an origin-centered box primitive (`width` x `height` x `depth`) with split
+    /// vertices (24 vertices, 36 indices) for crisp per-face normals, `[0, 1]` UVs, and tangents.
     pub fn box_mesh(width: f32, height: f32, depth: f32) -> Self {
         let hx = width * 0.5;
         let hy = height * 0.5;
@@ -212,7 +257,10 @@ impl GeometryData {
             .expect("box_mesh attributes are valid")
     }
 
-    /// 2. UV Sphere primitive centered at origin.
+    /// Generates an origin-centered UV sphere with `width_segments` (clamped `>= 3`) longitudinal
+    /// slices and `height_segments` (clamped `>= 2`) latitudinal rings.
+    ///
+    /// Polar rows omit zero-area degenerate triangles to avoid singular normal/tangent frames.
     pub fn sphere(radius: f32, width_segments: u32, height_segments: u32) -> Self {
         let w_seg = width_segments.max(3);
         let h_seg = height_segments.max(2);
@@ -248,6 +296,7 @@ impl GeometryData {
                 let c = (iy + 1) * stride + ix;
                 let d = c + 1;
 
+                // Skip degenerate zero-area triangles meeting at the north/south poles.
                 if iy != 0 {
                     indices.extend_from_slice(&[a, c, b]);
                 }
@@ -261,7 +310,8 @@ impl GeometryData {
             .expect("sphere attributes are valid")
     }
 
-    /// 3. Subdivided Plane in XY facing `+Z` (matches Three.js `PlaneGeometry`).
+    /// Generates an origin-centered subdivided plane in the XY plane facing `+Z`
+    /// (matching Three.js `PlaneGeometry`).
     pub fn plane(width: f32, height: f32, width_segments: u32, height_segments: u32) -> Self {
         let w_seg = width_segments.max(1);
         let h_seg = height_segments.max(1);
@@ -300,7 +350,11 @@ impl GeometryData {
             .expect("plane attributes are valid")
     }
 
-    /// 4. Cylinder (or frustum/cone) centered at origin along the Y axis.
+    /// Generates an origin-centered cylinder, truncated frustum, or cone aligned along the Y axis.
+    ///
+    /// Side normals incorporate the frustum slope `(radius_bottom - radius_top) / height`.
+    /// When `open_ended` is `false`, separate flat-shaded triangle fans are emitted for any cap
+    /// with radius `> 1e-6`.
     pub fn cylinder(
         radius_top: f32,
         radius_bottom: f32,
@@ -310,6 +364,7 @@ impl GeometryData {
     ) -> Self {
         let seg = radial_segments.max(3);
         let half_h = height * 0.5;
+        // Outward normal tilt along +Y for tapered cylinders / cones.
         let slope = (radius_bottom - radius_top) / height.max(1e-5);
 
         let mut positions = Vec::new();
@@ -387,7 +442,8 @@ impl GeometryData {
             .expect("cylinder attributes are valid")
     }
 
-    /// 5. Torus primitive centered at origin in XY plane.
+    /// Generates an origin-centered torus lying in the XY plane with major `radius` and minor
+    /// `tube` radius.
     pub fn torus(
         radius: f32,
         tube: f32,
@@ -441,7 +497,8 @@ impl GeometryData {
             .expect("torus attributes are valid")
     }
 
-    /// 6. Full-screen NDC quad `[-1, 1]` with standard UVs `[0, 1]`.
+    /// Generates a full-screen NDC quad spanning `[-1, 1]` in XY (`z = 0`) with top-left `(0, 0)`
+    /// WebGPU texture UVs `[0, 1]`.
     pub fn fullscreen_quad() -> Self {
         let positions = [
             [-1.0, -1.0, 0.0],
@@ -457,6 +514,11 @@ impl GeometryData {
     }
 }
 
+/// Computes area-weighted smooth per-vertex normals from CCW triangle winding.
+///
+/// The unnormalized cross product `(p1 - p0) x (p2 - p0)` has magnitude equal to twice the
+/// triangle area, naturally weighting larger faces more heavily at shared vertices. Degenerate
+/// or unreferenced vertices fall back to `+Y`.
 fn compute_smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
     let mut accum = vec![Vec3::ZERO; positions.len()];
     for tri in indices.chunks_exact(3) {
@@ -484,6 +546,13 @@ fn compute_smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 
         .collect()
 }
 
+/// Computes per-vertex tangents `(T.x, T.y, T.z, handedness)` via Lengyel's UV-derivative method.
+///
+/// For each triangle, solves `[e1, e2] = [T, B] * [duv1, duv2]` for the tangent `sdir` and
+/// bitangent `tdir`, accumulates them onto the three corner vertices, Gram-Schmidt orthogonalizes
+/// `T` against `N`, and records `handedness = sign(dot(N x T, B))` in `w` (`+1.0` or `-1.0`) so
+/// mirrored UV islands reconstruct the exact bitangent in `pbr.wgsl`. Vertices with degenerate or
+/// missing UVs receive a deterministic orthonormal tangent perpendicular to `N`.
 fn compute_tangents(
     positions: &[[f32; 3]],
     normals: &[[f32; 3]],
@@ -530,6 +599,7 @@ fn compute_tangents(
     for i in 0..n {
         let normal = Vec3::from_array(normals[i]).normalize_or(Vec3::Y);
         let t = tan1[i];
+        // Gram-Schmidt orthogonalization: project accumulated tangent onto plane orthogonal to N.
         let ortho = t - normal * normal.dot(t);
         if ortho.length_squared() > 1e-8 {
             let tangent = ortho.normalize();

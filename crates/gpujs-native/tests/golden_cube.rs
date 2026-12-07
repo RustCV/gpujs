@@ -1,9 +1,20 @@
+//! Native Headless Golden Image test for Week 1 core scene graph & Reverse-Z rendering.
+//!
+//! Verifies:
+//! - Reverse-Z `Depth32Float` rendering across a wide clip range (`0.05..=50_000.0`).
+//! - Parent-child world transform inheritance (rotating cobalt cube + orbiting coral sphere).
+//! - Hierarchical visibility propagation: a visible child under a hidden parent must not render.
+//! - Camera layer bitmask filtering: a layer-2 (`0b10`) mesh must not render for a layer-1 camera.
+//! - Zero-size (`0×0`) resize/render graceful no-op handling and baseline PNG regression parity.
+
 use glam::{EulerRot, Quat, Vec3, Vec4};
 use gpujs_core::geometry::GeometryData;
 use gpujs_core::resource::{BasicMaterialData, CullMode, MeshAttachment};
 use gpujs_core::scene::{CameraRecord, Transform};
 use gpujs_native::{GoldenTestConfig, HeadlessRenderer, assert_golden_image};
 
+/// Renders the Week 1 Reverse-Z hierarchy scene and validates visibility, layer masking,
+/// zero-size resize safety, center pixel hue, and Golden Image parity (`week1_reverse_z_cube.png`).
 #[test]
 fn golden_week1_reverse_z_cube_hierarchy() {
     let width = 512;

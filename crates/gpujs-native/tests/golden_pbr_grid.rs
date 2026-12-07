@@ -1,3 +1,13 @@
+//! Native Headless Golden Image test for Week 2 PBR Metallic-Roughness shading & Compute HDR IBL.
+//!
+//! Verifies:
+//! - Fast device + Compute Shader IBL precomputation startup (`< 2000ms` budget).
+//! - 5×5 metallic (`0.0..=1.0` rows) × roughness (`0.08..=1.0` columns) sphere calibration grid
+//!   lit by directional, point, and spot analytical lights plus blurred HDR studio IBL skybox.
+//! - Pipeline cache deduplication: all 25 distinct PBR material instances share exactly `1`
+//!   compiled `wgpu::RenderPipeline` (`NFR-003`).
+//! - Pixel-level Golden Image parity against `week2_pbr_grid_ibl.png`.
+
 use std::time::Instant;
 
 use glam::{Vec3, Vec4};
@@ -7,6 +17,8 @@ use gpujs_core::scene::light::{LightKind, LightRecord};
 use gpujs_core::scene::{BackgroundMode, CameraRecord, Transform};
 use gpujs_native::{GoldenTestConfig, HeadlessRenderer, assert_golden_image};
 
+/// Renders the 5×5 metallic-roughness PBR sphere matrix under studio HDR IBL + 3 analytical lights
+/// and asserts init latency, single-pipeline caching, and Golden Image parity.
 #[test]
 fn golden_pbr_5x5_metallic_roughness_grid_with_hdr_ibl() {
     let width = 640;

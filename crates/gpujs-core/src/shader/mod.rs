@@ -1,3 +1,17 @@
+//! Zero-dependency WGSL module registry and line-oriented preprocessor.
+//!
+//! `ShaderRegistry` resolves `#import "module/path.wgsl"` directives and nested `#ifdef` /
+//! `#ifndef` / `#else` / `#endif` conditional compilation blocks in-memory without pulling a
+//! full WGSL AST composer (such as `naga_oil`) into the WASM binary.
+//!
+//! # Preprocessor Semantics
+//! - **Include-once deduplication**: Within a single `preprocess` / `preprocess_source` call,
+//!   each imported module is emitted at most once, handling diamond dependency graphs cleanly.
+//! - **Cycle detection**: Maintaining an active DFS inclusion stack catches direct and indirect
+//!   circular `#import` chains and reports `GpuJsError::ShaderCompilationError` with line info.
+//! - **Conditional gating**: `#import` directives inside inactive `#ifdef`/`#ifndef` branches
+//!   are completely skipped and neither resolved nor marked as included.
+
 use std::collections::{HashMap, HashSet};
 
 use crate::error::{GpuJsError, GpuJsResult};
@@ -11,16 +25,18 @@ pub struct ShaderRegistry {
 }
 
 impl ShaderRegistry {
+    /// Creates an empty shader registry with no pre-registered modules.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Registers a named WGSL module (e.g., `"common/frame.wgsl"`).
+    /// Registers or replaces a named WGSL module (e.g., `"common/frame.wgsl"`).
     pub fn register(&mut self, name: impl Into<String>, source: impl Into<String>) {
         self.modules.insert(name.into(), source.into());
     }
 
-    /// Creates a registry pre-populated with all built-in `gpujs-core` WGSL modules.
+    /// Creates a registry pre-populated with all built-in `gpujs-core` WGSL modules
+    /// (`common/frame.wgsl`, `common/brdf.wgsl`, `pbr.wgsl`, and `skybox.wgsl`).
     pub fn with_builtins() -> Self {
         let mut reg = Self::new();
         reg.register("common/frame.wgsl", include_str!("../shaders/common/frame.wgsl"));
@@ -31,6 +47,9 @@ impl ShaderRegistry {
     }
 
     /// Preprocesses an already-registered entry module with active `defines`.
+    ///
+    /// Returns `GpuJsError::ShaderCompilationError` if `entry_name` is unknown or any directive
+    /// fails validation during recursive expansion.
     pub fn preprocess(&self, entry_name: &str, defines: &[&str]) -> GpuJsResult<String> {
         let source = self.modules.get(entry_name).ok_or_else(|| {
             GpuJsError::ShaderCompilationError {
@@ -41,7 +60,8 @@ impl ShaderRegistry {
         self.preprocess_source(entry_name, source, defines)
     }
 
-    /// Preprocesses arbitrary WGSL source text using registered modules for `#import`.
+    /// Preprocesses arbitrary WGSL `source` text (labeled `unit_name` in diagnostics), resolving
+    /// `#import` targets against this registry and evaluating `defines`.
     pub fn preprocess_source(
         &self,
         unit_name: &str,
@@ -64,6 +84,8 @@ impl ShaderRegistry {
         Ok(out)
     }
 
+    /// Recursively expands one WGSL compilation unit into `out`, tracking nested conditional
+    /// state, already-included modules (`included_once`), and the active DFS path (`active_stack`).
     fn expand_unit(
         &self,
         unit_name: &str,
@@ -73,7 +95,8 @@ impl ShaderRegistry {
         active_stack: &mut Vec<String>,
         out: &mut String,
     ) -> GpuJsResult<()> {
-        // Stack of (parent_active, branch_active, seen_else)
+        // Conditional nesting stack of `(parent_active, branch_active, seen_else)`.
+        // A line is emitted iff the top frame (or empty stack) has `branch_active == true`.
         let mut cond_stack: Vec<(bool, bool, bool)> = Vec::new();
 
         for (idx, raw_line) in source.lines().enumerate() {
@@ -108,6 +131,7 @@ impl ShaderRegistry {
                     });
                 }
                 *seen_else = true;
+                // Only enable the `#else` branch if the enclosing parent scope is also active.
                 *branch_active = *parent_active && !*branch_active;
                 continue;
             }
@@ -128,6 +152,8 @@ impl ShaderRegistry {
 
             if let Some(rest) = trimmed.strip_prefix("#import ") {
                 let target = rest.trim().trim_matches('"').trim_matches('\'');
+                // Check the live DFS stack before `included_once` so cycles fail deterministically
+                // rather than silently eliding the back-edge.
                 if active_stack.iter().any(|s| s == target) {
                     return Err(GpuJsError::ShaderCompilationError {
                         message: format!("Circular #import detected: '{unit_name}' -> '{target}'"),

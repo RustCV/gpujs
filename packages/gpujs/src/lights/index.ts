@@ -2,34 +2,63 @@ import { Vec3 } from '../math/index.js';
 
 let nextLightId = 1;
 
+/** Constructor options for {@link DirectionalLight}. */
 export interface DirectionalLightOptions {
+  /** Linear RGB light color (default `[1, 1, 1]`). */
   color?: [number, number, number];
+  /** Luminous intensity multiplier (default `2.0`). */
   intensity?: number;
+  /** Direction vector toward the light source (default `[0.6, 0.8, 0.5]`). */
   direction?: [number, number, number];
+  /** Whether this directional light casts shadows (default `false`). */
   castShadow?: boolean;
 }
 
+/** Constructor options for {@link PointLight}. */
 export interface PointLightOptions {
+  /** Linear RGB light color (default `[1, 1, 1]`). */
   color?: [number, number, number];
+  /** Luminous intensity multiplier (default `10.0`). */
   intensity?: number;
+  /** World-space light position (default `[0, 3, 0]`). */
   position?: [number, number, number];
+  /** Maximum attenuation distance in world units (default `20.0`). */
   range?: number;
 }
 
+/** Constructor options for {@link SpotLight}. */
 export interface SpotLightOptions {
+  /** Linear RGB light color (default `[1, 1, 1]`). */
   color?: [number, number, number];
+  /** Luminous intensity multiplier (default `15.0`). */
   intensity?: number;
+  /** World-space light position (default `[0, 5, 5]`). */
   position?: [number, number, number];
+  /** World-space emission direction vector (default `[0, -0.7, -0.7]`). */
   direction?: [number, number, number];
+  /** Maximum attenuation distance in world units (default `25.0`). */
   range?: number;
+  /** Inner full-intensity cone half-angle in radians (default `0.3`). */
   innerConeAngleRad?: number;
+  /** Outer falloff cutoff cone half-angle in radians (default `0.55`). */
   outerConeAngleRad?: number;
 }
 
+/**
+ * Base class for analytic PBR light sources added to a {@link Scene}.
+ *
+ * All reactive properties (`position`, `direction`, `color`, `intensity`, `enabled`)
+ * mark the light dirty so {@link WebGPURenderer} streams a 68-byte `UPDATE_LIGHT`
+ * command only on frames where parameters actually change.
+ */
 export abstract class Light {
+  /** Unique monotonic client resource ID referenced in binary commands. */
   public readonly id: number;
+  /** Reactive world-space position vector (used by point and spot lights). */
   public readonly position: Vec3;
+  /** Reactive world-space direction vector (used by directional and spot lights). */
   public readonly direction: Vec3;
+  /** `true` once {@link dispose} has been called. */
   public disposed = false;
 
   private _color: [number, number, number];
@@ -43,6 +72,9 @@ export abstract class Light {
   /** @internal */
   public _onDispose?: (id: number) => void;
 
+  /**
+   * Initializes shared light state and wires dirty-tracking callbacks onto `position` and `direction`.
+   */
   constructor(
     color: [number, number, number] = [1, 1, 1],
     intensity = 1,
@@ -59,6 +91,7 @@ export abstract class Light {
     this._intensity = intensity;
   }
 
+  /** Linear RGB light color. */
   get color(): [number, number, number] {
     return this._color;
   }
@@ -67,6 +100,7 @@ export abstract class Light {
     this._dirty = true;
   }
 
+  /** Radiant intensity multiplier. */
   get intensity(): number {
     return this._intensity;
   }
@@ -75,6 +109,7 @@ export abstract class Light {
     this._dirty = true;
   }
 
+  /** Enables or disables this light without removing it from the scene. */
   get enabled(): boolean {
     return this._enabled;
   }
@@ -83,7 +118,7 @@ export abstract class Light {
     this._dirty = true;
   }
 
-  /** @internal */
+  /** @internal Wire kind tag (`0` = directional, `1` = point, `2` = spot). */
   abstract _kindTag(): number;
   /** @internal */
   public _castShadow(): boolean {
@@ -93,11 +128,14 @@ export abstract class Light {
   public _range(): number {
     return 0;
   }
-  /** @internal */
+  /** @internal Returns `[cos(innerConeAngle), cos(outerConeAngle)]` for spot light shaders. */
   public _coneCos(): [number, number] {
     return [1, 0];
   }
 
+  /**
+   * Marks this light disposed and enqueues a `DESTROY_LIGHT` command on the owning renderer.
+   */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -105,9 +143,17 @@ export abstract class Light {
   }
 }
 
+/**
+ * Infinite-distance parallel directional light (e.g. sunlight) with optional shadow casting.
+ */
 export class DirectionalLight extends Light {
   private _castShadowVal: boolean;
 
+  /**
+   * Creates a directional light.
+   *
+   * @param options - Optional color, intensity, direction, and shadow flag.
+   */
   constructor(options: DirectionalLightOptions = {}) {
     super(
       options.color ?? [1, 1, 1],
@@ -118,6 +164,7 @@ export class DirectionalLight extends Light {
     this._castShadowVal = options.castShadow ?? false;
   }
 
+  /** Whether this directional light participates in shadow map generation. */
   get castShadow(): boolean {
     return this._castShadowVal;
   }
@@ -126,18 +173,28 @@ export class DirectionalLight extends Light {
     this._dirty = true;
   }
 
+  /** @internal */
   _kindTag(): number {
     return 0;
   }
 
+  /** @internal */
   override _castShadow(): boolean {
     return this._castShadowVal;
   }
 }
 
+/**
+ * Omnidirectional point light with physically-inspired distance attenuation over {@link range}.
+ */
 export class PointLight extends Light {
   private _rangeVal: number;
 
+  /**
+   * Creates a point light.
+   *
+   * @param options - Optional color, intensity, world position, and range.
+   */
   constructor(options: PointLightOptions = {}) {
     super(
       options.color ?? [1, 1, 1],
@@ -148,6 +205,7 @@ export class PointLight extends Light {
     this._rangeVal = options.range ?? 20.0;
   }
 
+  /** Attenuation cutoff distance in world units. */
   get range(): number {
     return this._rangeVal;
   }
@@ -156,20 +214,31 @@ export class PointLight extends Light {
     this._dirty = true;
   }
 
+  /** @internal */
   _kindTag(): number {
     return 1;
   }
 
+  /** @internal */
   override _range(): number {
     return this._rangeVal;
   }
 }
 
+/**
+ * Conical spotlight with smooth angular falloff between `innerConeAngleRad` and `outerConeAngleRad`
+ * and distance attenuation over {@link range}.
+ */
 export class SpotLight extends Light {
   private _rangeVal: number;
   private _innerConeAngleRad: number;
   private _outerConeAngleRad: number;
 
+  /**
+   * Creates a spotlight.
+   *
+   * @param options - Optional color, intensity, position, direction, range, and cone half-angles.
+   */
   constructor(options: SpotLightOptions = {}) {
     super(
       options.color ?? [1, 1, 1],
@@ -182,6 +251,7 @@ export class SpotLight extends Light {
     this._outerConeAngleRad = options.outerConeAngleRad ?? 0.55;
   }
 
+  /** Attenuation cutoff distance in world units. */
   get range(): number {
     return this._rangeVal;
   }
@@ -190,6 +260,7 @@ export class SpotLight extends Light {
     this._dirty = true;
   }
 
+  /** Inner cone half-angle in radians (full intensity inside this cone). */
   get innerConeAngleRad(): number {
     return this._innerConeAngleRad;
   }
@@ -198,6 +269,7 @@ export class SpotLight extends Light {
     this._dirty = true;
   }
 
+  /** Outer cone half-angle in radians (intensity smoothly reaches zero at this boundary). */
   get outerConeAngleRad(): number {
     return this._outerConeAngleRad;
   }
@@ -206,14 +278,17 @@ export class SpotLight extends Light {
     this._dirty = true;
   }
 
+  /** @internal */
   _kindTag(): number {
     return 2;
   }
 
+  /** @internal */
   override _range(): number {
     return this._rangeVal;
   }
 
+  /** @internal Precomputes `[cos(inner), cos(outer)]` on CPU to avoid trig inside the fragment shader. */
   override _coneCos(): [number, number] {
     return [Math.cos(this._innerConeAngleRad), Math.cos(this._outerConeAngleRad)];
   }

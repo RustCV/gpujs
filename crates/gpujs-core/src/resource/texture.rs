@@ -1,19 +1,35 @@
+//! GPU 2D texture registry, PBR identity fallback textures, and GPU mipmap generation.
+//!
+//! `TextureManager` owns all 2D `wgpu::Texture` allocations addressed by generational `TextureKey`s,
+//! maintains four immortal 1x1 fallback textures used by `MaterialRecord::build_bind_group`, and
+//! generates full mipmap chains on the GPU via fullscreen-triangle blit passes (`mipmap_blit.wgsl`).
+//!
+//! Using format-matched render targets (`Rgba8UnormSrgb` vs `Rgba8Unorm`) during mipmap blitting
+//! guarantees hardware sRGB-to-linear decoding on sample and linear-to-sRGB encoding on write, so
+//! sRGB albedo and emissive textures are filtered in physically linear light space without darken
+//! artifacts.
+
 use slotmap::SlotMap;
 
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::resource::TextureKey;
 
+/// Color-space interpretation of an 8-bit-per-channel RGBA texture.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum TextureColorSpace {
+    /// Gamma-encoded sRGB color data (`Rgba8UnormSrgb`): used for base color and emissive maps.
     Srgb,
+    /// Linear non-color data (`Rgba8Unorm`): used for normal, metallic-roughness, and occlusion maps.
     Linear,
 }
 
 impl TextureColorSpace {
+    /// Converts a boolean `is_srgb` flag (e.g., from the JS/WASM API) into `TextureColorSpace`.
     pub fn from_bool(is_srgb: bool) -> Self {
         if is_srgb { Self::Srgb } else { Self::Linear }
     }
 
+    /// Returns the corresponding `wgpu::TextureFormat`.
     pub fn format(self) -> wgpu::TextureFormat {
         match self {
             Self::Srgb => wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -22,23 +38,35 @@ impl TextureColorSpace {
     }
 }
 
-/// GPU 2D texture with its default sampling view.
+/// GPU-resident 2D texture paired with its default full-mip-chain `TextureView` and metadata.
 pub struct TextureRecord {
+    /// Underlying `wgpu::Texture` allocation.
     pub texture: wgpu::Texture,
+    /// Default view covering all generated mip levels (`0..mip_levels`).
     pub view: wgpu::TextureView,
+    /// Base mip width in texels.
     pub width: u32,
+    /// Base mip height in texels.
     pub height: u32,
+    /// Number of allocated mip levels (`1` when mipmapping is disabled).
     pub mip_levels: u32,
+    /// Color space (`Srgb` or `Linear`) determining the texture's `wgpu::TextureFormat`.
     pub color_space: TextureColorSpace,
 }
 
-/// Manages 2D textures, 1x1 PBR fallback textures, default samplers, and hardware-linear GPU mipmap generation.
+/// Manages 2D textures, 1x1 PBR fallback textures, default samplers, and hardware-linear GPU
+/// mipmap generation.
 pub struct TextureManager {
     textures: SlotMap<TextureKey, TextureRecord>,
+    /// Shared trilinear + 4x anisotropic repeat sampler bound at `@group(1) @binding(6)`.
     pub default_sampler: wgpu::Sampler,
+    /// Immortal 1x1 opaque white sRGB fallback (`[255, 255, 255, 255]`) for base color & emissive.
     pub white_srgb: TextureKey,
+    /// Immortal 1x1 opaque white linear fallback (`[255, 255, 255, 255]`) for metallic-roughness & AO.
     pub white_linear: TextureKey,
+    /// Immortal 1x1 tangent-space `+Z` normal fallback (`[128, 128, 255, 255] -> (0, 0, 1)`).
     pub flat_normal: TextureKey,
+    /// Immortal 1x1 opaque black sRGB fallback (`[0, 0, 0, 255]`).
     pub black_srgb: TextureKey,
 
     mipmap_bgl: wgpu::BindGroupLayout,
@@ -48,6 +76,8 @@ pub struct TextureManager {
 }
 
 impl TextureManager {
+    /// Initializes the default samplers, sRGB/Linear mipmap blit pipelines, and four built-in
+    /// 1x1 fallback textures.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         let default_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("gpujs.default_pbr_sampler"),
@@ -61,6 +91,7 @@ impl TextureManager {
             ..Default::default()
         });
 
+        // Clamp-to-edge prevents opposite border texels from bleeding across edges during downsampling.
         let mipmap_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("gpujs.mipmap_clamp_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -201,13 +232,19 @@ impl TextureManager {
         mgr
     }
 
-    /// Computes full mipmap level count for arbitrary (including NPOT) dimensions.
+    /// Computes the full mipmap chain level count `floor(log2(max(width, height))) + 1`
+    /// for arbitrary (including non-power-of-two) texture dimensions.
     pub fn calc_mip_levels(width: u32, height: u32) -> u32 {
         let max_dim = width.max(height).max(1);
         32 - max_dim.leading_zeros()
     }
 
-    /// Uploads tightly-packed RGBA8 bytes and optionally generates full hardware-linear mipmap chain.
+    /// Uploads tightly packed RGBA8 texels (`width * height * 4` bytes) to mip 0 and optionally
+    /// generates the remaining mipmap chain on the GPU.
+    ///
+    /// # Errors
+    /// Returns `GpuJsError::BufferLayoutError` if either dimension is zero, `width * height * 4`
+    /// overflows `usize`, or `rgba.len()` does not match the exact byte size.
     pub fn create_rgba8(
         &mut self,
         device: &wgpu::Device,
@@ -241,6 +278,7 @@ impl TextureManager {
         };
 
         let format = color_space.format();
+        // Mipmap generation renders into mip levels `1..mip_levels`, requiring `RENDER_ATTACHMENT`.
         let usage = wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
             | if mip_levels > 1 {
@@ -301,6 +339,7 @@ impl TextureManager {
         Ok(key)
     }
 
+    /// Sequentially blits each mip level `mip - 1 -> mip` using a fullscreen triangle (`draw(0..3)`).
     fn generate_mipmaps_gpu(
         &self,
         device: &wgpu::Device,
@@ -368,10 +407,15 @@ impl TextureManager {
         queue.submit(std::iter::once(encoder.finish()));
     }
 
+    /// Looks up a live texture record by its generational `TextureKey`.
     pub fn get(&self, key: TextureKey) -> Option<&TextureRecord> {
         self.textures.get(key)
     }
 
+    /// Destroys a user-created texture and releases its GPU handle, returning `true` if removed.
+    ///
+    /// Built-in 1x1 PBR fallback textures (`white_srgb`, `white_linear`, `flat_normal`,
+    /// `black_srgb`) are protected and always return `false`.
     pub fn remove(&mut self, key: TextureKey) -> bool {
         if key == self.white_srgb
             || key == self.white_linear

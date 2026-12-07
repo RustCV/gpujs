@@ -1,19 +1,39 @@
+//! glTF 2.0 Metallic-Roughness PBR material descriptors, GPU uniforms, and `Group 1` bind groups.
+//!
+//! # `Group 1` Binding Contract (`pbr.wgsl`)
+//! Every PBR material binds a single `wgpu::BindGroup` at `@group(1)` with fixed slots:
+//! - `@binding(0)`: `PbrMaterialUniformGpu` (`64` bytes, uniform buffer)
+//! - `@binding(1)`: `base_color_tex` (sRGB, fallback `white_srgb`)
+//! - `@binding(2)`: `normal_tex` (Linear tangent-space, fallback `flat_normal`)
+//! - `@binding(3)`: `metallic_roughness_tex` (Linear, `G = roughness`, `B = metallic`, fallback `white_linear`)
+//! - `@binding(4)`: `occlusion_tex` (Linear, `R = AO`, fallback `white_linear`)
+//! - `@binding(5)`: `emissive_tex` (sRGB, fallback `white_srgb`)
+//! - `@binding(6)`: shared anisotropic linear `wgpu::Sampler`
+//!
+//! Binding 1x1 identity fallback textures for absent maps avoids shader permutations and lets
+//! `pbr.wgsl` execute all `textureSample` calls unconditionally in uniform control flow (required
+//! by WebGPU / Tint WGSL uniformity analysis).
+
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, Vec4};
 
 use crate::resource::texture::TextureManager;
 use crate::resource::{BasicMaterialData, CullMode, TextureKey};
 
-/// Alpha blending mode matching glTF 2.0 specification.
+/// Alpha blending mode matching the glTF 2.0 `alphaMode` specification.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
 pub enum AlphaMode {
+    /// Fully opaque: alpha channel is ignored (`out_alpha = 1.0`), depth writes enabled.
     #[default]
     Opaque = 0,
+    /// Alpha-tested cutout: fragments with `base_color.a < alpha_cutoff` are discarded.
     Mask = 1,
+    /// Standard alpha blending: rendered back-to-front after opaque geometry with depth writes disabled.
     Blend = 2,
 }
 
 impl AlphaMode {
+    /// Decodes a wire protocol `u32` tag into an `AlphaMode` (`1 => Mask`, `2 => Blend`, `_ => Opaque`).
     pub fn from_u32(v: u32) -> Self {
         match v {
             1 => Self::Mask,
@@ -23,22 +43,36 @@ impl AlphaMode {
     }
 }
 
-/// Metallic-Roughness PBR material descriptor.
+/// CPU-side Metallic-Roughness PBR material descriptor matching glTF 2.0 conventions.
 #[derive(Debug, Copy, Clone)]
 pub struct PbrMaterialDesc {
+    /// Linear RGBA base-color factor multiplied with `base_color_tex` and per-instance color.
     pub base_color: Vec4,
+    /// Metallic factor in `[0.0, 1.0]` multiplied by `metallic_roughness_tex.b`.
     pub metallic: f32,
+    /// Perceptual roughness factor in `[0.04, 1.0]` multiplied by `metallic_roughness_tex.g`.
     pub roughness: f32,
+    /// Tangent-space XY perturbation multiplier applied to `normal_tex`.
     pub normal_scale: f32,
+    /// Ambient occlusion blend strength in `[0.0, 1.0]` (`mix(1.0, ao_sample, occlusion_strength)`).
     pub occlusion_strength: f32,
+    /// Linear RGB emissive radiance factor multiplied by `emissive_tex.rgb`.
     pub emissive: Vec3,
+    /// Alpha threshold used when `alpha_mode == AlphaMode::Mask`.
     pub alpha_cutoff: f32,
+    /// Alpha compositing mode (`Opaque`, `Mask`, or `Blend`).
     pub alpha_mode: AlphaMode,
+    /// Rasterizer face-culling mode; `CullMode::None` enables double-sided normal flipping.
     pub cull_mode: CullMode,
+    /// Optional sRGB base-color / albedo texture (`TEXCOORD_0`).
     pub base_color_tex: Option<TextureKey>,
+    /// Optional linear tangent-space normal map (`XYZ` mapped from `[0, 1]` to `[-1, 1]`).
     pub normal_tex: Option<TextureKey>,
+    /// Optional linear metallic-roughness map (`G = roughness`, `B = metallic` per glTF 2.0).
     pub metallic_roughness_tex: Option<TextureKey>,
+    /// Optional linear ambient occlusion map (`R` channel).
     pub occlusion_tex: Option<TextureKey>,
+    /// Optional sRGB emissive color map.
     pub emissive_tex: Option<TextureKey>,
 }
 
@@ -63,13 +97,30 @@ impl Default for PbrMaterialDesc {
     }
 }
 
-/// `Group 1`, binding 0 — PBR material uniform (64 bytes, compile-time verified 16-byte alignment).
+/// `Group 1`, binding 0 — PBR material uniform (`64` bytes, 16-byte WGSL std140 aligned).
+///
+/// Exact `#[repr(C)]` byte layout matching `PbrMaterialUniform` in `pbr.wgsl`:
+/// - `base_color`      (`vec4<f32>`): offset `0..16`  — linear RGBA base-color factor
+/// - `emissive_cutoff` (`vec4<f32>`): offset `16..32` — `rgb = emissive`, `w = alpha_cutoff`
+/// - `pbr_params`      (`vec4<f32>`): offset `32..48` — `[metallic, roughness, normal_scale, occlusion_strength]`
+/// - `flags`           (`vec4<u32>`): offset `48..64` — `[tex_mask, alpha_mode, double_sided, 0]`
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Pod, Zeroable)]
 pub struct PbrMaterialUniformGpu {
+    /// Linear RGBA base-color factor (offset `0`).
     pub base_color: [f32; 4],
+    /// `xyz` = linear emissive radiance factor, `w` = alpha-mask cutoff threshold (offset `16`).
     pub emissive_cutoff: [f32; 4],
+    /// `[metallic, roughness, normal_scale, occlusion_strength]` (offset `32`).
     pub pbr_params: [f32; 4],
+    /// `[tex_mask, alpha_mode, double_sided, 0]` (offset `48`).
+    ///
+    /// `tex_mask` bit assignments:
+    /// - bit 0 (`1`): `base_color_tex` bound
+    /// - bit 1 (`2`): `normal_tex` bound (gates tangent-frame normal mapping in `pbr.wgsl`)
+    /// - bit 2 (`4`): `metallic_roughness_tex` bound
+    /// - bit 3 (`8`): `occlusion_tex` bound
+    /// - bit 4 (`16`): `emissive_tex` bound
     pub flags: [u32; 4],
 }
 
@@ -79,6 +130,10 @@ const _: () = {
 };
 
 impl PbrMaterialDesc {
+    /// Packs this descriptor into the 64-byte GPU uniform layout.
+    ///
+    /// Clamps `metallic` and `occlusion_strength` to `[0.0, 1.0]` and `roughness` to `[0.04, 1.0]`
+    /// to prevent GGX microfacet division-by-zero and highlight aliasing on mirror-smooth surfaces.
     pub fn to_uniform(&self) -> PbrMaterialUniformGpu {
         let mut tex_mask = 0u32;
         if self.base_color_tex.is_some() {
@@ -116,17 +171,26 @@ impl PbrMaterialDesc {
     }
 }
 
-/// GPU-resident material record supporting both Week 1 Basic materials and full Metallic-Roughness PBR.
+/// GPU-resident material record supporting both baseline `Basic` materials and full
+/// Metallic-Roughness `Pbr` materials.
 pub enum MaterialRecord {
+    /// Lightweight unlit solid-color material (no per-material GPU uniform buffer or textures).
     Basic(BasicMaterialData),
+    /// Full glTF 2.0 Metallic-Roughness PBR material with dedicated GPU uniform buffer and
+    /// `Group 1` bind group.
     Pbr {
+        /// Current CPU-side descriptor (kept for live updates and pipeline-key inspection).
         desc: PbrMaterialDesc,
+        /// 64-byte GPU uniform buffer (`@group(1) @binding(0)`).
         uniform_buf: wgpu::Buffer,
+        /// Pre-built `@group(1)` bind group referencing `uniform_buf`, 5 texture views, and sampler.
         bind_group: wgpu::BindGroup,
     },
 }
 
 impl MaterialRecord {
+    /// Allocates a 64-byte uniform buffer, uploads `desc.to_uniform()`, and builds the `Group 1`
+    /// bind group for a new PBR material.
     pub fn new_pbr(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -151,6 +215,8 @@ impl MaterialRecord {
         }
     }
 
+    /// Creates (or rebuilds after a live material update) the `@group(1)` bind group, substituting
+    /// 1x1 identity fallback textures from `textures` for any `None` or disposed texture keys.
     pub fn build_bind_group(
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
@@ -158,6 +224,7 @@ impl MaterialRecord {
         uniform_buf: &wgpu::Buffer,
         desc: &PbrMaterialDesc,
     ) -> wgpu::BindGroup {
+        // Resolve each optional TextureKey safely, falling back if unset or previously destroyed.
         let resolve = |opt: Option<TextureKey>, fallback: TextureKey| -> &wgpu::TextureView {
             opt.and_then(|k| textures.get(k))
                 .or_else(|| textures.get(fallback))
@@ -169,6 +236,7 @@ impl MaterialRecord {
         let norm_view = resolve(desc.normal_tex, textures.flat_normal);
         let mr_view = resolve(desc.metallic_roughness_tex, textures.white_linear);
         let ao_view = resolve(desc.occlusion_tex, textures.white_linear);
+        // White fallback preserves `emissive_factor` when no emissive map is bound (`0 * 1 = 0`).
         let em_view = resolve(desc.emissive_tex, textures.white_srgb);
 
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -207,6 +275,7 @@ impl MaterialRecord {
         })
     }
 
+    /// Returns the effective `AlphaMode` used for render-pass sorting and pipeline selection.
     pub fn alpha_mode(&self) -> AlphaMode {
         match self {
             Self::Basic(_) => AlphaMode::Opaque,
@@ -214,6 +283,7 @@ impl MaterialRecord {
         }
     }
 
+    /// Returns the rasterizer `CullMode` used for pipeline cache lookup.
     pub fn cull_mode(&self) -> CullMode {
         match self {
             Self::Basic(b) => b.cull_mode,
@@ -221,6 +291,7 @@ impl MaterialRecord {
         }
     }
 
+    /// Returns `true` if this record uses the Metallic-Roughness PBR pipeline.
     pub fn is_pbr(&self) -> bool {
         matches!(self, Self::Pbr { .. })
     }

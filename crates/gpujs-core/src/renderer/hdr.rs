@@ -1,18 +1,35 @@
+//! Radiance `.hdr` (RGBE) image decoding, IEEE 754 `binary16` conversion, and procedural HDR
+//! studio environment synthesis.
+//!
+//! Decoded and synthesized images are packed directly as `Rgba16Float` (`4 × u16` per pixel)
+//! ready for upload via `wgpu::Queue::write_texture` into the Compute Shader IBL pipeline
+//! ([`crate::renderer::ibl::IblGenerator`]). Keeping this decoder zero-dependency minimizes
+//! WASM binary size while supporting both legacy uncompressed RGBE and standard adaptive
+//! per-channel RLE scanlines.
+
 use std::f32::consts::{PI, TAU};
 
 use crate::error::{GpuJsError, GpuJsResult};
 
-/// Decoded linear HDR image stored as tightly packed `Rgba16Float` (IEEE 754 binary16 `u16` bits).
+/// Decoded linear HDR image stored as tightly packed `Rgba16Float` (IEEE 754 `binary16` `u16` bits).
+///
+/// Each pixel occupies 8 bytes (`4 × u16`), matching `wgpu::TextureFormat::Rgba16Float` so the
+/// slice can be uploaded directly without per-pixel repacking.
 #[derive(Debug, Clone)]
 pub struct HdrImageF16 {
+    /// Image width in texels.
     pub width: u32,
+    /// Image height in texels.
     pub height: u32,
-    /// 4 `u16` half-floats per pixel (`R, G, B, A`).
+    /// Tightly packed linear half-float texels: 4 `u16` values per pixel (`R, G, B, A`).
     pub rgba_f16: Vec<u16>,
 }
 
-/// Converts a single `f32` to IEEE 754 binary16 (`u16` bit pattern), clamping to finite max `65504.0`
-/// to avoid NaN/Inf artifacts in GPU IBL filtering.
+/// Converts a single `f32` to IEEE 754 `binary16` (`u16` bit pattern).
+///
+/// Sanitizes `NaN` to `0.0` and clamps finite/infinite inputs to `[-65504.0, 65504.0]` (the
+/// maximum representable finite half-float) so bright HDR light sources never inject `Inf`/`NaN`
+/// fireflies into downstream GPU IBL irradiance or GGX specular convolutions.
 #[inline]
 pub fn f32_to_f16_bits(val: f32) -> u16 {
     let clamped = if val.is_nan() {
@@ -21,27 +38,38 @@ pub fn f32_to_f16_bits(val: f32) -> u16 {
         val.clamp(-65504.0, 65504.0)
     };
     let bits = clamped.to_bits();
+    // Extract binary32 fields: 1 sign bit, 8-bit biased exponent (bias 127), 23-bit significand.
     let sign = ((bits >> 16) & 0x8000) as u16;
     let exp = ((bits >> 23) & 0xff) as i32;
     let mant = bits & 0x007f_ffff;
 
+    // Zero or binary32 subnormal flushes cleanly to signed zero in binary16.
     if exp == 0 {
         return sign;
     }
+    // Re-bias exponent from binary32 (127) to binary16 (15).
     let half_exp = exp - 127 + 15;
     if half_exp >= 31 {
+        // Exponent 31 is reserved for Inf/NaN in binary16; clamp to max finite (0x7bff = 65504.0).
         return sign | 0x7bff; // max finite f16
     }
     if half_exp <= 0 {
         if half_exp < -10 {
+            // Too small even for binary16 subnormals (2^-24); underflow to signed zero.
             return sign;
         }
+        // Restore implicit leading 1 bit and shift right into the 10-bit subnormal mantissa.
         let shifted = (mant | 0x0080_0000) >> (14 - half_exp);
         return sign | (shifted as u16);
     }
+    // Normal binary16 value: pack sign (bit 15), 5-bit exponent (bits 14..10), top 10 mantissa bits.
     sign | ((half_exp as u16) << 10) | ((mant >> 13) as u16)
 }
 
+/// Decodes a single Radiance 32-bit RGBE pixel (shared 8-bit exponent) into linear RGB floats.
+///
+/// Follows Greg Ward's Radiance convention: exponent `0` represents exact black; otherwise each
+/// mantissa byte is centered at `+0.5` and scaled by `2^(e - 128 - 8)`.
 #[inline]
 fn rgbe_to_linear_rgb(r: u8, g: u8, b: u8, e: u8) -> [f32; 3] {
     if e == 0 {
@@ -57,6 +85,19 @@ fn rgbe_to_linear_rgb(r: u8, g: u8, b: u8, e: u8) -> [f32; 3] {
 }
 
 /// Zero-dependency Radiance `.hdr` (RGBE) decoder supporting both flat and adaptive RLE scanlines.
+///
+/// # Format Support
+/// - Magic header: `#?RADIANCE` or `#?RGBE`, followed by arbitrary `KEY=VALUE` metadata lines
+///   terminated by a blank line.
+/// - Resolution line: standard top-to-bottom, left-to-right orientation (`-Y <height> +X <width>`),
+///   bounded to `1..=16_384` per axis to guard against malicious allocations.
+/// - Scanline encoding: automatically detects per-scanline "new-style" adaptive RLE
+///   (`0x02, 0x02, width_hi, width_lo` followed by four separate R, G, B, E channel streams) and
+///   falls back to uncompressed 4-byte-per-pixel flat RGBE when the marker is absent.
+///
+/// # Errors
+/// Returns [`GpuJsError::AssetDecodeError`] on missing magic headers, unsupported orientation
+/// strings, out-of-bounds dimensions, truncated buffers, or corrupt RLE run lengths.
 pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
     if !bytes.starts_with(b"#?RADIANCE") && !bytes.starts_with(b"#?RGBE") {
         return Err(GpuJsError::AssetDecodeError(
@@ -64,7 +105,7 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
         ));
     }
 
-    // Scan header lines until an empty line precedes the resolution line.
+    // Scan ASCII header lines (handling both LF and CRLF) until an empty line precedes resolution.
     let mut pos = 0usize;
     let mut found_empty = false;
     while pos < bytes.len() {
@@ -136,6 +177,10 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
         let b2 = bytes[pos + 2];
         let b3 = bytes[pos + 3];
 
+        // Radiance "new-style" adaptive RLE header:
+        // - Scanline width must be in [8, 32767] (0x7fff).
+        // - First two bytes are literally [2, 2] (impossible as an old-style RLE marker with valid width).
+        // - High bit of b2 is clear, and big-endian (b2 << 8) | b3 equals scanline width `w`.
         let is_new_rle = w >= 8
             && w <= 0x7fff
             && b0 == 2
@@ -145,6 +190,8 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
 
         if is_new_rle {
             pos += 4;
+            // New-style RLE stores the 4 RGBE components planarly (all R, then G, B, E) to
+            // maximize run lengths—especially in the shared exponent channel.
             for ch in 0..4 {
                 let mut x = 0usize;
                 while x < w {
@@ -154,6 +201,7 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
                     let count = bytes[pos] as usize;
                     pos += 1;
                     if count > 128 {
+                        // Repeated-value run: repeat next single byte (count - 128) times.
                         let run = count - 128;
                         if pos >= bytes.len() || x + run > w {
                             return Err(GpuJsError::AssetDecodeError(
@@ -167,6 +215,7 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
                         }
                         x += run;
                     } else {
+                        // Literal run: copy `count` verbatim bytes (count == 0 is invalid).
                         if count == 0 || pos + count > bytes.len() || x + count > w {
                             return Err(GpuJsError::AssetDecodeError(
                                 "Corrupt HDR RLE literal run".into(),
@@ -181,7 +230,7 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
                 }
             }
         } else {
-            // Flat uncompressed RGBE scanline
+            // Flat uncompressed RGBE scanline: interleaved [R, G, B, E] per pixel.
             let needed = w * 4;
             if pos + needed > bytes.len() {
                 return Err(GpuJsError::AssetDecodeError(
@@ -195,6 +244,7 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
             pos += needed;
         }
 
+        // Convert decoded RGBE scanline to linear Rgba16Float with opaque alpha = 1.0.
         for px in &scanline {
             let rgb = rgbe_to_linear_rgb(px[0], px[1], px[2], px[3]);
             rgba_f16.push(f32_to_f16_bits(rgb[0]));
@@ -212,7 +262,10 @@ pub fn decode_radiance_hdr(bytes: &[u8]) -> GpuJsResult<HdrImageF16> {
 }
 
 /// Synthesizes a high-dynamic-range studio softbox environment equirectangular image (overhead key,
-/// warm rim softbox, cool fill, and soft horizon gradient). Used as default environment & in deterministic tests.
+/// warm rim softbox, cool fill, and soft horizon gradient).
+///
+/// Used as the engine's built-in default IBL environment and in deterministic Golden Image tests so
+/// PBR specular/diffuse reflections look physically plausible without external `.hdr` assets.
 pub fn generate_procedural_studio_hdr(width: u32, height: u32) -> HdrImageF16 {
     let w = width.max(16) as usize;
     let h = height.max(8) as usize;
@@ -224,12 +277,14 @@ pub fn generate_procedural_studio_hdr(width: u32, height: u32) -> HdrImageF16 {
     let fill_dir = glam::Vec3::new(-0.35, 0.25, 0.90).normalize();
 
     for y in 0..h {
+        // Polar angle theta in [0, PI] from +Y zenith (top row) to -Y nadir (bottom row).
         let v = (y as f32 + 0.5) / h as f32;
         let theta = v * PI;
         let sin_t = theta.sin();
         let cos_t = theta.cos();
 
         for x in 0..w {
+            // Azimuth angle phi in [-PI, PI] across the horizontal equirectangular span.
             let u = (x as f32 + 0.5) / w as f32;
             let phi = (u - 0.5) * TAU;
             let dir = glam::Vec3::new(sin_t * phi.cos(), cos_t, sin_t * phi.sin());

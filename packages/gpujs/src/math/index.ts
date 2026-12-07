@@ -1,9 +1,25 @@
+/**
+ * Mutable 3D Cartesian vector with optional reactive change notification.
+ *
+ * When owned by an {@link ObjectNode}, {@link Camera}, or {@link Light}, mutating
+ * any component (`x`, `y`, `z`, `set()`, `copy()`) automatically fires `onChange` so
+ * the renderer marks only modified transforms/lights dirty without requiring manual
+ * `updateMatrix()` calls.
+ */
 export class Vec3 {
   private _x: number;
   private _y: number;
   private _z: number;
   private onChange?: () => void;
 
+  /**
+   * Creates a 3D vector.
+   *
+   * @param x - Initial X component (default `0`).
+   * @param y - Initial Y component (default `0`).
+   * @param z - Initial Z component (default `0`).
+   * @param onChange - Optional dirty-tracking callback invoked on mutations.
+   */
   constructor(x = 0, y = 0, z = 0, onChange?: () => void) {
     this._x = x;
     this._y = y;
@@ -11,6 +27,7 @@ export class Vec3 {
     this.onChange = onChange;
   }
 
+  /** X component. Setting a distinct value triggers the dirty callback. */
   get x(): number {
     return this._x;
   }
@@ -21,6 +38,7 @@ export class Vec3 {
     }
   }
 
+  /** Y component. Setting a distinct value triggers the dirty callback. */
   get y(): number {
     return this._y;
   }
@@ -31,6 +49,7 @@ export class Vec3 {
     }
   }
 
+  /** Z component. Setting a distinct value triggers the dirty callback. */
   get z(): number {
     return this._z;
   }
@@ -41,6 +60,14 @@ export class Vec3 {
     }
   }
 
+  /**
+   * Sets all three components in a single call, firing `onChange` once.
+   *
+   * @param x - New X component.
+   * @param y - New Y component.
+   * @param z - New Z component.
+   * @returns `this` for chaining.
+   */
   set(x: number, y: number, z: number): this {
     this._x = x;
     this._y = y;
@@ -49,18 +76,41 @@ export class Vec3 {
     return this;
   }
 
+  /**
+   * Copies `(x, y, z)` from another vector into this vector.
+   *
+   * @param other - Source vector.
+   * @returns `this` for chaining.
+   */
   copy(other: Vec3): this {
     return this.set(other._x, other._y, other._z);
   }
 }
 
+/**
+ * Unit quaternion `(x, y, z, w)` representing 3D orientation in a right-handed
+ * Y-up coordinate system (`-Z` forward).
+ */
 export class Quat {
+  /** Imaginary `i` component. */
   public x: number;
+  /** Imaginary `j` component. */
   public y: number;
+  /** Imaginary `k` component. */
   public z: number;
+  /** Real scalar component (`1` for identity). */
   public w: number;
   private onChange?: () => void;
 
+  /**
+   * Creates a quaternion (defaults to the identity rotation `(0, 0, 0, 1)`).
+   *
+   * @param x - X component (default `0`).
+   * @param y - Y component (default `0`).
+   * @param z - Z component (default `0`).
+   * @param w - W component (default `1`).
+   * @param onChange - Optional dirty-tracking callback invoked on mutations.
+   */
   constructor(x = 0, y = 0, z = 0, w = 1, onChange?: () => void) {
     this.x = x;
     this.y = y;
@@ -69,6 +119,15 @@ export class Quat {
     this.onChange = onChange;
   }
 
+  /**
+   * Sets all four quaternion components, re-normalizes to unit length, and notifies listeners.
+   *
+   * @param x - X component.
+   * @param y - Y component.
+   * @param z - Z component.
+   * @param w - W component.
+   * @returns `this` for chaining.
+   */
   set(x: number, y: number, z: number, w: number): this {
     this.x = x;
     this.y = y;
@@ -79,6 +138,12 @@ export class Quat {
     return this;
   }
 
+  /**
+   * Normalizes this quaternion to unit length.
+   * Falls back to the identity quaternion `(0, 0, 0, 1)` if the norm is near zero.
+   *
+   * @returns `this` for chaining.
+   */
   normalize(): this {
     const len = Math.hypot(this.x, this.y, this.z, this.w);
     if (len > 1e-8) {
@@ -87,6 +152,7 @@ export class Quat {
       this.z /= len;
       this.w /= len;
     } else {
+      // Guard against division by zero / NaN propagation on degenerate input.
       this.x = 0;
       this.y = 0;
       this.z = 0;
@@ -95,7 +161,15 @@ export class Quat {
     return this;
   }
 
-  /** Sets quaternion from intrinsic XYZ Euler angles (radians). */
+  /**
+   * Sets quaternion from intrinsic XYZ Euler angles (radians).
+   *
+   * @param x - Rotation around the X axis in radians.
+   * @param y - Rotation around the Y axis in radians.
+   * @param z - Rotation around the Z axis in radians.
+   * @param notify - Whether to fire the `onChange` dirty callback (default `true`).
+   * @returns `this` for chaining.
+   */
   setFromEulerXYZ(x: number, y: number, z: number, notify = true): this {
     const c1 = Math.cos(x * 0.5);
     const c2 = Math.cos(y * 0.5);
@@ -113,7 +187,18 @@ export class Quat {
     return this;
   }
 
-  /** Sets quaternion to orient `-Z` forward toward `target - eye` with right-handed `up`. */
+  /**
+   * Sets quaternion to orient local `-Z` forward toward `target - eye` with right-handed `up`.
+   *
+   * Builds an orthonormal `[X, Y, Z]` camera/node basis and extracts the equivalent unit
+   * quaternion using a numerically stable trace-branched conversion (avoiding cancellation
+   * when the rotation angle approaches `π`).
+   *
+   * @param eye - World-space origin position.
+   * @param target - World-space point to look at.
+   * @param up - Reference up vector (usually `[0, 1, 0]`).
+   * @returns `this` for chaining.
+   */
   setFromLookAt(eye: Vec3, target: Vec3, up: Vec3): this {
     let fx = target.x - eye.x;
     let fy = target.y - eye.y;
@@ -129,7 +214,7 @@ export class Quat {
     const zy = -fy;
     const zz = -fz;
 
-    // Right axis (+X) = normalize(up x Z)
+    // Right axis (+X) = normalize(up x Z); falls back to +X if forward is collinear with up.
     let xx = up.y * zz - up.z * zy;
     let xy = up.z * zx - up.x * zz;
     let xz = up.x * zy - up.y * zx;
@@ -149,7 +234,7 @@ export class Quat {
     const yy = zz * xx - zx * xz;
     const yz = zx * xy - zy * xx;
 
-    // Rotation matrix [X Y Z] -> Quaternion
+    // Rotation matrix [X Y Z] -> Quaternion (branch on largest diagonal term for stability)
     const trace = xx + yy + zz;
     if (trace > 0) {
       const s = 0.5 / Math.sqrt(trace + 1.0);
@@ -182,12 +267,26 @@ export class Quat {
   }
 }
 
+/**
+ * Intrinsic XYZ Euler angle triad `(x, y, z)` in radians with reactive change notification.
+ *
+ * On {@link ObjectNode} and {@link Camera}, mutating any Euler axis automatically
+ * synchronizes the sibling {@link Quat} via {@link Quat.setFromEulerXYZ}.
+ */
 export class Euler {
   private _x: number;
   private _y: number;
   private _z: number;
   private onChange?: () => void;
 
+  /**
+   * Creates an Euler angle triplet in radians.
+   *
+   * @param x - Rotation about X in radians (default `0`).
+   * @param y - Rotation about Y in radians (default `0`).
+   * @param z - Rotation about Z in radians (default `0`).
+   * @param onChange - Optional callback invoked on mutations.
+   */
   constructor(x = 0, y = 0, z = 0, onChange?: () => void) {
     this._x = x;
     this._y = y;
@@ -195,6 +294,7 @@ export class Euler {
     this.onChange = onChange;
   }
 
+  /** Rotation around the X axis in radians. */
   get x(): number {
     return this._x;
   }
@@ -205,6 +305,7 @@ export class Euler {
     }
   }
 
+  /** Rotation around the Y axis in radians. */
   get y(): number {
     return this._y;
   }
@@ -215,6 +316,7 @@ export class Euler {
     }
   }
 
+  /** Rotation around the Z axis in radians. */
   get z(): number {
     return this._z;
   }
@@ -225,6 +327,14 @@ export class Euler {
     }
   }
 
+  /**
+   * Sets all three Euler angles (radians) in one operation, invoking `onChange` once.
+   *
+   * @param x - X rotation in radians.
+   * @param y - Y rotation in radians.
+   * @param z - Z rotation in radians.
+   * @returns `this` for chaining.
+   */
   set(x: number, y: number, z: number): this {
     this._x = x;
     this._y = y;

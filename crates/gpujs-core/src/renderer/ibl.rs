@@ -1,50 +1,104 @@
+//! Compute Shader Image-Based Lighting (IBL) precomputation pipeline.
+//!
+//! Converts any equirectangular [`HdrImageF16`] environment into the split-sum PBR IBL textures
+//! bound in `@group(0)` of the main renderer:
+//! 1. **Equirectangular → Cubemap** (`ibl_equirect_to_cube.wgsl`): projects a 2D equirectangular
+//!    `Rgba16Float` panorama into a `256×256×6` environment cubemap.
+//! 2. **Diffuse Irradiance Cubemap** (`ibl_irradiance.wgsl`): integrates cosine-weighted hemisphere
+//!    radiance into a `32×32×6` Lambertian irradiance cubemap.
+//! 3. **GGX Prefiltered Specular Mip Chain** (`ibl_prefilter.wgsl`): importance-samples the GGX
+//!    distribution across [`IblGenerator::PREFILTER_MIPS`] (`5`) roughness levels (`128×128` down
+//!    to `8×8`) for split-sum specular reflection lookup.
+//! 4. **Split-Sum BRDF Integration LUT** (`ibl_brdf_lut.wgsl`): precomputed once per `wgpu::Device`
+//!    into a `256×256` `Rgba16Float` 2D LUT storing `(scale, bias)` indexed by `(N·V, roughness)`.
+//!
+//! All cubemap write passes bind the destination texture as `TextureViewDimension::D2Array` with
+//! `6` array layers (because WGSL `texture_storage_2d_array` cannot target `Cube` views directly)
+//! and dispatch `(size.div_ceil(8), size.div_ceil(8), 6)` workgroups across the 6 faces.
+
 use bytemuck::{Pod, Zeroable};
 
 use crate::renderer::hdr::{HdrImageF16, generate_procedural_studio_hdr};
 
+/// Uniform parameters passed to each mip pass of `ibl_prefilter.wgsl` (16-byte std140 aligned).
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct PrefilterParamsGpu {
+    /// Target perceptual roughness in `[0.0, 1.0]` for the current mip level.
     roughness: f32,
+    /// Number of Hammersley/GGX importance samples per texel.
     sample_count: u32,
+    /// Explicit padding to satisfy WGSL 16-byte uniform struct alignment.
     _pad0: u32,
+    /// Explicit padding to satisfy WGSL 16-byte uniform struct alignment.
     _pad1: u32,
 }
 
 /// GPU-resident Image-Based Lighting textures generated via Compute Shaders.
+///
+/// Bound into the engine's `@group(0)` frame/IBL bind group (`irradiance_view` at binding 2,
+/// `prefilter_view` at binding 3). The skybox shader also samples `prefilter_view` across its
+/// roughness mip chain to support configurable background blur.
 pub struct EnvironmentMap {
+    /// High-resolution `256×256×6` environment cubemap projected from the source equirectangular HDR.
     pub skybox_cube: wgpu::Texture,
+    /// `32×32×6` Lambertian diffuse irradiance cubemap texture.
     pub irradiance_cube: wgpu::Texture,
+    /// `Cube`-dimensioned view of [`Self::irradiance_cube`] bound at `@group(0) @binding(2)`.
     pub irradiance_view: wgpu::TextureView,
+    /// `128×128×6` GGX prefiltered specular cubemap with [`Self::prefilter_mip_levels`] mips.
     pub prefilter_cube: wgpu::Texture,
+    /// `Cube`-dimensioned view covering all roughness mips of [`Self::prefilter_cube`] bound at `@group(0) @binding(3)`.
     pub prefilter_view: wgpu::TextureView,
+    /// Number of mip levels in [`Self::prefilter_cube`] (currently `5`, spanning roughness `0.0..=1.0`).
     pub prefilter_mip_levels: u32,
 }
 
 /// Pure GPU Compute pipeline set converting equirectangular HDR into Cubemap, Diffuse Irradiance,
 /// GGX Prefiltered Specular Mipmap Cubemap, and Split-Sum BRDF LUT.
+///
+/// Created once per `wgpu::Device` inside `Engine::new` and reused whenever a new `.hdr`
+/// environment is loaded at runtime.
 pub struct IblGenerator {
+    /// Bind group layout for Stage 1 (`equirect 2D`, `sampler`, `cube D2Array storage`).
     equirect_bgl: wgpu::BindGroupLayout,
+    /// Compute pipeline for `ibl_equirect_to_cube.wgsl`.
     equirect_pipeline: wgpu::ComputePipeline,
+    /// Bind group layout for Stage 2 (`skybox Cube`, `sampler`, `irradiance D2Array storage`).
     irradiance_bgl: wgpu::BindGroupLayout,
+    /// Compute pipeline for `ibl_irradiance.wgsl`.
     irradiance_pipeline: wgpu::ComputePipeline,
+    /// Bind group layout for Stage 3 (`skybox Cube`, `sampler`, `mip D2Array storage`, `PrefilterParamsGpu`).
     prefilter_bgl: wgpu::BindGroupLayout,
+    /// Compute pipeline for `ibl_prefilter.wgsl`.
     prefilter_pipeline: wgpu::ComputePipeline,
+    /// Equirectangular sampling filter (`Repeat` horizontally across the 360° seam, `ClampToEdge` vertically at poles).
     linear_sampler: wgpu::Sampler,
 
+    /// Device-lifetime `256×256` `Rgba16Float` split-sum BRDF integration lookup texture.
     pub brdf_lut_texture: wgpu::Texture,
+    /// 2D sampled view of [`Self::brdf_lut_texture`] bound at `@group(0) @binding(4)`.
     pub brdf_lut_view: wgpu::TextureView,
+    /// Trilinear `ClampToEdge` sampler shared by PBR/skybox shaders for IBL cubemaps and BRDF LUT (`@group(0) @binding(5)`).
     pub ibl_sampler: wgpu::Sampler,
 }
 
 impl IblGenerator {
+    /// Number of roughness mip levels in the prefiltered specular cubemap (`roughness = mip / 4.0`).
     pub const PREFILTER_MIPS: u32 = 5;
+    /// Per-face resolution of the intermediate environment cubemap (`256×256`).
     const ENV_CUBE_SIZE: u32 = 256;
+    /// Per-face resolution of the low-frequency diffuse irradiance cubemap (`32×32`).
     const IRRADIANCE_SIZE: u32 = 32;
+    /// Base (mip 0) per-face resolution of the GGX prefiltered specular cubemap (`128×128`).
     const PREFILTER_SIZE: u32 = 128;
+    /// Resolution of the environment-independent 2D split-sum BRDF LUT (`256×256`).
     const BRDF_LUT_SIZE: u32 = 256;
 
+    /// Compiles all IBL compute pipelines and immediately computes the 2D BRDF Integration LUT
+    /// once for the lifetime of `device`.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        // Horizontal `Repeat` avoids a seam at azimuth +/-PI; vertical `ClampToEdge` avoids pole bleeding.
         let linear_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("gpujs.ibl_gen_sampler"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -56,6 +110,7 @@ impl IblGenerator {
             ..Default::default()
         });
 
+        // `ClampToEdge` is critical for the BRDF LUT (preventing NdotV=0/1 wrap-around) and cubemaps.
         let ibl_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("gpujs.ibl_sample_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -67,7 +122,7 @@ impl IblGenerator {
             ..Default::default()
         });
 
-        // 1. Equirect -> Cube
+        // 1. Equirect -> Cube (`@binding(0)` 2D HDR, `@binding(1)` sampler, `@binding(2)` 6-layer write-only storage)
         let equirect_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gpujs.ibl_equirect_bgl"),
             entries: &[
@@ -119,7 +174,7 @@ impl IblGenerator {
             cache: None,
         });
 
-        // 2. Irradiance
+        // 2. Irradiance (`@binding(0)` env Cube, `@binding(1)` sampler, `@binding(2)` 6-layer write-only storage)
         let irradiance_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gpujs.ibl_irradiance_bgl"),
             entries: &[
@@ -171,7 +226,7 @@ impl IblGenerator {
             cache: None,
         });
 
-        // 3. Prefilter
+        // 3. Prefilter (`@binding(0)` env Cube, `@binding(1)` sampler, `@binding(2)` mip storage, `@binding(3)` params uniform)
         let prefilter_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gpujs.ibl_prefilter_bgl"),
             entries: &[
@@ -252,6 +307,8 @@ impl IblGenerator {
         }
     }
 
+    /// Dispatches `ibl_brdf_lut.wgsl` once to populate the environment-independent 2D split-sum
+    /// GGX BRDF integration table (`R = F0 scale`, `G = F0 bias`).
     fn generate_brdf_lut(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -324,6 +381,7 @@ impl IblGenerator {
             });
             pass.set_pipeline(&pipeline);
             pass.set_bind_group(0, &bg, &[]);
+            // Shader workgroup size is @workgroup_size(8, 8, 1).
             pass.dispatch_workgroups(
                 Self::BRDF_LUT_SIZE.div_ceil(8),
                 Self::BRDF_LUT_SIZE.div_ceil(8),
@@ -336,7 +394,7 @@ impl IblGenerator {
         (tex, sample_view)
     }
 
-    /// Generates a default procedural studio HDR IBL environment.
+    /// Generates a default procedural studio HDR IBL environment (`512×256` equirectangular).
     pub fn generate_default_studio(
         &self,
         device: &wgpu::Device,
@@ -346,7 +404,12 @@ impl IblGenerator {
         self.generate_from_hdr(device, queue, &studio)
     }
 
-    /// Runs the full 3-stage Compute Shader pipeline (Equirect -> Cube -> Irradiance + Prefilter Mips).
+    /// Runs the full 3-stage Compute Shader pipeline (`Equirect → Cube → Irradiance + Prefilter Mips`)
+    /// in a single command encoder submission.
+    ///
+    /// Uploads `hdr` to a transient `Rgba16Float` 2D texture, converts it to `skybox_cube`, then
+    /// derives both `irradiance_cube` and the 5-level `prefilter_cube` mip chain before returning
+    /// ready-to-bind `Cube` texture views.
     pub fn generate_from_hdr(
         &self,
         device: &wgpu::Device,
@@ -389,6 +452,8 @@ impl IblGenerator {
         );
         let equirect_view = equirect_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
+        // Hint `texture_binding_view_dimension: Some(Cube)` for WebGL/WebGPU compatibility while
+        // still permitting `D2Array` storage views for compute shader writes.
         let skybox_cube = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("gpujs.ibl_skybox_cube"),
             size: wgpu::Extent3d {
@@ -441,7 +506,7 @@ impl IblGenerator {
             label: Some("gpujs.ibl_generate_encoder"),
         });
 
-        // Stage 1: Equirectangular -> Environment Cubemap
+        // Stage 1: Equirectangular -> Environment Cubemap (6 faces in parallel via Z workgroups)
         let skybox_storage_view = skybox_cube.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             base_mip_level: 0,
@@ -482,6 +547,7 @@ impl IblGenerator {
             );
         }
 
+        // wgpu automatically inserts a storage->sampled barrier on `skybox_cube` between compute passes.
         let skybox_cube_view = skybox_cube.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::Cube),
             ..Default::default()
@@ -528,16 +594,20 @@ impl IblGenerator {
             );
         }
 
-        // Stage 3: Prefiltered Specular Mipmap Cubemap (5 roughness levels)
+        // Stage 3: Prefiltered Specular Mipmap Cubemap (5 roughness levels: 0.0, 0.25, 0.5, 0.75, 1.0)
         for mip in 0..Self::PREFILTER_MIPS {
             let mip_size = (Self::PREFILTER_SIZE >> mip).max(1);
             let roughness = (mip as f32) / ((Self::PREFILTER_MIPS - 1) as f32);
+            // Mip 0 is mirror-smooth (Dirac lobe), so 32 samples suffice; rougher mips use 128 samples
+            // to suppress Monte Carlo variance across wide GGX lobes.
             let params = PrefilterParamsGpu {
                 roughness,
                 sample_count: if mip == 0 { 32 } else { 128 },
                 _pad0: 0,
                 _pad1: 0,
             };
+            // Each mip gets its own uniform buffer because all 5 compute passes are recorded into
+            // a single CommandEncoder before `queue.submit`.
             let params_buf = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("gpujs.ibl_prefilter_params"),
                 size: std::mem::size_of::<PrefilterParamsGpu>() as u64,

@@ -1,3 +1,10 @@
+//! Interactive native desktop demo binary (`winit` + `wgpu 31`) showcasing [`gpujs_core::Engine`].
+//!
+//! Opens a 960×640 window backed by a native Metal/Vulkan/DX12 swapchain and animates a rotating
+//! parent cube with an orbiting child torus under Reverse-Z depth (`near = 0.05`, `far = 50_000.0`).
+//! Serves as a quick native smoke test for swapchain lifecycle, resize handling, and scene graph
+//! transform propagation.
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,18 +19,28 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
+/// Live GPU swapchain and scene state bound to the active `winit` window.
 struct NativeState {
+    /// Reference-counted OS window handle (shared with `wgpu::Surface<'static>`).
     window: Arc<Window>,
+    /// Native `wgpu` presentation surface created from `window`.
     surface: wgpu::Surface<'static>,
+    /// Active swapchain configuration (re-applied on resize and `Outdated`/`Lost` surface recovery).
     surface_config: wgpu::SurfaceConfiguration,
+    /// Platform-agnostic core rendering engine.
     engine: Engine,
+    /// Active perspective camera key in `engine.scene`.
     camera_key: CameraKey,
+    /// Rotating parent cube node at the world origin.
     root_node: NodeKey,
+    /// Orbiting child torus node parented to `root_node`.
     child_node: NodeKey,
+    /// Wall-clock start timestamp driving continuous rotation animation.
     start_time: Instant,
 }
 
 impl NativeState {
+    /// Initializes the `wgpu 31` surface, adapter, device, and demo parent-child scene graph.
     fn new(window: Arc<Window>) -> Self {
         let size = window.inner_size();
         let width = size.width.max(1);
@@ -48,6 +65,7 @@ impl NativeState {
         }))
         .expect("failed to create GPU device");
 
+        // Prefer an sRGB surface format so linear fragment output is hardware-encoded for display.
         let caps = surface.get_capabilities(&adapter);
         let format = caps
             .formats
@@ -147,6 +165,10 @@ impl NativeState {
         }
     }
 
+    /// Reconfigures the swapchain, Reverse-Z depth attachment, and camera aspect ratio on resize.
+    ///
+    /// Guards against `0×0` sizes (e.g., minimized windows) by skipping `surface.configure` while
+    /// telling [`Engine::resize`] to drop its depth attachment cleanly.
     fn resize(&mut self, new_size: PhysicalSize<u32>) {
         if new_size.width == 0 || new_size.height == 0 {
             self.engine.resize(0, 0);
@@ -165,6 +187,7 @@ impl NativeState {
         }
     }
 
+    /// Updates node animations, acquires the next `wgpu 31` swapchain frame, renders, and presents.
     fn render(&mut self) {
         let t = self.start_time.elapsed().as_secs_f32();
         let _ = self.engine.scene.set_transform(
@@ -184,6 +207,7 @@ impl NativeState {
             },
         );
 
+        // `wgpu 31` returns `CurrentSurfaceTexture` directly instead of `Result<SurfaceTexture, _>`.
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(tex)
             | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
@@ -204,8 +228,10 @@ impl NativeState {
     }
 }
 
+/// Top-level `winit` [`ApplicationHandler`] managing lazy window/GPU initialization on `resumed`.
 #[derive(Default)]
 struct App {
+    /// Initialized once the OS event loop enters the active/resumed state.
     state: Option<NativeState>,
 }
 

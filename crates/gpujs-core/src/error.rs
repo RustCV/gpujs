@@ -1,44 +1,79 @@
+//! Structured error types and machine-readable error codes for `gpujs`.
+//!
+//! Every fallible operation across `gpujs-core`, `gpujs-native`, and `gpujs-wasm` returns
+//! `GpuJsResult<T>`. Each `GpuJsError` variant maps to a stable, upper-snake-case code via
+//! `GpuJsError::code` so JS/TS wrappers and automated tests can match error classes reliably
+//! without parsing human-readable error strings.
+
 use thiserror::Error;
 
 /// Structured error type shared across `gpujs-core`, `gpujs-native`, and `gpujs-wasm`.
+///
+/// Variants cover GPU initialization/runtime failures, handle validation, scene graph invariants,
+/// binary buffer/command decoding, asset parsing, and WGSL preprocessing/compilation.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum GpuJsError {
+    /// WebGPU API is not exposed or enabled in the host runtime (e.g., missing `navigator.gpu`).
     #[error("WebGPU is unavailable in this environment: {0}")]
     WebGpuUnavailable(String),
 
+    /// No GPU adapter matching the required `wgpu` features/limits could be acquired.
     #[error("Failed to acquire a compatible GPU adapter: {0}")]
     AdapterNotFound(String),
 
+    /// An active `wgpu::Device` was lost due to driver reset, OOM, or fatal validation error.
     #[error("GPU device was lost: {0}")]
     DeviceLost(String),
 
+    /// A client ID or internal generational `SlotMap` key refers to a missing or destroyed resource.
     #[error("Invalid or disposed resource handle ({kind}, id={id})")]
-    InvalidHandle { kind: &'static str, id: u32 },
+    InvalidHandle {
+        /// Human-readable resource category (e.g., `"node"`, `"camera"`, `"material"`).
+        kind: &'static str,
+        /// Offending client-facing ID (`0` when an internal `SlotMap` key lookup failed directly).
+        id: u32,
+    },
 
+    /// Reparenting `child` under `parent` would introduce a cycle in the scene hierarchy DAG.
     #[error("Scene hierarchy cycle detected while parenting child {child} under parent {parent}")]
-    CycleDetected { child: u32, parent: u32 },
+    CycleDetected {
+        /// Client ID of the node being reparented.
+        child: u32,
+        /// Client ID of the proposed parent (either `child` itself or a descendant of `child`).
+        parent: u32,
+    },
 
+    /// Vertex/index/texture byte buffer size, count, or attribute cardinality violates invariants.
     #[error("Invalid buffer layout: {0}")]
     BufferLayoutError(String),
 
+    /// An index, instance count, or dirty update range falls outside allocated bounds.
     #[error("Index or range out of bounds: {0}")]
     OutOfBounds(String),
 
+    /// Decoding an external asset (such as `.glb` geometry/images or `.hdr` environment maps) failed.
     #[error("Failed to decode asset: {0}")]
     AssetDecodeError(String),
 
+    /// WGSL preprocessing (`#import`, `#ifdef`) or shader module compilation failed.
     #[error("Shader compilation failed{}: {message}", line.map(|l| format!(" at line {l}")).unwrap_or_default())]
     ShaderCompilationError {
+        /// Diagnostic description of the syntax, directive, or compilation failure.
         message: String,
+        /// Optional 1-based line number within the offending shader unit.
         line: Option<u32>,
     },
 
+    /// Binary command stream framing, 4-byte alignment, payload length, or opcode was invalid.
     #[error("Invalid command buffer stream: {0}")]
     CommandDecodeError(String),
 }
 
 impl GpuJsError {
-    /// Machine-readable error code guaranteed by `specs/001-core-scene-and-renderer/spec.md`.
+    /// Returns the stable machine-readable error code guaranteed by
+    /// `specs/001-core-scene-and-renderer/spec.md`.
+    ///
+    /// Used by WASM/JS bridges to attach a programmatic `.code` property to thrown errors.
     pub fn code(&self) -> &'static str {
         match self {
             Self::WebGpuUnavailable(_) => "WEBGPU_UNAVAILABLE",
@@ -55,6 +90,7 @@ impl GpuJsError {
     }
 }
 
+/// Convenience result alias for fallible `gpujs` operations.
 pub type GpuJsResult<T> = Result<T, GpuJsError>;
 
 #[cfg(test)]
