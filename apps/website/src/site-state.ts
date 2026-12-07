@@ -47,6 +47,9 @@ const EN_MESSAGES = {
   navPlayground: 'Playground',
   langToggle: '中文',
   langToggleTitle: '切换为简体中文',
+  mobileMenuOpenAria: 'Open navigation menu',
+  mobileMenuCloseAria: 'Close navigation menu',
+  mobileMenuAria: 'Mobile navigation',
 
   // Hero
   heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
@@ -224,10 +227,13 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   navBenchmarks: '性能对比',
   navExamples: '代码示例',
   navArchitecture: '架构原理',
-  navDocs: '技术简报',
+  navDocs: '文档',
   navPlayground: '在线演示台',
   langToggle: 'EN',
   langToggleTitle: 'Switch to English',
+  mobileMenuOpenAria: '打开导航菜单',
+  mobileMenuCloseAria: '关闭导航菜单',
+  mobileMenuAria: '移动端导航菜单',
 
   // Hero
   heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
@@ -690,5 +696,51 @@ export class HeroCarouselState {
     this._direction = clamped > this._index ? 'next' : 'prev';
     this._index = clamped;
     return this._index;
+  }
+}
+
+/** State machine for the responsive mobile hamburger navigation drawer. */
+export class MobileMenuState {
+  private _open = false;
+  private readonly desktopBreakpointPx: number;
+  private readonly listeners = new Set<(open: boolean) => void>();
+
+  constructor(desktopBreakpointPx = 980) {
+    this.desktopBreakpointPx = desktopBreakpointPx;
+  }
+
+  get isOpen(): boolean {
+    return this._open;
+  }
+
+  private setOpen(next: boolean): boolean {
+    if (this._open === next) return this._open;
+    this._open = next;
+    for (const cb of this.listeners) cb(this._open);
+    return this._open;
+  }
+
+  open(): boolean {
+    return this.setOpen(true);
+  }
+
+  close(): boolean {
+    return this.setOpen(false);
+  }
+
+  toggle(): boolean {
+    return this.setOpen(!this._open);
+  }
+
+  handleViewportResize(viewportWidth: number): boolean {
+    if (viewportWidth > this.desktopBreakpointPx) {
+      return this.close();
+    }
+    return this._open;
+  }
+
+  onChange(listener: (open: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 }

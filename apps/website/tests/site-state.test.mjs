@@ -6,6 +6,7 @@ import {
   DEFAULT_SITE_LOCALE,
   HERO_SCENES,
   HeroCarouselState,
+  MobileMenuState,
   SITE_MESSAGES,
   buildDocsUrl,
   buildPlaygroundUrl,
@@ -114,4 +115,28 @@ test('buildDocsUrl resolves locale-aware English (/docs/) and Chinese (/docs/zh/
   assert.equal(buildDocsUrl('zh'), './docs/zh/');
   assert.equal(buildDocsUrl('en', 'guide/quick-start.html'), './docs/guide/quick-start.html');
   assert.equal(buildDocsUrl('zh', '/guide/quick-start.html'), './docs/zh/guide/quick-start.html');
+});
+
+test('MobileMenuState manages open/close/toggle, breakpoint auto-close, and listener notifications', () => {
+  const menu = new MobileMenuState(980);
+  assert.equal(menu.isOpen, false);
+
+  const states = [];
+  menu.onChange((open) => states.push(open));
+
+  assert.equal(menu.toggle(), true);
+  assert.equal(menu.isOpen, true);
+  assert.equal(menu.open(), true); // idempotent: no duplicate notify
+  assert.equal(menu.close(), false);
+  assert.equal(menu.close(), false); // idempotent: no duplicate notify
+
+  menu.open();
+  // Narrow viewport keeps menu open
+  menu.handleViewportResize(390);
+  assert.equal(menu.isOpen, true);
+  // Expanding to desktop (> 980px) auto-closes the drawer
+  menu.handleViewportResize(1280);
+  assert.equal(menu.isOpen, false);
+
+  assert.deepEqual(states, [true, false, true, false]);
 });

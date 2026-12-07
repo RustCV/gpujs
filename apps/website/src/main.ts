@@ -5,6 +5,7 @@ import {
   CODE_EXAMPLES,
   HERO_SCENES,
   HeroCarouselState,
+  MobileMenuState,
   SITE_LOCALE_KEY,
   type SlideDirection,
   buildPlaygroundUrl,
@@ -14,6 +15,7 @@ import {
 
 const i18n = createSiteI18n(typeof localStorage !== 'undefined' ? localStorage : null);
 const carousel = new HeroCarouselState(HERO_SCENES.length);
+const mobileMenu = new MobileMenuState(980);
 
 /** Lightweight, zero-dependency syntax highlighter for the DX TypeScript code panel. */
 function highlightTs(src: string): string {
@@ -38,6 +40,9 @@ async function bootstrap() {
   const fallbackVideo = document.getElementById('hero-fallback-video') as HTMLVideoElement;
 
   const btnLang = document.getElementById('btn-site-lang') as HTMLButtonElement;
+  const btnMobileMenu = document.getElementById('btn-mobile-menu') as HTMLButtonElement | null;
+  const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+  const mobileNavBackdrop = document.getElementById('mobile-nav-backdrop');
   const btnPrev = document.getElementById('btn-hero-prev') as HTMLButtonElement;
   const btnNext = document.getElementById('btn-hero-next') as HTMLButtonElement;
   const btnPure = document.getElementById('btn-pure-3d') as HTMLButtonElement;
@@ -167,8 +172,53 @@ async function bootstrap() {
     });
   }
 
-  // Keyboard ← / → horizontal switching when user is near the Hero section
+  const syncMobileMenuUi = (open: boolean) => {
+    if (btnMobileMenu) {
+      btnMobileMenu.classList.toggle('open', open);
+      btnMobileMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btnMobileMenu.setAttribute(
+        'aria-label',
+        open ? i18n.t('mobileMenuCloseAria') : i18n.t('mobileMenuOpenAria'),
+      );
+    }
+    if (mobileNavDrawer) {
+      mobileNavDrawer.classList.toggle('open', open);
+      mobileNavDrawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+    }
+    if (mobileNavBackdrop) {
+      mobileNavBackdrop.hidden = !open;
+      mobileNavBackdrop.classList.toggle('open', open);
+    }
+    document.body.classList.toggle('mobile-menu-open', open);
+  };
+
+  mobileMenu.onChange(syncMobileMenuUi);
+  syncMobileMenuUi(false);
+
+  btnMobileMenu?.addEventListener('click', () => {
+    mobileMenu.toggle();
+  });
+  mobileNavBackdrop?.addEventListener('click', () => {
+    mobileMenu.close();
+  });
+  if (mobileNavDrawer) {
+    for (const link of mobileNavDrawer.querySelectorAll<HTMLAnchorElement>('a')) {
+      link.addEventListener('click', () => {
+        mobileMenu.close();
+      });
+    }
+  }
+  window.addEventListener('resize', () => {
+    mobileMenu.handleViewportResize(window.innerWidth);
+  });
+
+  // Keyboard Escape closes mobile drawer; ← / → switches Hero scenes when near top
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mobileMenu.isOpen) {
+      mobileMenu.close();
+      btnMobileMenu?.focus();
+      return;
+    }
     if (window.scrollY > window.innerHeight * 0.7) return;
     if (e.key === 'ArrowRight') {
       carousel.next();
@@ -230,6 +280,7 @@ async function bootstrap() {
   const applyLocaleUi = () => {
     i18n.applyToDocument(document);
     btnPure.textContent = pure3d ? i18n.t('heroShowUi') : i18n.t('heroPureView');
+    syncMobileMenuUi(mobileMenu.isOpen);
     renderHeroSceneUi();
     if (!isLiveWebGpu) {
       heroLiveText.textContent = i18n.t('heroFallbackBadge');
