@@ -1,6 +1,6 @@
 # Feature Spec: 004 Render Graph, PCF Soft Shadows & HDR Post-Processing
 
-- **Status**: Ready for Approval
+- **Status**: Approved
 - **Milestone**: v0.1 / Week 4
 - **Related ADRs**: ADR-003, ADR-004
 

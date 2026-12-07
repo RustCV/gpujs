@@ -1,6 +1,6 @@
 # Feature Spec: 005 Dual-Track Picking, Custom WGSL Materials & OrbitControls
 
-- **Status**: Ready for Approval
+- **Status**: Approved
 - **Milestone**: v0.1 / Week 5
 - **Related ADRs**: ADR-005, ADR-006
 

@@ -1,6 +1,6 @@
 # Feature Spec: 002 PBR Materials, Multi-Lighting, HDR IBL & glTF 2.0
 
-- **Status**: Ready for Approval
+- **Status**: Approved
 - **Milestone**: v0.1 / Week 2
 - **Related ADRs**: ADR-004, ADR-005
 

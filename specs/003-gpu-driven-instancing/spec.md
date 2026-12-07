@@ -1,6 +1,6 @@
 # Feature Spec: 003 GPU-Driven Instancing, Compute Culling & Benchmark Suite
 
-- **Status**: Ready for Approval
+- **Status**: Approved
 - **Milestone**: v0.1 / Week 3
 - **Related ADRs**: ADR-002, ADR-004, ADR-007
 
