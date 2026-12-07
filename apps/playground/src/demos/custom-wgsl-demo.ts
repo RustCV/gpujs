@@ -10,7 +10,7 @@ import {
   Scene,
   SphereGeometry,
   type WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 import { type I18nController, formatBrokenShaderCaught } from '../i18n.js';
 

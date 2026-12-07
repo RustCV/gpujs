@@ -11,7 +11,7 @@ import {
   SphereGeometry,
   TorusGeometry,
   type WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 import {
   type I18nController,

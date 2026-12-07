@@ -1,5 +1,5 @@
 {
-  "name": "@gpujs/playground",
+  "name": "@gpujs-org/playground",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "node --experimental-strip-types --test tests/i18n.test.mjs tests/benchmark-store.test.mjs"
   },
   "dependencies": {
-    "gpujs": "*",
+    "@gpujs-org/core": "*",
     "three": "^0.175.0"
   },
   "devDependencies": {

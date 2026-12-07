@@ -1,7 +1,34 @@
 {
-  "name": "gpujs",
+  "name": "@gpujs-org/core",
   "version": "0.1.0",
-  "private": true,
+  "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, built with Rust, wgpu, and a zero-dependency TypeScript SDK.",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://gpujs.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gpujs-org/gpujs.git",
+    "directory": "packages/gpujs"
+  },
+  "bugs": {
+    "url": "https://github.com/gpujs-org/gpujs/issues"
+  },
+  "keywords": [
+    "webgpu",
+    "rust",
+    "wgpu",
+    "wasm",
+    "3d-engine",
+    "rendering-engine",
+    "pbr",
+    "wgsl",
+    "gltf",
+    "gpu-driven",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,7 +41,10 @@
   },
   "files": [
     "dist",
-    "wasm"
+    "wasm",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "tsup",

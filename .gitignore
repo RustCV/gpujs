@@ -26,6 +26,7 @@ node_modules/
 **/node_modules/
 dist/
 **/dist/
+apps/website/public/assets/
 .vite/
 **/.vite/
 *.tsbuildinfo

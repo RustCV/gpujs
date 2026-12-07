@@ -9,7 +9,7 @@
 [![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20443.9%20KB%20gzip-brightgreen.svg)](#footprint--packaging)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
-**English** | [简体中文](./README.zh-CN.md)
+**English** | [简体中文](./README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Live Playground](https://gpujs.org/playground/)
 
 </div>
 
@@ -129,13 +129,9 @@ Measured in Chrome WebGPU on Apple Silicon (`1675×1072px`, 60 Hz VSync, fair re
 
 ### Installation
 
-Build and pack locally (or reference `packages/gpujs` directly in a monorepo):
-
 ```bash
-npm run build:wasm && npm run build:sdk
-npm --workspace packages/gpujs pack
-# Install the generated tarball into any Vite / ESM project:
-npm install /path/to/gpujs/packages/gpujs/gpujs-0.1.0.tgz
+npm install @gpujs-org/core
+# or: pnpm add @gpujs-org/core / bun add @gpujs-org/core
 ```
 
 ### Minimal Scene (PBR, Soft Shadows, Bloom & OrbitControls)
@@ -151,7 +147,7 @@ import {
   PlaneGeometry,
   Scene,
   WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 const renderer = await WebGPURenderer.create(canvas, { autoResize: true });
@@ -204,7 +200,7 @@ renderer.setAnimationLoop((dt, elapsed) => {
 <summary><strong>100k Zero-Copy GPU-Driven Instancing</strong></summary>
 
 ```ts
-import { BoxGeometry, DirtyMask, PbrMaterial } from 'gpujs';
+import { BoxGeometry, DirtyMask, PbrMaterial } from '@gpujs-org/core';
 
 const pool = scene.createInstancedPool({
   geometry: BoxGeometry.create(0.5, 0.5, 0.5),
@@ -265,7 +261,7 @@ const intersections = scene.raycast(ray, { maxDistance: 500 });
 <summary><strong>Dual-Mode Custom WGSL Material (PBR Hook with Displaced Shadows)</strong></summary>
 
 ```ts
-import { CustomShaderMaterial, Mesh, PlaneGeometry } from 'gpujs';
+import { CustomShaderMaterial, Mesh, PlaneGeometry } from '@gpujs-org/core';
 
 const waveMat = new CustomShaderMaterial({
   mode: 'pbr-hook',

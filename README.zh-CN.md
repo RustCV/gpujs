@@ -9,7 +9,7 @@
 [![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20443.9%20KB%20gzip-brightgreen.svg)](#体积与分发指标)
 [![TypeScript](https://img.shields.io/badge/TypeScript-零运行时依赖-3178c6.svg)](#安装方式)
 
-[English](./README.md) | **简体中文**
+[English](./README.md) | **简体中文** | [官方网站（`gpujs.org`）](https://gpujs.org) | [在线演示台](https://gpujs.org/playground/)
 
 </div>
 
@@ -129,13 +129,9 @@
 
 ### 安装方式
 
-在本地构建并打包为标准 npm 包（或在 Monorepo 中直接引用 `packages/gpujs`）：
-
 ```bash
-npm run build:wasm && npm run build:sdk
-npm --workspace packages/gpujs pack
-# 在任意 Vite / ESM 项目中安装生成的 tarball：
-npm install /path/to/gpujs/packages/gpujs/gpujs-0.1.0.tgz
+npm install @gpujs-org/core
+# 或：pnpm add @gpujs-org/core / bun add @gpujs-org/core
 ```
 
 ### 最小可运行示例（PBR + 软阴影 + 泛光 + 轨道控制器）
@@ -151,7 +147,7 @@ import {
   PlaneGeometry,
   Scene,
   WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 const renderer = await WebGPURenderer.create(canvas, { autoResize: true });
@@ -204,7 +200,7 @@ renderer.setAnimationLoop((dt, elapsed) => {
 <summary><strong>10 万级零拷贝 GPU-Driven 实例化（InstancedPool）</strong></summary>
 
 ```ts
-import { BoxGeometry, DirtyMask, PbrMaterial } from 'gpujs';
+import { BoxGeometry, DirtyMask, PbrMaterial } from '@gpujs-org/core';
 
 const pool = scene.createInstancedPool({
   geometry: BoxGeometry.create(0.5, 0.5, 0.5),
@@ -265,7 +261,7 @@ const intersections = scene.raycast(ray, { maxDistance: 500 });
 <summary><strong>双模式自定义 WGSL 材质（PBR 钩子 + 同步形变软阴影）</strong></summary>
 
 ```ts
-import { CustomShaderMaterial, Mesh, PlaneGeometry } from 'gpujs';
+import { CustomShaderMaterial, Mesh, PlaneGeometry } from '@gpujs-org/core';
 
 const waveMat = new CustomShaderMaterial({
   mode: 'pbr-hook',

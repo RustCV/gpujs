@@ -1,0 +1,20 @@
+{
+  "name": "@gpujs-org/website",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build",
+    "preview": "vite preview --port 4180",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/site-state.test.mjs"
+  },
+  "dependencies": {
+    "@gpujs-org/core": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

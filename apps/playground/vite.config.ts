@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: './',
   server: {
     fs: {
       allow: ['../..'],
     },
   },
   optimizeDeps: {
-    exclude: ['gpujs'],
+    exclude: ['@gpujs-org/core'],
   },
 });

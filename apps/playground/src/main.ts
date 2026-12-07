@@ -30,7 +30,7 @@ import {
   type ToneMappingMode,
   TorusGeometry,
   WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 import {
   BENCHMARK_AUTORUN_SAMPLE_MS,
@@ -755,6 +755,23 @@ async function bootstrap() {
   blurSlider.addEventListener('input', applyEnvControls);
   envSlider.addEventListener('input', applyEnvControls);
   applyEnvControls();
+
+  // Support deep-links from the project website (`?demo=instancing|custom-wgsl|pbr|picking|benchmark|hierarchy`)
+  // and optional clean capture mode (`?clean=1`) hiding HUD chrome for promotional screenshots/videos.
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialDemo = urlParams.get('demo');
+  if (
+    initialDemo &&
+    ['pbr', 'instancing', 'benchmark', 'picking', 'custom-wgsl', 'hierarchy'].includes(initialDemo)
+  ) {
+    demoSelect.value = initialDemo;
+    syncDemoSections();
+  }
+  if (urlParams.get('clean') === '1') {
+    const hudEl = document.getElementById('hud');
+    if (hudEl) hudEl.style.display = 'none';
+    benchBoard.style.display = 'none';
+  }
 
   /** Loads a `.glb` URL or local `ArrayBuffer` into `pbrScene`, disposing any previously imported model. */
   const loadGlbSource = async (source: string | ArrayBuffer, label: string) => {

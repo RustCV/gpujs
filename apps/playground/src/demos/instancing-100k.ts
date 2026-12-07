@@ -6,7 +6,7 @@ import {
   PerspectiveCamera,
   Scene,
   WebGPURenderer,
-} from 'gpujs';
+} from '@gpujs-org/core';
 
 /**
  * Interactive controller for the 100k+ GPU-driven PBR instancing showcase (Demo 2)
