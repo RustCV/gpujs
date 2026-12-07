@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>gpujs 演示台 — WebGPU PBR、10 万实例化、双轨拾取与自定义 WGSL</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
@@ -140,9 +143,12 @@
 
     <div id="hud">
       <div class="hud-header">
-        <div>
-          <h1 data-i18n="appTitle">gpujs 演示台</h1>
-          <div class="meta" id="stats" data-i18n="statsInit">正在初始化 WebGPU...</div>
+        <div style="display: flex; align-items: center; gap: 9px">
+          <img src="./favicon.svg" alt="gpujs" width="26" height="26" style="display: block; flex-shrink: 0" />
+          <div>
+            <h1 data-i18n="appTitle">gpujs 演示台</h1>
+            <div class="meta" id="stats" data-i18n="statsInit">正在初始化 WebGPU...</div>
+          </div>
         </div>
         <button id="btn-lang" data-i18n="langButton" data-i18n-title="langButtonTitle" title="切换为英文 / Switch to English">EN</button>
       </div>

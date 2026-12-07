@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./docs/assets/logo.svg" alt="gpujs logo" width="96" height="96" />
+
 # gpujs
 
 **基于 Rust、`wgpu` 与 WebGPU 的下一代 GPU-Driven 现代 3D 渲染引擎**

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./docs/assets/logo.svg" alt="gpujs logo" width="96" height="96" />
+
 # gpujs
 
 **A Modern GPU-Driven 3D Rendering Engine Powered by Rust, `wgpu`, and WebGPU**

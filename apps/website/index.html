@@ -8,6 +8,12 @@
       content="gpujs — A modern GPU-driven 3D rendering engine for WebGPU & Native, powered by Rust, wgpu, and a zero-dependency TypeScript SDK."
     />
     <title>gpujs — Modern GPU-Driven 3D Rendering Engine for WebGPU &amp; Native</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta property="og:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine" />
+    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (443.9 KB WASM gzip, 0 TS runtime deps)." />
+    <meta property="og:image" content="https://gpujs.org/assets/pbr-gltf-helmet.png" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -15,8 +21,8 @@
     <header class="navbar">
       <div class="container navbar-inner">
         <a href="#top" class="brand">
-          <span class="brand-mark">G</span>
-          <span>gpujs</span>
+          <img class="brand-logo" src="./favicon.svg" alt="gpujs logo" width="30" height="30" />
+          <span class="brand-wordmark"><strong>gpu</strong><span class="js">js</span></span>
         </a>
         <nav class="nav-links" aria-label="Main navigation">
           <a href="#features" data-i18n="navFeatures">Features</a>
@@ -511,8 +517,10 @@
     <!-- Footer -->
     <footer>
       <div class="container footer-inner">
-        <div>
-          <strong style="color: #e6edf3">gpujs</strong> —
+        <div style="display: flex; align-items: center; gap: 8px">
+          <img src="./favicon.svg" alt="gpujs" width="20" height="20" style="border-radius: 5px" />
+          <span class="brand-wordmark" style="font-size: 15px"><strong>gpu</strong><span class="js">js</span></span>
+          <span>—</span>
           <span data-i18n="footerTagline"></span>
         </div>
         <div class="footer-links">
