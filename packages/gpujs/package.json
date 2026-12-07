@@ -2,6 +2,7 @@
   "name": "@gpujs-org/core",
   "version": "0.1.0",
   "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, built with Rust, wgpu, and a zero-dependency TypeScript SDK.",
+  "author": "gpujs-org Contributors",
   "license": "MIT OR Apache-2.0",
   "homepage": "https://gpujs.org",
   "repository": {
@@ -25,11 +26,15 @@
     "gpu-driven",
     "typescript"
   ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -37,12 +42,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./wasm/*": "./wasm/*"
+    "./wasm/*": "./wasm/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "wasm",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE-MIT",
     "LICENSE-APACHE"
   ],

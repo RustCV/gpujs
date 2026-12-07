@@ -6,9 +6,10 @@
 
 **基于 Rust、`wgpu` 与 WebGPU 的下一代 GPU-Driven 现代 3D 渲染引擎**
 
+[![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20443.9%20KB%20gzip-brightgreen.svg)](#体积与分发指标)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.3%20KB%20gzip%20%7C%20328.6%20KB%20br-brightgreen.svg)](#体积与分发指标)
 [![TypeScript](https://img.shields.io/badge/TypeScript-零运行时依赖-3178c6.svg)](#安装方式)
 
 [English](./README.md) | **简体中文** | [官方网站（`gpujs.org`）](https://gpujs.org) | [在线演示台](https://gpujs.org/playground/)
@@ -112,9 +113,9 @@
 
 | 指标 | 实测数据 | 说明 |
 | :--- | :--- | :--- |
-| **核心 `.wasm`（原始）** | `1,129.0 KB` | 开启 `lto = true`、`opt-level = "z"`、`codegen-units = 1`、`panic = "abort"` 与 `wasm-opt -Oz` |
-| **核心 `.wasm`（`gzip -9`）** | **`443.9 KB`** | 完整包含 PBR、Compute IBL、glTF 2.0、HDR/PNG/JPEG/WebP、阴影、Bloom、BVH、拾取与自定义 WGSL |
-| **核心 `.wasm`（Vite 生产 gzip）** | `454.98 KB` | `vite build` 生产产物 |
+| **核心 `.wasm`（原始）** | `1,053.2 KB` | 开启 `lto = true`、`opt-level = "z"`、`simd128`、编译期 WGSL 压缩与 `wasm-opt -Oz --converge` |
+| **核心 `.wasm`（`gzip -9`）** | **`418.3 KB`** | 完整包含 PBR、Compute IBL、glTF 2.0、HDR/PNG/JPEG/WebP、阴影、Bloom、BVH、拾取与自定义 WGSL |
+| **核心 `.wasm`（`Brotli -11`）** | **`328.6 KB`** | 现代 CDN（GitHub Pages / Cloudflare / Vercel）实际网络传输体积 |
 | **TypeScript SDK（`packages/gpujs`）** | `132.5 KB` ESM / `81.8 KB` DTS | **零运行时 npm 依赖**；已通过 `npm`、`pnpm`、`bun` + Vite 6 三端消费矩阵验证 |
 | **CPU SAH BVH 光线求交** | `< 0.5 ms`（51,200 三角面） | Playground 圆环模型实测平均 `0.10 ms` |
 
@@ -135,6 +136,8 @@
 npm install @gpujs-org/core
 # 或：pnpm add @gpujs-org/core / bun add @gpujs-org/core
 ```
+
+> **Vite 用户提示**：建议在 `vite.config.ts` 中添加 `optimizeDeps: { exclude: ['@gpujs-org/core'] }`，确保开发模式下 `.wasm` 相对路径加载正常。
 
 ### 最小可运行示例（PBR + 软阴影 + 泛光 + 轨道控制器）
 

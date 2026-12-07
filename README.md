@@ -6,9 +6,10 @@
 
 **A Modern GPU-Driven 3D Rendering Engine Powered by Rust, `wgpu`, and WebGPU**
 
+[![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20443.9%20KB%20gzip-brightgreen.svg)](#footprint--packaging)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.3%20KB%20gzip%20%7C%20328.6%20KB%20br-brightgreen.svg)](#footprint--packaging)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
 **English** | [简体中文](./README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Live Playground](https://gpujs.org/playground/)
@@ -112,9 +113,9 @@ Measured in Chrome WebGPU on Apple Silicon (`1675×1072px`, 60 Hz VSync, fair re
 
 | Metric | Measured Value | Notes |
 | :--- | :--- | :--- |
-| **Core `.wasm` (raw)** | `1,129.0 KB` | Built with `lto = true`, `opt-level = "z"`, `codegen-units = 1`, `panic = "abort"`, `wasm-opt -Oz` |
-| **Core `.wasm` (`gzip -9`)** | **`443.9 KB`** | Includes PBR, Compute IBL, glTF 2.0, HDR/PNG/JPEG/WebP, Shadows, Bloom, BVH, Picking & Custom WGSL |
-| **Core `.wasm` (Vite prod gzip)** | `454.98 KB` | Bundled via `vite build` |
+| **Core `.wasm` (raw)** | `1,053.2 KB` | Built with `lto = true`, `opt-level = "z"`, `simd128`, compile-time WGSL minifier & `wasm-opt -Oz --converge` |
+| **Core `.wasm` (`gzip -9`)** | **`418.3 KB`** | Includes PBR, Compute IBL, glTF 2.0, HDR/PNG/JPEG/WebP, Shadows, Bloom, BVH, Picking & Custom WGSL |
+| **Core `.wasm` (`Brotli -11`)** | **`328.6 KB`** | Actual wire transfer over modern CDNs (GitHub Pages / Cloudflare / Vercel) |
 | **TypeScript SDK (`packages/gpujs`)** | `132.5 KB` ESM / `81.8 KB` DTS | **0 runtime npm dependencies**; verified with `npm`, `pnpm`, and `bun` + Vite 6 |
 | **CPU SAH BVH Raycast** | `< 0.5 ms` (51,200 tris) | `0.10 ms` average on Playground hero torus |
 
@@ -135,6 +136,8 @@ Measured in Chrome WebGPU on Apple Silicon (`1675×1072px`, 60 Hz VSync, fair re
 npm install @gpujs-org/core
 # or: pnpm add @gpujs-org/core / bun add @gpujs-org/core
 ```
+
+> **Vite Users**: Add `optimizeDeps: { exclude: ['@gpujs-org/core'] }` in `vite.config.ts` so Vite dev server preserves the package's relative `.wasm` URL resolution.
 
 ### Minimal Scene (PBR, Soft Shadows, Bloom & OrbitControls)
 
