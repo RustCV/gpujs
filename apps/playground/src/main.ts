@@ -36,6 +36,21 @@ import { createCustomWgslDemo } from './demos/custom-wgsl-demo.js';
 import { createInstancing100kDemo } from './demos/instancing-100k.js';
 import { createPickingDemo } from './demos/picking-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
+import {
+  createI18n,
+  formatBenchStatus,
+  formatBenchTelemetry,
+  formatHdrReady,
+  formatInstancingTelemetry,
+  formatLoadFailed,
+  formatLoadedGlb,
+  formatLoadingAsset,
+  formatReserveSuccess,
+  formatStats,
+  formatThreeStats,
+} from './i18n.js';
+
+const i18n = createI18n(typeof localStorage !== 'undefined' ? localStorage : null);
 
 /** Reference Khronos glTF 2.0 PBR model used for the one-click "Load DamagedHelmet" button. */
 const HELMET_URL =
@@ -43,6 +58,9 @@ const HELMET_URL =
 
 /** Initializes the `gpujs` renderer, constructs all demo scenes, wires UI controls, and starts the loop. */
 async function bootstrap() {
+  i18n.applyToDocument(document);
+
+  const btnLang = document.getElementById('btn-lang') as HTMLButtonElement;
   const gpuCanvas = document.getElementById('canvas') as HTMLCanvasElement;
   const threeHost = document.getElementById('three-host') as HTMLDivElement;
   const marqueeBox = document.getElementById('marquee-box') as HTMLDivElement;
@@ -203,10 +221,11 @@ async function bootstrap() {
       pickingTelemetry.textContent = summary;
     },
     initialAspect,
+    i18n,
   );
 
   // --- Demo 5: Dual-Mode Custom WGSL (Raw Hologram + PBR Hook Animated Wave) ---
-  const customWgslDemo = await createCustomWgslDemo(renderer, gpuCanvas, initialAspect);
+  const customWgslDemo = await createCustomWgslDemo(renderer, gpuCanvas, initialAspect, i18n);
 
   let threeRunner: ThreeBenchmarkRunner | null = null;
   let activeBenchEngine: BenchmarkEngineMode = 'gpujs';
@@ -267,7 +286,7 @@ async function bootstrap() {
         instancingDemo.setFreezeFrustum(false);
         instancingDemo.setGpuCulling(true);
         instancingDemo.setInstanceCount(count);
-        statusHint.textContent = `Benchmarking gpujs (WebGPU TRS + GPU Culling) @ ${count.toLocaleString()} cubes.`;
+        statusHint.textContent = formatBenchStatus(i18n.getLocale(), i18n.t('engineGpujs'), count);
       }
       return;
     }
@@ -278,16 +297,32 @@ async function bootstrap() {
     const freshCanvas = document.createElement('canvas');
     threeHost.appendChild(freshCanvas);
     threeRunner = new ThreeBenchmarkRunner(freshCanvas);
-    statusHint.textContent = `Starting ${mode} @ ${count.toLocaleString()} cubes...`;
+    statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count, true);
     try {
       await threeRunner.start(mode, count, (m) => {
-        statsEl.textContent = `${m.fps.toFixed(1)} FPS · 1% Low ${m.onePercentLowFps.toFixed(1)} · ${m.engineLabel}`;
-        benchTelemetry.textContent = `${m.engineLabel}: ${m.fps.toFixed(1)} FPS | 1% Low: ${m.onePercentLowFps.toFixed(1)} FPS | CPU: ${m.cpuMs.toFixed(2)} ms | Cubes: ${m.instanceCount.toLocaleString()}`;
+        statsEl.textContent = formatThreeStats(
+          i18n.getLocale(),
+          m.fps,
+          m.onePercentLowFps,
+          m.engineLabel,
+        );
+        benchTelemetry.textContent = formatBenchTelemetry(
+          i18n.getLocale(),
+          m.engineLabel,
+          m.fps,
+          m.onePercentLowFps,
+          m.cpuMs,
+          m.instanceCount,
+        );
         drawSparkline(m.fps);
       });
-      statusHint.textContent = `Benchmarking ${mode} @ ${count.toLocaleString()} cubes.`;
+      statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count);
     } catch (err) {
-      statusHint.textContent = `Three.js init error: ${err instanceof Error ? err.message : String(err)}`;
+      statusHint.textContent = formatLoadFailed(
+        i18n.getLocale(),
+        'THREE_INIT_ERROR',
+        err instanceof Error ? err.message : String(err),
+      );
     }
   };
 
@@ -311,26 +346,41 @@ async function bootstrap() {
       instancingDemo.setInstanceCount(parseInt(instCountSelect.value, 10));
       instancingDemo.setGpuCulling(toggleCulling.checked);
       instancingDemo.setFreezeFrustum(toggleFreeze.checked);
-      statusHint.textContent =
-        '100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.';
+      statusHint.textContent = i18n.t('hintInstancing');
     } else if (demo === 'benchmark') {
       void applyBenchmarkMode();
     } else if (demo === 'picking') {
       instancingDemo.setFreezeFrustum(false);
-      statusHint.textContent =
-        'Drag to orbit, Click to O(1) GPU pick(), Shift+Drag for marquee pickRect(), or toggle BVH hover.';
+      statusHint.textContent = i18n.t('hintPicking');
     } else if (demo === 'custom-wgsl') {
       instancingDemo.setFreezeFrustum(false);
-      statusHint.textContent =
-        'Drag to orbit. Raw WGSL Fresnel hologram (left) + PBR-Hook wave with displaced shadow (right).';
+      statusHint.textContent = i18n.t('hintCustomWgsl');
     } else if (demo === 'pbr') {
       instancingDemo.setFreezeFrustum(false);
-      statusHint.textContent = 'Drag to orbit, or drop any .glb model / .hdr environment onto the canvas.';
+      statusHint.textContent = i18n.t('hintPbr');
     } else {
       instancingDemo.setFreezeFrustum(false);
-      statusHint.textContent = 'Reverse-Z hierarchy demo (0.05..50,000 depth range).';
+      statusHint.textContent = i18n.t('hintHierarchy');
     }
   };
+
+  btnLang.addEventListener('click', () => {
+    i18n.toggle();
+    i18n.applyToDocument(document);
+    // Refresh active demo hint & force immediate live telemetry re-render on next frame.
+    const demo = demoSelect.value;
+    if (demo === 'instancing') statusHint.textContent = i18n.t('hintInstancing');
+    else if (demo === 'picking') statusHint.textContent = i18n.t('hintPicking');
+    else if (demo === 'custom-wgsl') statusHint.textContent = i18n.t('hintCustomWgsl');
+    else if (demo === 'pbr') statusHint.textContent = i18n.t('hintPbr');
+    else if (demo === 'hierarchy') statusHint.textContent = i18n.t('hintHierarchy');
+    else if (demo === 'benchmark') {
+      const count = parseInt(benchCountSelect.value, 10);
+      const label = activeBenchEngine === 'gpujs' ? i18n.t('engineGpujs') : activeBenchEngine;
+      statusHint.textContent = formatBenchStatus(i18n.getLocale(), label, count);
+    }
+    uiTimer = 1;
+  });
 
   toggleBvh.addEventListener('change', () => {
     pickingDemo.setBvhMode(toggleBvh.checked);
@@ -342,7 +392,7 @@ async function bootstrap() {
     customWgslDemo.setWaveAmplitude(parseFloat(waveAmpSlider.value));
   });
   btnBrokenWgsl.addEventListener('click', async () => {
-    shaderDiag.textContent = 'Validating intentionally broken WGSL inside WebGPU error scope...';
+    shaderDiag.textContent = i18n.t('shaderDiagValidating');
     shaderDiag.textContent = await customWgslDemo.testBrokenShaderError();
   });
 
@@ -358,7 +408,7 @@ async function bootstrap() {
   });
   btnReserve.addEventListener('click', () => {
     const newCap = instancingDemo.stressReserve200k();
-    statusHint.textContent = `reserve() succeeded -> pool capacity now ${newCap.toLocaleString()} (zero detached-buffer errors!).`;
+    statusHint.textContent = formatReserveSuccess(i18n.getLocale(), newCap);
   });
   benchEngineSelect.addEventListener('change', () => void applyBenchmarkMode());
   benchCountSelect.addEventListener('change', () => void applyBenchmarkMode());
@@ -402,7 +452,7 @@ async function bootstrap() {
 
   /** Loads a `.glb` URL or local `ArrayBuffer` into `pbrScene`, disposing any previously imported model. */
   const loadGlbSource = async (source: string | ArrayBuffer, label: string) => {
-    statusHint.textContent = `Loading ${label}...`;
+    statusHint.textContent = formatLoadingAsset(i18n.getLocale(), label);
     try {
       const root = await pbrScene.loadGLB(source);
       if (loadedModel) {
@@ -418,10 +468,10 @@ async function bootstrap() {
       pbrControls.syncFromCamera();
       demoSelect.value = 'pbr';
       syncDemoSections();
-      statusHint.textContent = `Loaded ${label} (Rust glTF 2.0 + HDR IBL).`;
+      statusHint.textContent = formatLoadedGlb(i18n.getLocale(), label);
     } catch (err) {
       const e = GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
-      statusHint.textContent = `Load failed [${e.code}]: ${e.message}`;
+      statusHint.textContent = formatLoadFailed(i18n.getLocale(), e.code, e.message);
     }
   };
 
@@ -433,7 +483,7 @@ async function bootstrap() {
     const buf = await file.arrayBuffer();
     if (file.name.toLowerCase().endsWith('.hdr')) {
       await pbrScene.setEnvironmentHDR(buf);
-      statusHint.textContent = `HDR IBL ready: ${file.name}`;
+      statusHint.textContent = formatHdrReady(i18n.getLocale(), file.name);
     } else {
       await loadGlbSource(buf, file.name);
     }
@@ -448,7 +498,7 @@ async function bootstrap() {
     const buf = await file.arrayBuffer();
     if (file.name.toLowerCase().endsWith('.hdr')) {
       await pbrScene.setEnvironmentHDR(buf);
-      statusHint.textContent = `HDR IBL ready: ${file.name}`;
+      statusHint.textContent = formatHdrReady(i18n.getLocale(), file.name);
     } else if (file.name.toLowerCase().endsWith('.glb')) {
       await loadGlbSource(buf, file.name);
     }
@@ -497,23 +547,38 @@ async function bootstrap() {
     if (uiTimer >= 0.35) {
       uiTimer = 0;
       const st = renderer.getFrameStats();
-      statsEl.textContent = `${st.fps.toFixed(1)} FPS · ${renderer.pixelWidth}×${renderer.pixelHeight}px · ${st.drawCalls} draw(s)`;
+      const loc = i18n.getLocale();
+      statsEl.textContent = formatStats(
+        loc,
+        st.fps,
+        renderer.pixelWidth,
+        renderer.pixelHeight,
+        st.drawCalls,
+      );
 
       if (demo === 'instancing') {
-        const pct = (st.culledRatio * 100).toFixed(1);
-        telemetryBox.innerHTML =
-          `Total Instances : ${st.totalInstances.toLocaleString()}<br>` +
-          `Visible (GPU)   : ${st.visibleInstances.toLocaleString()}<br>` +
-          `Culled Ratio    : ${pct}%<br>` +
-          `Draw Calls      : ${st.drawCalls} (1 indirect + skybox)<br>` +
-          `CPU Frame Time  : ${st.cpuFrameTimeMs.toFixed(2)} ms`;
+        telemetryBox.innerHTML = formatInstancingTelemetry(
+          loc,
+          st.totalInstances,
+          st.visibleInstances,
+          st.culledRatio * 100,
+          st.drawCalls,
+          st.cpuFrameTimeMs,
+        );
       } else if (demo === 'benchmark' && activeBenchEngine === 'gpujs') {
         // Compute 1% low FPS identically to `ThreeBenchmarkRunner` (99th-percentile slowest frame delta).
         const sorted = [...gpuFrameTimes].sort((a, b) => b - a);
         const lowIdx = Math.max(0, Math.floor(sorted.length * 0.01));
         const onePctLow = 1000 / Math.max(sorted[lowIdx] ?? 16.6, 0.1);
-        benchTelemetry.textContent =
-          `gpujs (WebGPU TRS + GPU Culling): ${st.fps.toFixed(1)} FPS | 1% Low: ${onePctLow.toFixed(1)} FPS | Visible: ${st.visibleInstances.toLocaleString()}/${st.totalInstances.toLocaleString()} | CPU: ${st.cpuFrameTimeMs.toFixed(2)} ms`;
+        benchTelemetry.textContent = formatBenchTelemetry(
+          loc,
+          i18n.t('engineGpujs'),
+          st.fps,
+          onePctLow,
+          st.cpuFrameTimeMs,
+          st.totalInstances,
+          st.visibleInstances,
+        );
         drawSparkline(st.fps);
       }
     }
@@ -522,12 +587,13 @@ async function bootstrap() {
 
 /** Displays a full-screen fallback banner populated with the structured {@link GpuJsError} code and message. */
 function showError(err: unknown) {
+  i18n.applyToDocument(document);
   const banner = document.getElementById('error-banner')!;
   const msgEl = document.getElementById('error-message')!;
   const codeEl = document.getElementById('error-code')!;
   const gpuErr = GpuJsError.fromUnknown(err, 'WEBGPU_UNAVAILABLE');
   msgEl.textContent = gpuErr.message;
-  codeEl.textContent = `Error Code: ${gpuErr.code}`;
+  codeEl.textContent = `${i18n.t('errorCodePrefix')}: ${gpuErr.code}`;
   banner.style.display = 'flex';
 }
 

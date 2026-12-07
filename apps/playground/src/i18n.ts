@@ -1,0 +1,420 @@
+/**
+ * Zero-dependency internationalization (`zh` default / `en` toggle) for the `gpujs` Playground.
+ */
+
+export type Locale = 'zh' | 'en';
+
+export const DEFAULT_LOCALE: Locale = 'zh';
+export const LOCALE_STORAGE_KEY = 'gpujs.playground.locale';
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const ZH_MESSAGES = {
+  pageTitle: 'gpujs 演示台 — WebGPU PBR、10 万实例化、双轨拾取与自定义 WGSL',
+  appTitle: 'gpujs 演示台',
+  langButton: 'EN',
+  langButtonTitle: '切换为英文 / Switch to English',
+  statsInit: '正在初始化 WebGPU...',
+  labelDemo: '场景演示',
+  demoPbr: 'Demo 1：PBR、阴影、泛光与 glTF',
+  demoInstancing: 'Demo 2：10 万 GPU 驱动视锥剔除',
+  demoBenchmark: 'Demo 3：Three.js 同场性能对比',
+  demoPicking: 'Demo 4：双轨拾取（10 万 GPU + BVH）',
+  demoCustomWgsl: 'Demo 5：自定义 WGSL（Raw + PBR 钩子）',
+  demoHierarchy: 'Demo 0：Reverse-Z 场景层级',
+
+  // Demo 1
+  labelBackground: '场景背景',
+  bgSkybox: 'HDR 天空盒',
+  bgSolid: '深色纯底',
+  bgTransparent: '透明画布（显示棋盘格）',
+  labelShadows: 'PCF 软阴影',
+  labelSkyboxBlur: '天空盒模糊',
+  labelEnvIntensity: '环境光强度',
+  btnHelmet: '加载头盔 DamagedHelmet.glb',
+  btnFile: '打开 .glb / .hdr',
+
+  // Demo 2
+  labelInstances: '实例数量',
+  labelGpuCulling: 'GPU 计算剔除',
+  labelFreezeFrustum: '冻结剔除视锥',
+  btnReserve: '压测扩容 reserve(200k)',
+  telemetryWaiting: '等待 GPU 统计数据...',
+
+  // Demo 3
+  labelEngine: '渲染引擎',
+  engineGpujs: 'gpujs（WebGPU TRS + GPU 剔除）',
+  engineThreeWebgl: 'Three.js（WebGL 实例化）',
+  engineThreeWebgpu: 'Three.js（WebGPU 实例化）',
+  labelCubeCount: '立方体数量',
+  benchHint: '所有引擎使用完全一致的几何体、PBR 材质、随机种子与波浪方程。',
+
+  // Demo 4
+  labelBvhHover: 'CPU BVH 悬停法线指示',
+  btnClearPick: '清除选中',
+  pickingDefault: '点击任意立方体体验 O(1) GPU 拾取，或按住 Shift 拖拽框选。',
+  pickingCleared: '已清除选中状态。',
+
+  // Demo 5
+  labelWaveAmp: '波浪振幅',
+  btnBrokenWgsl: '测试错误 WGSL（非破坏性恢复）',
+  shaderDiagDefault: '左侧：Raw WGSL 全息球；右侧：PBR 钩子波浪与同步形变阴影。',
+  shaderDiagValidating: '正在 WebGPU 校验作用域内编译故意损坏的 WGSL...',
+  shaderDiagUnexpectedPass: '意外通过了编译（未触发预期错误）',
+
+  // Post-processing
+  labelMsaa: 'MSAA 抗锯齿',
+  msaa4: '4x MSAA',
+  msaa1: '1x（关闭）',
+  labelTonemap: '色调映射',
+  tonemapAces: 'ACES 电影曲线',
+  tonemapAgx: 'AgX',
+  tonemapNone: '无（线性直出）',
+  labelExposure: '曝光度',
+  labelBloom: 'HDR 泛光（Bloom）',
+  labelBloomIntensity: '泛光强度',
+
+  // Status hints
+  hintInitial: 'PBR + Reverse-Z PCF 软阴影 + 4x MSAA + 多级泛光 + ACES/AgX 色调映射。',
+  hintPbr: '鼠标拖拽旋转视角，或将本地 .glb 模型 / .hdr 环境贴图拖入画布。',
+  hintInstancing: '100,000 个动态 PBR 立方体仅需 1 次间接绘制；勾选「冻结剔除视锥」可观察 GPU 视锥剔除效果。',
+  hintPicking: '拖拽旋转视角，左键点击执行 O(1) GPU 拾取，Shift+拖拽执行框选，或开启 BVH 悬停法线。',
+  hintCustomWgsl: '拖拽旋转视角。左侧为 Raw WGSL 菲涅尔全息球，右侧为 PBR 钩子波浪与同步形变软阴影。',
+  hintHierarchy: 'Reverse-Z 层级变换演示（0.05..50,000 超大景深范围）。',
+
+  // Error banner
+  errorBannerTitle: 'WebGPU 初始化失败',
+  errorCodePrefix: '错误码',
+} as const;
+
+export type I18nKey = keyof typeof ZH_MESSAGES;
+
+const EN_MESSAGES: Record<I18nKey, string> = {
+  pageTitle: 'gpujs Playground — WebGPU PBR, 100k Instancing, Picking & Custom WGSL',
+  appTitle: 'gpujs Playground',
+  langButton: '中文',
+  langButtonTitle: 'Switch to Chinese / 切换为中文',
+  statsInit: 'Initializing WebGPU...',
+  labelDemo: 'Demo',
+  demoPbr: 'Demo 1: PBR, Shadows, Bloom & glTF',
+  demoInstancing: 'Demo 2: 100k GPU-Driven Culling',
+  demoBenchmark: 'Demo 3: Fair Three.js Benchmark',
+  demoPicking: 'Demo 4: Dual Picking (100k GPU + BVH)',
+  demoCustomWgsl: 'Demo 5: Custom WGSL (Raw + PBR Hook)',
+  demoHierarchy: 'Demo 0: Reverse-Z Hierarchy',
+
+  // Demo 1
+  labelBackground: 'Background',
+  bgSkybox: 'HDR Skybox',
+  bgSolid: 'Solid Dark',
+  bgTransparent: 'Transparent (DOM Grid)',
+  labelShadows: 'PCF Soft Shadows',
+  labelSkyboxBlur: 'Skybox Blur',
+  labelEnvIntensity: 'Env Intensity',
+  btnHelmet: 'Load DamagedHelmet.glb',
+  btnFile: 'Open .glb / .hdr',
+
+  // Demo 2
+  labelInstances: 'Instances',
+  labelGpuCulling: 'GPU Compute Culling',
+  labelFreezeFrustum: 'Freeze Culling Frustum',
+  btnReserve: 'Stress reserve(200k)',
+  telemetryWaiting: 'Waiting for GPU telemetry...',
+
+  // Demo 3
+  labelEngine: 'Engine',
+  engineGpujs: 'gpujs (WebGPU TRS + GPU Culling)',
+  engineThreeWebgl: 'Three.js (WebGL InstancedMesh)',
+  engineThreeWebgpu: 'Three.js (WebGPU InstancedMesh)',
+  labelCubeCount: 'Cube Count',
+  benchHint: 'Identical geometry, PBR material, PRNG seed, and wave equation across all engines.',
+
+  // Demo 4
+  labelBvhHover: 'CPU BVH Hover Normal Pin',
+  btnClearPick: 'Clear Selection',
+  pickingDefault: 'Click any cube for O(1) GPU pick(), or Shift+Drag for marquee pickRect().',
+  pickingCleared: 'Selection cleared.',
+
+  // Demo 5
+  labelWaveAmp: 'Wave Amplitude',
+  btnBrokenWgsl: 'Test Broken WGSL (Error Recovery)',
+  shaderDiagDefault: 'Raw WGSL Hologram (left) + PBR-Hook Wave & Displaced Shadow (right).',
+  shaderDiagValidating: 'Validating intentionally broken WGSL inside WebGPU error scope...',
+  shaderDiagUnexpectedPass: 'Unexpectedly compiled without error',
+
+  // Post-processing
+  labelMsaa: 'MSAA',
+  msaa4: '4x MSAA',
+  msaa1: '1x (Off)',
+  labelTonemap: 'Tone Mapping',
+  tonemapAces: 'ACES Filmic',
+  tonemapAgx: 'AgX',
+  tonemapNone: 'None (Linear)',
+  labelExposure: 'Exposure',
+  labelBloom: 'HDR Bloom',
+  labelBloomIntensity: 'Bloom Intensity',
+
+  // Status hints
+  hintInitial: 'PBR + Reverse-Z PCF Soft Shadows + MSAA 4x + Mipmap Bloom + ACES/AgX Tone Mapping.',
+  hintPbr: 'Drag to orbit, or drop any .glb model / .hdr environment onto the canvas.',
+  hintInstancing:
+    '100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.',
+  hintPicking:
+    'Drag to orbit, Click to O(1) GPU pick(), Shift+Drag for marquee pickRect(), or toggle BVH hover.',
+  hintCustomWgsl:
+    'Drag to orbit. Raw WGSL Fresnel hologram (left) + PBR-Hook wave with displaced shadow (right).',
+  hintHierarchy: 'Reverse-Z hierarchy demo (0.05..50,000 depth range).',
+
+  // Error banner
+  errorBannerTitle: 'WebGPU Initialization Failed',
+  errorCodePrefix: 'Error Code',
+};
+
+export const I18N_MESSAGES: Record<Locale, Record<I18nKey, string>> = {
+  zh: ZH_MESSAGES,
+  en: EN_MESSAGES,
+};
+
+/** Resolves a persisted locale value, always defaulting safely to Chinese (`'zh'`). */
+export function resolveInitialLocale(stored: string | null | undefined): Locale {
+  if (stored === 'en' || stored === 'zh') return stored;
+  return DEFAULT_LOCALE;
+}
+
+/** Toggles between `'zh'` and `'en'`. */
+export function toggleLocale(locale: Locale): Locale {
+  return locale === 'zh' ? 'en' : 'zh';
+}
+
+export interface I18nController {
+  getLocale(): Locale;
+  setLocale(locale: Locale): void;
+  toggle(): Locale;
+  t(key: I18nKey): string;
+  onChange(listener: (locale: Locale) => void): () => void;
+  applyToDocument(doc: Document): void;
+}
+
+/** Creates a stateful locale controller with optional storage persistence. */
+export function createI18n(storage?: StorageLike | null): I18nController {
+  let saved: string | null = null;
+  try {
+    saved = storage?.getItem(LOCALE_STORAGE_KEY) ?? null;
+  } catch {
+    saved = null;
+  }
+  let locale: Locale = resolveInitialLocale(saved);
+  const listeners = new Set<(loc: Locale) => void>();
+
+  const setLocale = (next: Locale) => {
+    if (locale === next) return;
+    locale = next;
+    try {
+      storage?.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota / privacy mode errors.
+    }
+    for (const cb of listeners) cb(locale);
+  };
+
+  return {
+    getLocale: () => locale,
+    setLocale,
+    toggle: () => {
+      const next = toggleLocale(locale);
+      setLocale(next);
+      return next;
+    },
+    t: (key) => I18N_MESSAGES[locale][key],
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    applyToDocument(doc) {
+      doc.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+      doc.title = I18N_MESSAGES[locale].pageTitle;
+      const nodes = doc.querySelectorAll<HTMLElement>('[data-i18n]');
+      for (const el of nodes) {
+        const key = el.dataset.i18n as I18nKey | undefined;
+        if (key && key in I18N_MESSAGES[locale]) {
+          el.textContent = I18N_MESSAGES[locale][key];
+        }
+      }
+      const titleNodes = doc.querySelectorAll<HTMLElement>('[data-i18n-title]');
+      for (const el of titleNodes) {
+        const key = el.dataset.i18nTitle as I18nKey | undefined;
+        if (key && key in I18N_MESSAGES[locale]) {
+          el.title = I18N_MESSAGES[locale][key];
+        }
+      }
+    },
+  };
+}
+
+// --- Dynamic telemetry & diagnostic formatters ---
+
+export function formatStats(
+  locale: Locale,
+  fps: number,
+  width: number,
+  height: number,
+  drawCalls: number,
+): string {
+  return locale === 'zh'
+    ? `${fps.toFixed(1)} FPS · ${width}×${height}px · ${drawCalls} 次绘制`
+    : `${fps.toFixed(1)} FPS · ${width}×${height}px · ${drawCalls} draw(s)`;
+}
+
+export function formatThreeStats(
+  locale: Locale,
+  fps: number,
+  onePercentLowFps: number,
+  engineLabel: string,
+): string {
+  return locale === 'zh'
+    ? `${fps.toFixed(1)} FPS · 1% 最低帧 ${onePercentLowFps.toFixed(1)} · ${engineLabel}`
+    : `${fps.toFixed(1)} FPS · 1% Low ${onePercentLowFps.toFixed(1)} · ${engineLabel}`;
+}
+
+export function formatInstancingTelemetry(
+  locale: Locale,
+  total: number,
+  visible: number,
+  culledPct: number,
+  drawCalls: number,
+  cpuMs: number,
+): string {
+  if (locale === 'zh') {
+    return (
+      `总实例数　　　　: ${total.toLocaleString()}<br>` +
+      `可见实例 (GPU)　: ${visible.toLocaleString()}<br>` +
+      `视锥剔除率　　　: ${culledPct.toFixed(1)}%<br>` +
+      `绘制调用　　　　: ${drawCalls}（1 次间接绘制 + 天空盒）<br>` +
+      `CPU 单帧耗时　　: ${cpuMs.toFixed(2)} ms`
+    );
+  }
+  return (
+    `Total Instances : ${total.toLocaleString()}<br>` +
+    `Visible (GPU)   : ${visible.toLocaleString()}<br>` +
+    `Culled Ratio    : ${culledPct.toFixed(1)}%<br>` +
+    `Draw Calls      : ${drawCalls} (1 indirect + skybox)<br>` +
+    `CPU Frame Time  : ${cpuMs.toFixed(2)} ms`
+  );
+}
+
+export function formatBenchTelemetry(
+  locale: Locale,
+  engineLabel: string,
+  fps: number,
+  onePercentLow: number,
+  cpuMs: number,
+  totalCount: number,
+  visibleCount?: number,
+): string {
+  if (locale === 'zh') {
+    const countPart =
+      visibleCount !== undefined
+        ? `可见: ${visibleCount.toLocaleString()}/${totalCount.toLocaleString()}`
+        : `立方体: ${totalCount.toLocaleString()}`;
+    return `${engineLabel}：${fps.toFixed(1)} FPS | 1% 最低帧: ${onePercentLow.toFixed(1)} FPS | ${countPart} | CPU: ${cpuMs.toFixed(2)} ms`;
+  }
+  const countPart =
+    visibleCount !== undefined
+      ? `Visible: ${visibleCount.toLocaleString()}/${totalCount.toLocaleString()}`
+      : `Cubes: ${totalCount.toLocaleString()}`;
+  return `${engineLabel}: ${fps.toFixed(1)} FPS | 1% Low: ${onePercentLow.toFixed(1)} FPS | ${countPart} | CPU: ${cpuMs.toFixed(2)} ms`;
+}
+
+export function formatBenchStatus(locale: Locale, engineLabel: string, count: number, starting = false): string {
+  if (locale === 'zh') {
+    return starting
+      ? `正在启动 ${engineLabel}（${count.toLocaleString()} 个立方体）...`
+      : `正在压测 ${engineLabel}（${count.toLocaleString()} 个立方体）。`;
+  }
+  return starting
+    ? `Starting ${engineLabel} @ ${count.toLocaleString()} cubes...`
+    : `Benchmarking ${engineLabel} @ ${count.toLocaleString()} cubes.`;
+}
+
+export function formatReserveSuccess(locale: Locale, newCap: number): string {
+  return locale === 'zh'
+    ? `reserve() 扩容成功 → 实例池容量已达 ${newCap.toLocaleString()}（无 detached-buffer 异常）。`
+    : `reserve() succeeded -> pool capacity now ${newCap.toLocaleString()} (zero detached-buffer errors!).`;
+}
+
+export function formatLoadingAsset(locale: Locale, label: string): string {
+  return locale === 'zh' ? `正在加载 ${label}...` : `Loading ${label}...`;
+}
+
+export function formatLoadedGlb(locale: Locale, label: string): string {
+  return locale === 'zh'
+    ? `已加载 ${label}（Rust glTF 2.0 + HDR IBL）。`
+    : `Loaded ${label} (Rust glTF 2.0 + HDR IBL).`;
+}
+
+export function formatHdrReady(locale: Locale, fileName: string): string {
+  return locale === 'zh' ? `HDR 环境贴图已就绪：${fileName}` : `HDR IBL ready: ${fileName}`;
+}
+
+export function formatLoadFailed(locale: Locale, code: string, message: string): string {
+  return locale === 'zh'
+    ? `加载失败 [${code}]：${message}`
+    : `Load failed [${code}]: ${message}`;
+}
+
+export function formatGpuPickHit(
+  locale: Locale,
+  ms: number,
+  nodeId: number,
+  instanceId: number,
+  worldPos: readonly [number, number, number],
+): string {
+  const coords = worldPos.map((n) => n.toFixed(2)).join(', ');
+  return locale === 'zh'
+    ? `GPU 拾取 (${ms.toFixed(1)} ms)：nodeId=${nodeId}，instanceId=${instanceId}，世界坐标=(${coords})`
+    : `GPU pick (${ms.toFixed(1)} ms): nodeId=${nodeId}, instanceId=${instanceId}, world=(${coords})`;
+}
+
+export function formatGpuPickNull(locale: Locale, ms: number): string {
+  return locale === 'zh'
+    ? `GPU 拾取 (${ms.toFixed(1)} ms)：未命中（背景）`
+    : `GPU pick (${ms.toFixed(1)} ms): background (null)`;
+}
+
+export function formatGpuPickRect(
+  locale: Locale,
+  ms: number,
+  selectedCubes: number,
+  totalHits: number,
+): string {
+  return locale === 'zh'
+    ? `GPU 框选 (${ms.toFixed(1)} ms)：已选中 ${selectedCubes.toLocaleString()} 个立方体（总命中 ${totalHits}）`
+    : `GPU pickRect (${ms.toFixed(1)} ms): ${selectedCubes.toLocaleString()} cubes selected (${totalHits} total hits)`;
+}
+
+export function formatCpuBvhHit(
+  locale: Locale,
+  ms: number,
+  nodeId: number,
+  triangleIndex: number,
+  normal: readonly [number, number, number],
+): string {
+  const n = normal.map((v) => v.toFixed(2)).join(', ');
+  return locale === 'zh'
+    ? `CPU BVH 光线求交 (${ms.toFixed(2)} ms)：节点=${nodeId}，三角面=#${triangleIndex}，法线=(${n})`
+    : `CPU BVH Raycast (${ms.toFixed(2)} ms): node=${nodeId}, tri=#${triangleIndex}, normal=(${n})`;
+}
+
+export function formatBrokenShaderCaught(
+  locale: Locale,
+  code: string,
+  message: string,
+): string {
+  const snippet = message.slice(0, 140);
+  return locale === 'zh'
+    ? `非破坏性捕获 [${code}]：${snippet}（当前场景仍保持 60 FPS 运行！）`
+    : `Caught non-destructive [${code}]: ${snippet} (scene still running at 60 FPS!)`;
+}

@@ -13,6 +13,14 @@ import {
   type WebGPURenderer,
 } from 'gpujs';
 
+import {
+  type I18nController,
+  formatCpuBvhHit,
+  formatGpuPickHit,
+  formatGpuPickNull,
+  formatGpuPickRect,
+} from '../i18n.js';
+
 export interface PickingDemoController {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
@@ -38,6 +46,7 @@ export function createPickingDemo(
   marqueeEl: HTMLDivElement,
   onTelemetry: (text: string) => void,
   initialAspect: number,
+  i18n: I18nController,
 ): PickingDemoController {
   const scene = new Scene();
   scene.background = { type: 'skybox', blur: 0.35, intensity: 0.85 };
@@ -152,7 +161,7 @@ export function createPickingDemo(
 
   let isActive = false;
   let bvhMode = false;
-  let lastSummary = 'Click any cube for O(1) GPU pick(), or Shift+Drag for marquee pickRect().';
+  let lastSummary = i18n.t('pickingDefault');
 
   const applySelectionColors = (highlightColor: [number, number, number]) => {
     pool.writeColors((c) => {
@@ -229,7 +238,13 @@ export function createPickingDemo(
           hit.point[1] + hit.normal[1] * 2.0,
           hit.point[2] + hit.normal[2] * 2.0,
         ]);
-        lastSummary = `CPU BVH Raycast (${ms.toFixed(2)} ms): node=${hit.nodeId}, tri=#${hit.triangleIndex}, normal=(${hit.normal.map((n) => n.toFixed(2)).join(', ')})`;
+        lastSummary = formatCpuBvhHit(
+          i18n.getLocale(),
+          ms,
+          hit.nodeId,
+          hit.triangleIndex,
+          hit.normal,
+        );
         onTelemetry(lastSummary);
       } else {
         normalPin.visible = false;
@@ -263,7 +278,7 @@ export function createPickingDemo(
           }
         }
         applySelectionColors([1.0, 0.15, 0.72]);
-        lastSummary = `GPU pickRect (${ms.toFixed(1)} ms): ${selected.size.toLocaleString()} cubes selected (${ids.length} total hits)`;
+        lastSummary = formatGpuPickRect(i18n.getLocale(), ms, selected.size, ids.length);
         onTelemetry(lastSummary);
       }
       downPos = null;
@@ -283,10 +298,16 @@ export function createPickingDemo(
         }
         hitDot.visible = true;
         hitDot.position.set(hit.worldPosition[0], hit.worldPosition[1], hit.worldPosition[2]);
-        lastSummary = `GPU pick (${ms.toFixed(1)} ms): nodeId=${hit.nodeId}, instanceId=${hit.instanceId}, world=(${hit.worldPosition.map((n) => n.toFixed(2)).join(', ')})`;
+        lastSummary = formatGpuPickHit(
+          i18n.getLocale(),
+          ms,
+          hit.nodeId,
+          hit.instanceId,
+          hit.worldPosition,
+        );
       } else {
         hitDot.visible = false;
-        lastSummary = `GPU pick (${ms.toFixed(1)} ms): background (null)`;
+        lastSummary = formatGpuPickNull(i18n.getLocale(), ms);
       }
       onTelemetry(lastSummary);
     }
@@ -313,7 +334,7 @@ export function createPickingDemo(
       selected.clear();
       hitDot.visible = false;
       applySelectionColors([1, 1, 1]);
-      lastSummary = 'Selection cleared.';
+      lastSummary = i18n.t('pickingCleared');
       onTelemetry(lastSummary);
     },
     update(dt: number, elapsed: number) {

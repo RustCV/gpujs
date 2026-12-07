@@ -12,6 +12,8 @@ import {
   type WebGPURenderer,
 } from 'gpujs';
 
+import { type I18nController, formatBrokenShaderCaught } from '../i18n.js';
+
 const RAW_HOLOGRAM_VS = `
 struct VsIn {
     @location(0) position: vec3<f32>,
@@ -88,6 +90,7 @@ export async function createCustomWgslDemo(
   renderer: WebGPURenderer,
   canvas: HTMLCanvasElement,
   initialAspect: number,
+  i18n: I18nController,
 ): Promise<CustomWgslDemoController> {
   const scene = new Scene();
   scene.background = { type: 'skybox', blur: 0.35, intensity: 0.85 };
@@ -190,10 +193,10 @@ export async function createCustomWgslDemo(
       });
       try {
         await renderer.compileCustomMaterial(broken);
-        return 'Unexpectedly compiled without error';
+        return i18n.t('shaderDiagUnexpectedPass');
       } catch (err) {
         const e = GpuJsError.fromUnknown(err, 'SHADER_COMPILATION_ERROR');
-        return `Caught non-destructive [${e.code}]: ${e.message.slice(0, 140)} (scene still running at 60 FPS!)`;
+        return formatBrokenShaderCaught(i18n.getLocale(), e.code, e.message);
       }
     },
     update(dt: number, elapsed: number) {

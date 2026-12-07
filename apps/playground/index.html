@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>gpujs Playground — WebGPU PBR, 100k Instancing, Picking &amp; Custom WGSL</title>
+    <title>gpujs 演示台 — WebGPU PBR、10 万实例化、双轨拾取与自定义 WGSL</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
@@ -31,16 +31,23 @@
         position: fixed; top: 16px; left: 16px; padding: 14px 16px;
         background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
-        display: flex; flex-direction: column; gap: 10px; width: 310px;
+        display: flex; flex-direction: column; gap: 10px; width: 324px;
         font-size: 13px; z-index: 10;
       }
+      #hud .hud-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
       #hud h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+      #btn-lang {
+        flex-shrink: 0; font-weight: 600; min-width: 44px; text-align: center;
+        background: rgba(56, 139, 253, 0.18); border-color: rgba(56, 139, 253, 0.45);
+      }
+      #btn-lang:hover { background: rgba(56, 139, 253, 0.32); }
       #hud .meta { color: #8b949e; font-size: 12px; font-variant-numeric: tabular-nums; }
       #hud label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      #hud label > span { white-space: nowrap; flex-shrink: 0; }
       #hud select, #hud button {
         background: #21262d; color: #e6edf3; border: 1px solid rgba(255,255,255,0.16);
         border-radius: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer;
-        max-width: 220px; text-overflow: ellipsis;
+        max-width: 215px; text-overflow: ellipsis;
       }
       #hud button:hover { background: #30363d; }
       #hud .section { display: none; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); }
@@ -74,48 +81,51 @@
     <div id="marquee-box"></div>
 
     <div id="hud">
-      <div>
-        <h1>gpujs Playground</h1>
-        <div class="meta" id="stats">Initializing WebGPU...</div>
+      <div class="hud-header">
+        <div>
+          <h1 data-i18n="appTitle">gpujs 演示台</h1>
+          <div class="meta" id="stats" data-i18n="statsInit">正在初始化 WebGPU...</div>
+        </div>
+        <button id="btn-lang" data-i18n="langButton" data-i18n-title="langButtonTitle" title="切换为英文 / Switch to English">EN</button>
       </div>
 
       <label>
-        <span>Demo</span>
+        <span data-i18n="labelDemo">场景演示</span>
         <select id="demo-select">
-          <option value="pbr">Demo 1: PBR, Shadows, Bloom &amp; glTF</option>
-          <option value="instancing">Demo 2: 100k GPU-Driven Culling</option>
-          <option value="benchmark">Demo 3: Fair Three.js Benchmark</option>
-          <option value="picking">Demo 4: Dual Picking (100k GPU + BVH)</option>
-          <option value="custom-wgsl">Demo 5: Custom WGSL (Raw + PBR Hook)</option>
-          <option value="hierarchy">Demo 0: Reverse-Z Hierarchy</option>
+          <option value="pbr" data-i18n="demoPbr">Demo 1：PBR、阴影、泛光与 glTF</option>
+          <option value="instancing" data-i18n="demoInstancing">Demo 2：10 万 GPU 驱动视锥剔除</option>
+          <option value="benchmark" data-i18n="demoBenchmark">Demo 3：Three.js 同场性能对比</option>
+          <option value="picking" data-i18n="demoPicking">Demo 4：双轨拾取（10 万 GPU + BVH）</option>
+          <option value="custom-wgsl" data-i18n="demoCustomWgsl">Demo 5：自定义 WGSL（Raw + PBR 钩子）</option>
+          <option value="hierarchy" data-i18n="demoHierarchy">Demo 0：Reverse-Z 场景层级</option>
         </select>
       </label>
 
       <!-- Demo 1 Controls -->
       <div class="section active" id="sec-pbr">
         <label>
-          <span>Background</span>
+          <span data-i18n="labelBackground">场景背景</span>
           <select id="bg-select">
-            <option value="skybox">HDR Skybox</option>
-            <option value="solid">Solid Dark</option>
-            <option value="transparent">Transparent (DOM Grid)</option>
+            <option value="skybox" data-i18n="bgSkybox">HDR 天空盒</option>
+            <option value="solid" data-i18n="bgSolid">深色纯底</option>
+            <option value="transparent" data-i18n="bgTransparent">透明画布（显示棋盘格）</option>
           </select>
         </label>
         <label>
-          <span>PCF Soft Shadows</span>
+          <span data-i18n="labelShadows">PCF 软阴影</span>
           <input type="checkbox" id="toggle-shadows" checked />
         </label>
         <label>
-          <span>Skybox Blur</span>
+          <span data-i18n="labelSkyboxBlur">天空盒模糊</span>
           <input type="range" id="blur-slider" min="0" max="1" step="0.05" value="0.3" />
         </label>
         <label>
-          <span>Env Intensity</span>
+          <span data-i18n="labelEnvIntensity">环境光强度</span>
           <input type="range" id="env-slider" min="0" max="2.5" step="0.1" value="1.0" />
         </label>
         <div class="btn-row">
-          <button id="btn-helmet">Load DamagedHelmet.glb</button>
-          <button id="btn-file">Open .glb / .hdr</button>
+          <button id="btn-helmet" data-i18n="btnHelmet">加载头盔 DamagedHelmet.glb</button>
+          <button id="btn-file" data-i18n="btnFile">打开 .glb / .hdr</button>
           <input type="file" id="file-input" accept=".glb,.hdr" hidden />
         </div>
       </div>
@@ -123,7 +133,7 @@
       <!-- Demo 2 Controls -->
       <div class="section" id="sec-instancing">
         <label>
-          <span>Instances</span>
+          <span data-i18n="labelInstances">实例数量</span>
           <select id="inst-count">
             <option value="10000">10,000</option>
             <option value="50000">50,000</option>
@@ -131,31 +141,31 @@
           </select>
         </label>
         <label>
-          <span>GPU Compute Culling</span>
+          <span data-i18n="labelGpuCulling">GPU 计算剔除</span>
           <input type="checkbox" id="toggle-culling" checked />
         </label>
         <label>
-          <span>Freeze Culling Frustum</span>
+          <span data-i18n="labelFreezeFrustum">冻结剔除视锥</span>
           <input type="checkbox" id="toggle-freeze" />
         </label>
         <div class="btn-row">
-          <button id="btn-reserve">Stress reserve(200k)</button>
+          <button id="btn-reserve" data-i18n="btnReserve">压测扩容 reserve(200k)</button>
         </div>
-        <div id="telemetry-box">Waiting for GPU telemetry...</div>
+        <div id="telemetry-box" data-i18n="telemetryWaiting">等待 GPU 统计数据...</div>
       </div>
 
       <!-- Demo 3 Controls -->
       <div class="section" id="sec-benchmark">
         <label>
-          <span>Engine</span>
+          <span data-i18n="labelEngine">渲染引擎</span>
           <select id="bench-engine">
-            <option value="gpujs">gpujs (WebGPU TRS + GPU Culling)</option>
-            <option value="three-webgl">Three.js (WebGL InstancedMesh)</option>
-            <option value="three-webgpu">Three.js (WebGPU InstancedMesh)</option>
+            <option value="gpujs" data-i18n="engineGpujs">gpujs（WebGPU TRS + GPU 剔除）</option>
+            <option value="three-webgl" data-i18n="engineThreeWebgl">Three.js（WebGL 实例化）</option>
+            <option value="three-webgpu" data-i18n="engineThreeWebgpu">Three.js（WebGPU 实例化）</option>
           </select>
         </label>
         <label>
-          <span>Cube Count</span>
+          <span data-i18n="labelCubeCount">立方体数量</span>
           <select id="bench-count">
             <option value="10000">10,000</option>
             <option value="50000">50,000</option>
@@ -163,74 +173,74 @@
           </select>
         </label>
         <canvas id="sparkline" width="276" height="42"></canvas>
-        <div id="bench-telemetry" class="hint">
-          Identical geometry, PBR material, PRNG seed, and wave equation across all engines.
+        <div id="bench-telemetry" class="hint" data-i18n="benchHint">
+          所有引擎使用完全一致的几何体、PBR 材质、随机种子与波浪方程。
         </div>
       </div>
 
       <!-- Demo 4 Controls -->
       <div class="section" id="sec-picking">
         <label>
-          <span>CPU BVH Hover Normal Pin</span>
+          <span data-i18n="labelBvhHover">CPU BVH 悬停法线指示</span>
           <input type="checkbox" id="toggle-bvh" />
         </label>
         <div class="btn-row">
-          <button id="btn-clear-pick">Clear Selection</button>
+          <button id="btn-clear-pick" data-i18n="btnClearPick">清除选中</button>
         </div>
-        <div id="picking-telemetry">Click any cube for O(1) GPU pick(), or Shift+Drag for marquee pickRect().</div>
+        <div id="picking-telemetry" data-i18n="pickingDefault">点击任意立方体体验 O(1) GPU 拾取，或按住 Shift 拖拽框选。</div>
       </div>
 
       <!-- Demo 5 Controls -->
       <div class="section" id="sec-custom-wgsl">
         <label>
-          <span>Wave Amplitude</span>
+          <span data-i18n="labelWaveAmp">波浪振幅</span>
           <input type="range" id="wave-amp-slider" min="0" max="0.9" step="0.05" value="0.42" />
         </label>
         <div class="btn-row">
-          <button id="btn-broken-wgsl">Test Broken WGSL (Error Recovery)</button>
+          <button id="btn-broken-wgsl" data-i18n="btnBrokenWgsl">测试错误 WGSL（非破坏性恢复）</button>
         </div>
-        <div id="shader-diag">Raw WGSL Hologram (left) + PBR-Hook Wave &amp; Displaced Shadow (right).</div>
+        <div id="shader-diag" data-i18n="shaderDiagDefault">左侧：Raw WGSL 全息球；右侧：PBR 钩子波浪与同步形变阴影。</div>
       </div>
 
       <!-- Global HDR Render Graph & Post-Processing Controls -->
       <div class="section active" id="sec-post">
         <label>
-          <span>MSAA</span>
+          <span data-i18n="labelMsaa">MSAA 抗锯齿</span>
           <select id="msaa-select">
-            <option value="4" selected>4x MSAA</option>
-            <option value="1">1x (Off)</option>
+            <option value="4" selected data-i18n="msaa4">4x MSAA</option>
+            <option value="1" data-i18n="msaa1">1x（关闭）</option>
           </select>
         </label>
         <label>
-          <span>Tone Mapping</span>
+          <span data-i18n="labelTonemap">色调映射</span>
           <select id="tonemap-select">
-            <option value="aces" selected>ACES Filmic</option>
-            <option value="agx">AgX</option>
-            <option value="none">None (Linear)</option>
+            <option value="aces" selected data-i18n="tonemapAces">ACES 电影曲线</option>
+            <option value="agx" data-i18n="tonemapAgx">AgX</option>
+            <option value="none" data-i18n="tonemapNone">无（线性直出）</option>
           </select>
         </label>
         <label>
-          <span>Exposure</span>
+          <span data-i18n="labelExposure">曝光度</span>
           <input type="range" id="exposure-slider" min="0.2" max="2.5" step="0.05" value="1.0" />
         </label>
         <label>
-          <span>HDR Bloom</span>
+          <span data-i18n="labelBloom">HDR 泛光（Bloom）</span>
           <input type="checkbox" id="toggle-bloom" checked />
         </label>
         <label>
-          <span>Bloom Intensity</span>
+          <span data-i18n="labelBloomIntensity">泛光强度</span>
           <input type="range" id="bloom-slider" min="0" max="1.5" step="0.05" value="0.35" />
         </label>
       </div>
 
-      <div class="hint" id="status-hint">
-        PBR + Reverse-Z PCF Soft Shadows + MSAA 4x + Mipmap Bloom + ACES/AgX Tone Mapping.
+      <div class="hint" id="status-hint" data-i18n="hintInitial">
+        PBR + Reverse-Z PCF 软阴影 + 4x MSAA + 多级泛光 + ACES/AgX 色调映射。
       </div>
     </div>
 
     <div id="error-banner">
       <div class="card">
-        <h2>WebGPU Initialization Failed</h2>
+        <h2 data-i18n="errorBannerTitle">WebGPU 初始化失败</h2>
         <p id="error-message"></p>
         <code id="error-code"></code>
       </div>
