@@ -1,22 +1,36 @@
 import * as THREE from 'three';
 
+import {
+  BENCHMARK_WARMUP_MS,
+  type BenchmarkEngineMode,
+  computeFramePercentiles,
+} from './benchmark-store.js';
 import { mulberry32 } from './instancing-100k.js';
 
-/** Selectable rendering backend inside the Playground Benchmark Arena (Demo 3). */
-export type BenchmarkEngineMode = 'gpujs' | 'three-webgl' | 'three-webgpu';
+export type { BenchmarkEngineMode };
 
-/** Periodic benchmark telemetry payload reported to the Playground HUD and sparkline graph. */
+/** Periodic benchmark telemetry payload reported to the Playground HUD and comparison scoreboard. */
 export interface BenchmarkMetrics {
   /** Human-readable backend description shown in the HUD. */
   engineLabel: string;
-  /** Mean presentation FPS computed over the rolling 120-frame window. */
+  /** Mean presentation FPS computed over the post-warmup rolling 120-frame window. */
   fps: number;
   /** 1% low FPS (derived from the 99th-percentile slowest frame time in the 120-frame window). */
   onePercentLowFps: number;
-  /** Exponentially smoothed CPU frame time (matrix composition + draw submission) in milliseconds. */
+  /** 95th-percentile frame delta duration in milliseconds. */
+  p95FrameMs: number;
+  /** Exponentially smoothed total CPU frame time (`updateMs + renderMs`) in milliseconds. */
   cpuMs: number;
+  /** Exponentially smoothed transform/matrix loop CPU time in milliseconds. */
+  updateMs: number;
+  /** Exponentially smoothed `renderer.render()` submission CPU time in milliseconds. */
+  renderMs: number;
   /** Active instanced cube count currently being benchmarked. */
   instanceCount: number;
+  /** True during the initial warm-up period before steady-state metrics are recorded. */
+  warmingUp: boolean;
+  /** Elapsed milliseconds since warm-up finished (`0` while warming up). */
+  sampleElapsedMs: number;
 }
 
 /**
@@ -66,6 +80,8 @@ export class ThreeBenchmarkRunner {
   private lastMs = 0;
   private frameTimes: number[] = [];
   private smoothedCpuMs = 0;
+  private smoothedUpdateMs = 0;
+  private smoothedRenderMs = 0;
   private label = 'Three.js (WebGL InstancedMesh)';
   private resizeHandler: (() => void) | null = null;
 
@@ -99,6 +115,9 @@ export class ThreeBenchmarkRunner {
   ): Promise<void> {
     this.stop();
     this.frameTimes = [];
+    this.smoothedCpuMs = 0;
+    this.smoothedUpdateMs = 0;
+    this.smoothedRenderMs = 0;
 
     if (mode === 'three-webgpu') {
       this.label = 'Three.js (WebGPU InstancedMesh)';
@@ -147,13 +166,16 @@ export class ThreeBenchmarkRunner {
       if (!this.renderer || !this.mesh) return;
       const dtMs = now - this.lastMs;
       this.lastMs = now;
-      if (dtMs > 0.1 && dtMs < 500) {
+      const elapsedMs = now - this.startMs;
+      const warmingUp = elapsedMs < BENCHMARK_WARMUP_MS;
+
+      if (!warmingUp && dtMs > 0.1 && dtMs < 500) {
         this.frameTimes.push(dtMs);
         if (this.frameTimes.length > 120) this.frameTimes.shift();
       }
 
-      const elapsed = (now - this.startMs) * 0.001;
-      const cpuStart = performance.now();
+      const elapsed = elapsedMs * 0.001;
+      const updateStart = performance.now();
 
       const n = this.count;
       const sinT = elapsed * 1.8;
@@ -179,22 +201,35 @@ export class ThreeBenchmarkRunner {
       this.camera.position.set(sweep, 18, 52 + Math.cos(elapsed * 0.28) * 14);
       this.camera.lookAt(sweep * 0.35, 0, -18);
 
+      const renderStart = performance.now();
+      const updateMs = renderStart - updateStart;
       this.renderer.render(this.scene, this.camera);
-      const cpuMs = performance.now() - cpuStart;
-      this.smoothedCpuMs = this.smoothedCpuMs * 0.85 + cpuMs * 0.15;
+      const renderMs = performance.now() - renderStart;
+      const cpuMs = updateMs + renderMs;
 
-      if (now - lastReport >= 350 && this.frameTimes.length > 2) {
+      if (!warmingUp) {
+        this.smoothedUpdateMs =
+          this.smoothedUpdateMs === 0 ? updateMs : this.smoothedUpdateMs * 0.85 + updateMs * 0.15;
+        this.smoothedRenderMs =
+          this.smoothedRenderMs === 0 ? renderMs : this.smoothedRenderMs * 0.85 + renderMs * 0.15;
+        this.smoothedCpuMs =
+          this.smoothedCpuMs === 0 ? cpuMs : this.smoothedCpuMs * 0.85 + cpuMs * 0.15;
+      }
+
+      if (now - lastReport >= 350) {
         lastReport = now;
-        const avgMs = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-        // 1% low FPS = reciprocal of the 99th-percentile slowest frame delta in the rolling window.
-        const sorted = [...this.frameTimes].sort((a, b) => b - a);
-        const lowIdx = Math.max(0, Math.floor(sorted.length * 0.01));
+        const pct = computeFramePercentiles(this.frameTimes);
         onMetrics({
           engineLabel: this.label,
-          fps: 1000 / Math.max(avgMs, 0.1),
-          onePercentLowFps: 1000 / Math.max(sorted[lowIdx], 0.1),
+          fps: pct.avgFps,
+          onePercentLowFps: pct.onePercentLowFps,
+          p95FrameMs: pct.p95FrameMs,
           cpuMs: this.smoothedCpuMs,
+          updateMs: this.smoothedUpdateMs,
+          renderMs: this.smoothedRenderMs,
           instanceCount: this.count,
+          warmingUp,
+          sampleElapsedMs: Math.max(0, elapsedMs - BENCHMARK_WARMUP_MS),
         });
       }
 

@@ -32,12 +32,25 @@ import {
   WebGPURenderer,
 } from 'gpujs';
 
+import {
+  BENCHMARK_AUTORUN_SAMPLE_MS,
+  BENCHMARK_AUTO_LOCK_MS,
+  BENCHMARK_ENGINES,
+  BENCHMARK_ENGINE_COLORS,
+  BENCHMARK_WARMUP_MS,
+  BenchmarkStore,
+  computeFramePercentiles,
+  engineDisplayName,
+  exportBenchmarkMarkdown,
+} from './demos/benchmark-store.js';
 import { createCustomWgslDemo } from './demos/custom-wgsl-demo.js';
 import { createInstancing100kDemo } from './demos/instancing-100k.js';
 import { createPickingDemo } from './demos/picking-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
 import {
   createI18n,
+  formatAutoRunDone,
+  formatAutoRunProgress,
   formatBenchStatus,
   formatBenchTelemetry,
   formatHdrReady,
@@ -79,6 +92,7 @@ async function bootstrap() {
   const secBench = document.getElementById('sec-benchmark')!;
   const secPicking = document.getElementById('sec-picking')!;
   const secCustomWgsl = document.getElementById('sec-custom-wgsl')!;
+  const secPost = document.getElementById('sec-post')!;
 
   const toggleBvh = document.getElementById('toggle-bvh') as HTMLInputElement;
   const btnClearPick = document.getElementById('btn-clear-pick') as HTMLButtonElement;
@@ -106,6 +120,13 @@ async function bootstrap() {
 
   const benchEngineSelect = document.getElementById('bench-engine') as HTMLSelectElement;
   const benchCountSelect = document.getElementById('bench-count') as HTMLSelectElement;
+  const btnBenchAuto = document.getElementById('btn-bench-auto') as HTMLButtonElement;
+  const btnBenchRerun = document.getElementById('btn-bench-rerun') as HTMLButtonElement;
+  const btnBenchClear = document.getElementById('btn-bench-clear') as HTMLButtonElement;
+  const btnBenchCopy = document.getElementById('btn-bench-copy') as HTMLButtonElement;
+  const benchBoard = document.getElementById('bench-board') as HTMLDivElement;
+  const benchBoardMeta = document.getElementById('bench-board-meta') as HTMLSpanElement;
+  const benchBoardBody = document.getElementById('bench-board-body') as HTMLTableSectionElement;
 
   const renderer = await WebGPURenderer.create(gpuCanvas, {
     autoResize: true,
@@ -229,33 +250,137 @@ async function bootstrap() {
 
   let threeRunner: ThreeBenchmarkRunner | null = null;
   let activeBenchEngine: BenchmarkEngineMode = 'gpujs';
-  const fpsHistory: number[] = [];
+  const benchStore = new BenchmarkStore();
+  let gpuBenchStartMs = 0;
+  let gpuSmoothedUpdateMs = 0;
+  let gpuSmoothedRenderMs = 0;
+  let gpuSmoothedCpuMs = 0;
+  let autoRunToken = 0;
+  let autoRunActive = false;
 
-  /** Appends an FPS sample (capped at 120 FPS) and redraws the 90-sample benchmark sparkline. */
-  const drawSparkline = (fps: number) => {
-    fpsHistory.push(Math.min(fps, 120));
-    if (fpsHistory.length > 90) fpsHistory.shift();
+  /** Redraws the multi-engine overlaid FPS sparkline for the selected cube count. */
+  const drawSparkline = () => {
+    const count = parseInt(benchCountSelect.value, 10);
     const w = sparkline.width;
     const h = sparkline.height;
     sparkCtx.clearRect(0, 0, w, h);
     // Horizontal 60 FPS midpoint reference guideline.
-    sparkCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+    sparkCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+    sparkCtx.lineWidth = 1;
     sparkCtx.beginPath();
     sparkCtx.moveTo(0, h * 0.5);
     sparkCtx.lineTo(w, h * 0.5);
     sparkCtx.stroke();
 
-    if (fpsHistory.length < 2) return;
-    sparkCtx.strokeStyle = activeBenchEngine === 'gpujs' ? '#3fb950' : '#f0883e';
-    sparkCtx.lineWidth = 1.75;
-    sparkCtx.beginPath();
-    for (let i = 0; i < fpsHistory.length; i++) {
-      const x = (i / 89) * w;
-      const y = h - (fpsHistory[i] / 120) * (h - 6) - 3;
-      if (i === 0) sparkCtx.moveTo(x, y);
-      else sparkCtx.lineTo(x, y);
+    let maxSamples = 2;
+    for (const eng of BENCHMARK_ENGINES) {
+      maxSamples = Math.max(maxSamples, benchStore.getFpsHistory(eng, count).length);
     }
-    sparkCtx.stroke();
+    const denom = Math.max(maxSamples - 1, 1);
+
+    for (const eng of BENCHMARK_ENGINES) {
+      const hist = benchStore.getFpsHistory(eng, count);
+      if (hist.length < 2) continue;
+      sparkCtx.strokeStyle = BENCHMARK_ENGINE_COLORS[eng];
+      sparkCtx.lineWidth = eng === activeBenchEngine ? 2.0 : 1.4;
+      sparkCtx.globalAlpha = eng === activeBenchEngine ? 1.0 : 0.72;
+      sparkCtx.beginPath();
+      for (let i = 0; i < hist.length; i++) {
+        const x = (i / denom) * w;
+        const y = h - (hist[i] / 120) * (h - 6) - 3;
+        if (i === 0) sparkCtx.moveTo(x, y);
+        else sparkCtx.lineTo(x, y);
+      }
+      sparkCtx.stroke();
+    }
+    sparkCtx.globalAlpha = 1.0;
+  };
+
+  /** Re-renders the floating cross-engine comparison scoreboard for the active cube count & locale. */
+  const renderBenchBoard = () => {
+    const count = parseInt(benchCountSelect.value, 10);
+    const loc = i18n.getLocale();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = renderer.pixelWidth > 0 ? renderer.pixelWidth : Math.round(window.innerWidth * dpr);
+    const ph = renderer.pixelHeight > 0 ? renderer.pixelHeight : Math.round(window.innerHeight * dpr);
+    benchBoardMeta.textContent = `${count.toLocaleString()} ${loc === 'zh' ? '立方体' : 'cubes'} · ${pw}×${ph}px`;
+
+    const rows = benchStore.getComparisonRows(count);
+    const rerunTitle = i18n.t('benchRerunRowTitle');
+    benchBoardBody.innerHTML = rows
+      .map((row) => {
+        const activeClass = row.engine === activeBenchEngine ? 'active-row' : '';
+        const dot = `<i class="dot" style="background:${BENCHMARK_ENGINE_COLORS[row.engine]};margin-right:6px"></i>`;
+        const s = row.snapshot;
+        const badge =
+          s && !s.errorMessage && s.status === 'locked'
+            ? `<span class="lock-pill">✓ ${i18n.t('benchLockedBadge')}</span>`
+            : s && !s.errorMessage && s.status === 'sampling'
+              ? `<span class="sampling-pill">${i18n.t('benchSampling')}</span>`
+              : '';
+        const name = `${dot}${engineDisplayName(row.engine, loc)}${badge}`;
+        const rerunBtn = `<button class="btn-row-rerun" data-rerun-engine="${row.engine}" title="${rerunTitle}">↻</button>`;
+
+        if (!s) {
+          return `<tr class="${activeClass}"><td>${name}</td><td class="muted">${i18n.t('benchNotRun')}</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td>${rerunBtn}</td></tr>`;
+        }
+        if (s.errorMessage) {
+          return `<tr class="${activeClass}"><td>${name}</td><td colspan="6" class="slower">${s.errorMessage}</td><td>${rerunBtn}</td></tr>`;
+        }
+        if (s.status === 'warmup') {
+          return `<tr class="${activeClass}"><td>${name}</td><td colspan="6" class="muted">${i18n.t('benchWarmup')}</td><td>${rerunBtn}</td></tr>`;
+        }
+
+        const fpsCls = row.isBestFps ? 'best' : '';
+        const lowCls = row.isBestOnePctLow ? 'best' : '';
+        const cpuCls = row.isBestCpu ? 'best' : '';
+        const cpuText = `${s.cpuMs.toFixed(2)} ms (${s.updateMs.toFixed(1)}/${s.renderMs.toFixed(1)})`;
+        const visText = `${s.visibleInstances.toLocaleString()} (${(s.culledRatio * 100).toFixed(0)}%)`;
+        const upText = `${s.uploadMBPerFrame.toFixed(1)} MB`;
+
+        let ratioHtml = '<td class="muted">—</td>';
+        if (row.cpuRelativeRatio !== null) {
+          if (row.engine === 'gpujs') {
+            ratioHtml = `<td class="best">${i18n.t('benchBaseline')}</td>`;
+          } else {
+            const slower = row.cpuRelativeRatio > 1.05;
+            const cls = slower ? 'slower' : 'best';
+            const label =
+              loc === 'zh'
+                ? slower
+                  ? `慢 ${row.cpuRelativeRatio.toFixed(1)}×`
+                  : `${row.cpuRelativeRatio.toFixed(2)}×`
+                : slower
+                  ? `${row.cpuRelativeRatio.toFixed(1)}× slower`
+                  : `${row.cpuRelativeRatio.toFixed(2)}×`;
+            ratioHtml = `<td class="${cls}">${label}</td>`;
+          }
+        }
+
+        return (
+          `<tr class="${activeClass}">` +
+          `<td>${name}</td>` +
+          `<td class="${fpsCls}">${s.avgFps.toFixed(1)}</td>` +
+          `<td class="${lowCls}">${s.onePercentLowFps.toFixed(1)}</td>` +
+          `<td class="${cpuCls}">${cpuText}</td>` +
+          `<td>${visText}</td>` +
+          `<td>${upText}</td>` +
+          `${ratioHtml}` +
+          `<td>${rerunBtn}</td>` +
+          `</tr>`
+        );
+      })
+      .join('');
+    drawSparkline();
+  };
+
+  /** Cancels any active 3-engine auto-benchmark sequence and restores the Run button label. */
+  const cancelAutoRun = () => {
+    autoRunToken++;
+    autoRunActive = false;
+    btnBenchAuto.textContent = i18n.t('benchAutoRun');
+    btnBenchAuto.classList.remove('danger');
+    btnBenchAuto.classList.add('primary');
   };
 
   /** Tears down any running Three.js benchmark instance and restores the primary `gpujs` canvas. */
@@ -274,19 +399,50 @@ async function bootstrap() {
    * Each Three.js run receives a freshly created `<canvas>` inside `#three-host` so WebGL and
    * WebGPU contexts never collide on the same DOM canvas element.
    */
-  const applyBenchmarkMode = async () => {
+  const applyBenchmarkMode = async (forceRerun = false) => {
     const mode = benchEngineSelect.value as BenchmarkEngineMode;
     const count = parseInt(benchCountSelect.value, 10);
+    // If leaving a previously sampled engine before its auto-lock timer fired, preserve its
+    // valid measurement as locked so switching back later never wipes it.
+    if (demoSelect.value === 'benchmark' && activeBenchEngine !== mode) {
+      benchStore.lock(activeBenchEngine, count);
+    }
     activeBenchEngine = mode;
-    fpsHistory.length = 0;
+    const shouldRecord = demoSelect.value === 'benchmark' && benchStore.beginRun(mode, count, forceRerun);
 
     if (demoSelect.value !== 'benchmark' || mode === 'gpujs') {
       stopThreeRunner();
       if (demoSelect.value === 'benchmark') {
+        // Align gpujs render pipeline to Three.js benchmark parity (1x MSAA, Bloom off, matching dark BG).
+        renderer.setMsaa(1);
+        renderer.setBloom({ enabled: false });
+        instancingDemo.scene.background = [0.059, 0.071, 0.102, 1.0];
         instancingDemo.setFreezeFrustum(false);
         instancingDemo.setGpuCulling(true);
         instancingDemo.setInstanceCount(count);
-        statusHint.textContent = formatBenchStatus(i18n.getLocale(), i18n.t('engineGpujs'), count);
+        gpuFrameTimes.length = 0;
+        gpuBenchStartMs = performance.now();
+        gpuSmoothedUpdateMs = 0;
+        gpuSmoothedRenderMs = 0;
+        gpuSmoothedCpuMs = 0;
+        if (shouldRecord) {
+          benchStore.record({
+            engine: 'gpujs',
+            count,
+            avgFps: 0,
+            onePercentLowFps: 0,
+            p95FrameMs: 0,
+            cpuMs: 0,
+            updateMs: 0,
+            renderMs: 0,
+            visibleInstances: count,
+            status: 'warmup',
+          });
+          statusHint.textContent = formatBenchStatus(i18n.getLocale(), i18n.t('engineGpujs'), count);
+        } else {
+          statusHint.textContent = i18n.t('benchPreservedHint');
+        }
+        renderBenchBoard();
       }
       return;
     }
@@ -297,9 +453,30 @@ async function bootstrap() {
     const freshCanvas = document.createElement('canvas');
     threeHost.appendChild(freshCanvas);
     threeRunner = new ThreeBenchmarkRunner(freshCanvas);
-    statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count, true);
+    if (shouldRecord) {
+      benchStore.record({
+        engine: mode,
+        count,
+        avgFps: 0,
+        onePercentLowFps: 0,
+        p95FrameMs: 0,
+        cpuMs: 0,
+        updateMs: 0,
+        renderMs: 0,
+        visibleInstances: count,
+        status: 'warmup',
+      });
+      statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count, true);
+    } else {
+      statusHint.textContent = i18n.t('benchPreservedHint');
+    }
+    renderBenchBoard();
     try {
       await threeRunner.start(mode, count, (m) => {
+        if (m.warmingUp) {
+          benchTelemetry.textContent = `${engineDisplayName(mode, i18n.getLocale())} · ${i18n.t('benchWarmup')}`;
+          return;
+        }
         statsEl.textContent = formatThreeStats(
           i18n.getLocale(),
           m.fps,
@@ -314,15 +491,47 @@ async function bootstrap() {
           m.cpuMs,
           m.instanceCount,
         );
-        drawSparkline(m.fps);
+        // Only record into the scoreboard if this engine slot is unlocked; once steady-state
+        // duration reaches `BENCHMARK_AUTO_LOCK_MS`, auto-lock it so future switches preserve it.
+        if (!benchStore.isLocked(mode, count)) {
+          benchStore.pushFpsSample(mode, count, m.fps);
+          const nextStatus = m.sampleElapsedMs >= BENCHMARK_AUTO_LOCK_MS ? 'locked' : 'sampling';
+          benchStore.record({
+            engine: mode,
+            count,
+            avgFps: m.fps,
+            onePercentLowFps: m.onePercentLowFps,
+            p95FrameMs: m.p95FrameMs,
+            cpuMs: m.cpuMs,
+            updateMs: m.updateMs,
+            renderMs: m.renderMs,
+            visibleInstances: m.instanceCount,
+            status: nextStatus,
+          });
+          renderBenchBoard();
+        }
       });
-      statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count);
+      if (shouldRecord) {
+        statusHint.textContent = formatBenchStatus(i18n.getLocale(), mode, count);
+      }
     } catch (err) {
-      statusHint.textContent = formatLoadFailed(
-        i18n.getLocale(),
-        'THREE_INIT_ERROR',
-        err instanceof Error ? err.message : String(err),
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      benchStore.unlock(mode, count);
+      benchStore.record({
+        engine: mode,
+        count,
+        avgFps: 0,
+        onePercentLowFps: 0,
+        p95FrameMs: 0,
+        cpuMs: 0,
+        updateMs: 0,
+        renderMs: 0,
+        visibleInstances: count,
+        status: 'done',
+        errorMessage: msg.slice(0, 70),
+      });
+      renderBenchBoard();
+      statusHint.textContent = formatLoadFailed(i18n.getLocale(), 'THREE_INIT_ERROR', msg);
     }
   };
 
@@ -334,13 +543,19 @@ async function bootstrap() {
     secBench.classList.toggle('active', demo === 'benchmark');
     secPicking.classList.toggle('active', demo === 'picking');
     secCustomWgsl.classList.toggle('active', demo === 'custom-wgsl');
+    benchBoard.classList.toggle('active', demo === 'benchmark');
+    secPost.classList.toggle('bench-locked', demo === 'benchmark');
 
     pbrControls.enabled = demo === 'pbr';
     pickingDemo.setActive(demo === 'picking');
     customWgslDemo.setActive(demo === 'custom-wgsl');
 
     if (demo !== 'benchmark') {
+      cancelAutoRun();
       stopThreeRunner();
+      // Restore user's MSAA/Bloom/skybox preferences when leaving Demo 3 fair parity mode.
+      applyPostControls();
+      instancingDemo.scene.background = { type: 'skybox', blur: 0.55, intensity: 0.65 };
     }
     if (demo === 'instancing') {
       instancingDemo.setInstanceCount(parseInt(instCountSelect.value, 10));
@@ -348,6 +563,7 @@ async function bootstrap() {
       instancingDemo.setFreezeFrustum(toggleFreeze.checked);
       statusHint.textContent = i18n.t('hintInstancing');
     } else if (demo === 'benchmark') {
+      renderBenchBoard();
       void applyBenchmarkMode();
     } else if (demo === 'picking') {
       instancingDemo.setFreezeFrustum(false);
@@ -378,6 +594,8 @@ async function bootstrap() {
       const count = parseInt(benchCountSelect.value, 10);
       const label = activeBenchEngine === 'gpujs' ? i18n.t('engineGpujs') : activeBenchEngine;
       statusHint.textContent = formatBenchStatus(i18n.getLocale(), label, count);
+      btnBenchAuto.textContent = autoRunActive ? i18n.t('benchStopAuto') : i18n.t('benchAutoRun');
+      renderBenchBoard();
     }
     uiTimer = 1;
   });
@@ -410,8 +628,96 @@ async function bootstrap() {
     const newCap = instancingDemo.stressReserve200k();
     statusHint.textContent = formatReserveSuccess(i18n.getLocale(), newCap);
   });
-  benchEngineSelect.addEventListener('change', () => void applyBenchmarkMode());
-  benchCountSelect.addEventListener('change', () => void applyBenchmarkMode());
+  benchEngineSelect.addEventListener('change', () => {
+    cancelAutoRun();
+    void applyBenchmarkMode(false);
+  });
+  benchCountSelect.addEventListener('change', () => {
+    cancelAutoRun();
+    renderBenchBoard();
+    void applyBenchmarkMode(false);
+  });
+  btnBenchRerun.addEventListener('click', () => {
+    cancelAutoRun();
+    void applyBenchmarkMode(true);
+  });
+  benchBoardBody.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-rerun-engine]');
+    if (!btn) return;
+    const eng = btn.dataset.rerunEngine as BenchmarkEngineMode | undefined;
+    if (!eng) return;
+    cancelAutoRun();
+    benchEngineSelect.value = eng;
+    void applyBenchmarkMode(true);
+  });
+  btnBenchClear.addEventListener('click', () => {
+    cancelAutoRun();
+    const count = parseInt(benchCountSelect.value, 10);
+    benchStore.clearCount(count);
+    renderBenchBoard();
+    void applyBenchmarkMode(true);
+  });
+  btnBenchCopy.addEventListener('click', async () => {
+    const count = parseInt(benchCountSelect.value, 10);
+    const md = exportBenchmarkMarkdown(benchStore, count, i18n.getLocale(), {
+      width: renderer.pixelWidth,
+      height: renderer.pixelHeight,
+    });
+    try {
+      await navigator.clipboard.writeText(md);
+      statusHint.textContent = i18n.t('benchCopied');
+    } catch {
+      // Fallback for non-secure contexts
+      console.log(md);
+      statusHint.textContent = i18n.t('benchCopied');
+    }
+  });
+  btnBenchAuto.addEventListener('click', async () => {
+    if (autoRunActive) {
+      cancelAutoRun();
+      return;
+    }
+    const myToken = ++autoRunToken;
+    autoRunActive = true;
+    btnBenchAuto.textContent = i18n.t('benchStopAuto');
+    btnBenchAuto.classList.remove('primary');
+    btnBenchAuto.classList.add('danger');
+
+    const count = parseInt(benchCountSelect.value, 10);
+    benchStore.clearCount(count);
+    renderBenchBoard();
+
+    const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    for (let idx = 0; idx < BENCHMARK_ENGINES.length; idx++) {
+      if (myToken !== autoRunToken || demoSelect.value !== 'benchmark') return;
+      const eng = BENCHMARK_ENGINES[idx];
+      benchEngineSelect.value = eng;
+      statusHint.textContent = formatAutoRunProgress(
+        i18n.getLocale(),
+        idx + 1,
+        BENCHMARK_ENGINES.length,
+        engineDisplayName(eng, i18n.getLocale()),
+      );
+      await applyBenchmarkMode(true);
+      await waitMs(BENCHMARK_WARMUP_MS + BENCHMARK_AUTORUN_SAMPLE_MS);
+      if (myToken !== autoRunToken || demoSelect.value !== 'benchmark') return;
+      benchStore.lock(eng, count);
+      renderBenchBoard();
+    }
+
+    if (myToken === autoRunToken) {
+      // Return smoothly to gpujs at the end so the live viewport stays active and responsive
+      // while keeping Three.js WebGL & WebGPU final scores preserved on the scoreboard.
+      stopThreeRunner();
+      activeBenchEngine = 'gpujs';
+      benchEngineSelect.value = 'gpujs';
+      instancingDemo.setInstanceCount(count);
+      cancelAutoRun();
+      statusHint.textContent = formatAutoRunDone(i18n.getLocale(), count);
+      renderBenchBoard();
+    }
+  });
 
   const applyPostControls = () => {
     renderer.setMsaa(parseInt(msaaSelect.value, 10) >= 4 ? 4 : 1);
@@ -516,8 +822,19 @@ async function bootstrap() {
     }
 
     if (demo === 'instancing' || demo === 'benchmark') {
+      const t0 = performance.now();
       instancingDemo.update(dt, elapsed);
+      const t1 = performance.now();
       renderer.render(instancingDemo.scene, instancingDemo.camera);
+      const t2 = performance.now();
+      if (demo === 'benchmark' && performance.now() - gpuBenchStartMs >= BENCHMARK_WARMUP_MS) {
+        const upd = t1 - t0;
+        const ren = t2 - t1;
+        const tot = t2 - t0;
+        gpuSmoothedUpdateMs = gpuSmoothedUpdateMs === 0 ? upd : gpuSmoothedUpdateMs * 0.85 + upd * 0.15;
+        gpuSmoothedRenderMs = gpuSmoothedRenderMs === 0 ? ren : gpuSmoothedRenderMs * 0.85 + ren * 0.15;
+        gpuSmoothedCpuMs = gpuSmoothedCpuMs === 0 ? tot : gpuSmoothedCpuMs * 0.85 + tot * 0.15;
+      }
     } else if (demo === 'picking') {
       pickingDemo.update(dt, elapsed);
       renderer.render(pickingDemo.scene, pickingDemo.camera);
@@ -537,7 +854,8 @@ async function bootstrap() {
     }
 
     const frameMs = dt * 1000;
-    if (frameMs > 0.1 && frameMs < 500) {
+    const gpuWarmupDone = demo !== 'benchmark' || performance.now() - gpuBenchStartMs >= BENCHMARK_WARMUP_MS;
+    if (gpuWarmupDone && frameMs > 0.1 && frameMs < 500) {
       gpuFrameTimes.push(frameMs);
       if (gpuFrameTimes.length > 120) gpuFrameTimes.shift();
     }
@@ -566,20 +884,40 @@ async function bootstrap() {
           st.cpuFrameTimeMs,
         );
       } else if (demo === 'benchmark' && activeBenchEngine === 'gpujs') {
-        // Compute 1% low FPS identically to `ThreeBenchmarkRunner` (99th-percentile slowest frame delta).
-        const sorted = [...gpuFrameTimes].sort((a, b) => b - a);
-        const lowIdx = Math.max(0, Math.floor(sorted.length * 0.01));
-        const onePctLow = 1000 / Math.max(sorted[lowIdx] ?? 16.6, 0.1);
-        benchTelemetry.textContent = formatBenchTelemetry(
-          loc,
-          i18n.t('engineGpujs'),
-          st.fps,
-          onePctLow,
-          st.cpuFrameTimeMs,
-          st.totalInstances,
-          st.visibleInstances,
-        );
-        drawSparkline(st.fps);
+        const count = parseInt(benchCountSelect.value, 10);
+        if (!gpuWarmupDone) {
+          benchTelemetry.textContent = `${engineDisplayName('gpujs', loc)} · ${i18n.t('benchWarmup')}`;
+        } else if (gpuFrameTimes.length > 2) {
+          const pct = computeFramePercentiles(gpuFrameTimes);
+          const cpuMs = gpuSmoothedCpuMs > 0 ? gpuSmoothedCpuMs : st.cpuFrameTimeMs;
+          benchTelemetry.textContent = formatBenchTelemetry(
+            loc,
+            i18n.t('engineGpujs'),
+            pct.avgFps,
+            pct.onePercentLowFps,
+            cpuMs,
+            st.totalInstances || count,
+            st.visibleInstances,
+          );
+          if (!benchStore.isLocked('gpujs', count)) {
+            const sampleElapsed = performance.now() - gpuBenchStartMs - BENCHMARK_WARMUP_MS;
+            const nextStatus = sampleElapsed >= BENCHMARK_AUTO_LOCK_MS ? 'locked' : 'sampling';
+            benchStore.pushFpsSample('gpujs', count, pct.avgFps);
+            benchStore.record({
+              engine: 'gpujs',
+              count,
+              avgFps: pct.avgFps,
+              onePercentLowFps: pct.onePercentLowFps,
+              p95FrameMs: pct.p95FrameMs,
+              cpuMs,
+              updateMs: gpuSmoothedUpdateMs,
+              renderMs: gpuSmoothedRenderMs,
+              visibleInstances: st.visibleInstances,
+              status: nextStatus,
+            });
+            renderBenchBoard();
+          }
+        }
       }
     }
   });

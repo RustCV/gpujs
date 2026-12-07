@@ -51,6 +51,29 @@ const ZH_MESSAGES = {
   engineThreeWebgpu: 'Three.js（WebGPU 实例化）',
   labelCubeCount: '立方体数量',
   benchHint: '所有引擎使用完全一致的几何体、PBR 材质、随机种子与波浪方程。',
+  benchAutoRun: '一键三引擎对比 (~15s)',
+  benchStopAuto: '停止自动对比',
+  benchRerun: '重测当前',
+  benchClear: '清空记录',
+  benchCopyMd: '复制 MD',
+  benchCopied: '已复制 Markdown 对比表！',
+  benchFairBadge: '公平基准对齐：1x MSAA · 关闭 Bloom · 纯色背景 · 1s 预热',
+  benchBoardTitle: '跨引擎性能对比记分板',
+  benchWarmup: '预热中...',
+  benchSampling: '采样中...',
+  benchLockedBadge: '已锁',
+  benchRerunRowTitle: '重新测试该引擎（不影响其他引擎成绩）',
+  benchPreservedHint: '已保留该引擎锁定成绩，当前为实时预览；点击「重测当前」或行尾 ↻ 可重新采样。',
+  benchNotRun: '未测试',
+  benchBaseline: '基准 (1.0×)',
+  colEngine: '引擎',
+  colFps: 'Avg FPS',
+  colOnePctLow: '1% 最低帧',
+  colCpuSplit: 'CPU (更新/提交)',
+  colVisible: '绘制实例 (剔除率)',
+  colUpload: '上传/帧',
+  colRatio: 'CPU 耗时倍率',
+  colAction: '操作',
 
   // Demo 4
   labelBvhHover: 'CPU BVH 悬停法线指示',
@@ -131,6 +154,29 @@ const EN_MESSAGES: Record<I18nKey, string> = {
   engineThreeWebgpu: 'Three.js (WebGPU InstancedMesh)',
   labelCubeCount: 'Cube Count',
   benchHint: 'Identical geometry, PBR material, PRNG seed, and wave equation across all engines.',
+  benchAutoRun: 'Auto Run All (~15s)',
+  benchStopAuto: 'Stop Auto Run',
+  benchRerun: 'Re-run',
+  benchClear: 'Clear',
+  benchCopyMd: 'Copy MD',
+  benchCopied: 'Copied Markdown comparison table!',
+  benchFairBadge: 'Fair Parity: 1x MSAA · Bloom Off · Solid BG · 1s Warm-up',
+  benchBoardTitle: 'Cross-Engine Comparison Scoreboard',
+  benchWarmup: 'Warming up...',
+  benchSampling: 'Sampling...',
+  benchLockedBadge: 'Locked',
+  benchRerunRowTitle: 'Re-run only this engine (preserves other scores)',
+  benchPreservedHint: 'Locked score preserved while viewing live. Click Re-run or ↻ to re-measure.',
+  benchNotRun: 'Not run',
+  benchBaseline: 'Baseline (1.0×)',
+  colEngine: 'Engine',
+  colFps: 'Avg FPS',
+  colOnePctLow: '1% Low',
+  colCpuSplit: 'CPU (Upd/Sub)',
+  colVisible: 'Drawn (Culled)',
+  colUpload: 'Upload/F',
+  colRatio: 'CPU Ratio',
+  colAction: 'Re-run',
 
   // Demo 4
   labelBvhHover: 'CPU BVH Hover Normal Pin',
@@ -406,6 +452,23 @@ export function formatCpuBvhHit(
   return locale === 'zh'
     ? `CPU BVH 光线求交 (${ms.toFixed(2)} ms)：节点=${nodeId}，三角面=#${triangleIndex}，法线=(${n})`
     : `CPU BVH Raycast (${ms.toFixed(2)} ms): node=${nodeId}, tri=#${triangleIndex}, normal=(${n})`;
+}
+
+export function formatAutoRunProgress(
+  locale: Locale,
+  step: number,
+  total: number,
+  engineLabel: string,
+): string {
+  return locale === 'zh'
+    ? `自动对比进度 (${step}/${total})：正在采样 ${engineLabel}...`
+    : `Auto-benchmark (${step}/${total}): sampling ${engineLabel}...`;
+}
+
+export function formatAutoRunDone(locale: Locale, count: number): string {
+  return locale === 'zh'
+    ? `三引擎对比已完成（${count.toLocaleString()} 个立方体），可在右下角对比板查看或复制 Markdown 报告。`
+    : `3-engine benchmark complete (${count.toLocaleString()} cubes). Inspect the scoreboard or copy the Markdown report.`;
 }
 
 export function formatBrokenShaderCaught(
