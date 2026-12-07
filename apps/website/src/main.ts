@@ -5,9 +5,11 @@ import {
   CODE_EXAMPLES,
   HERO_SCENES,
   HeroCarouselState,
+  SITE_LOCALE_KEY,
   type SlideDirection,
   buildPlaygroundUrl,
   createSiteI18n,
+  resolveInitialSiteLocale,
 } from './site-state.js';
 
 const i18n = createSiteI18n(typeof localStorage !== 'undefined' ? localStorage : null);
@@ -224,15 +226,37 @@ async function bootstrap() {
     btnPure.textContent = pure3d ? i18n.t('heroShowUi') : i18n.t('heroPureView');
   });
 
-  // Language switcher (EN default <-> 中文)
-  btnLang.addEventListener('click', () => {
-    i18n.toggle();
+  // Language switcher (EN default <-> 中文), plus BFCache (`pageshow`) & cross-tab `storage` sync
+  const applyLocaleUi = () => {
     i18n.applyToDocument(document);
     btnPure.textContent = pure3d ? i18n.t('heroShowUi') : i18n.t('heroPureView');
     renderHeroSceneUi();
     if (!isLiveWebGpu) {
       heroLiveText.textContent = i18n.t('heroFallbackBadge');
     }
+  };
+  const syncLocaleFromStorage = () => {
+    try {
+      const stored = localStorage.getItem(SITE_LOCALE_KEY);
+      if (stored === 'en' || stored === 'zh') {
+        const next = resolveInitialSiteLocale(stored);
+        if (next !== i18n.getLocale()) {
+          i18n.setLocale(next);
+          applyLocaleUi();
+        }
+      }
+    } catch {
+      // Ignore storage errors in private browsing mode.
+    }
+  };
+
+  btnLang.addEventListener('click', () => {
+    i18n.toggle();
+    applyLocaleUi();
+  });
+  window.addEventListener('pageshow', syncLocaleFromStorage);
+  window.addEventListener('storage', (e) => {
+    if (e.key === SITE_LOCALE_KEY) syncLocaleFromStorage();
   });
 
   renderHeroSceneUi();

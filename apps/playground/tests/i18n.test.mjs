@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   DEFAULT_LOCALE,
   I18N_MESSAGES,
+  LOCALE_STORAGE_KEY,
   createI18n,
   formatBenchTelemetry,
   formatBrokenShaderCaught,
@@ -13,15 +14,17 @@ import {
   formatGpuPickRect,
   formatInstancingTelemetry,
   formatStats,
+  resolveBackTarget,
   resolveInitialLocale,
   toggleLocale,
 } from '../src/i18n.ts';
 
-test('defaults to Chinese (zh) and resolves stored locale safely', () => {
-  assert.equal(DEFAULT_LOCALE, 'zh');
-  assert.equal(resolveInitialLocale(null), 'zh');
-  assert.equal(resolveInitialLocale(''), 'zh');
-  assert.equal(resolveInitialLocale('fr'), 'zh');
+test('defaults to English (en) to match website homepage and resolves stored locale safely', () => {
+  assert.equal(DEFAULT_LOCALE, 'en');
+  assert.equal(LOCALE_STORAGE_KEY, 'gpujs.locale');
+  assert.equal(resolveInitialLocale(null), 'en');
+  assert.equal(resolveInitialLocale(''), 'en');
+  assert.equal(resolveInitialLocale('fr'), 'en');
   assert.equal(resolveInitialLocale('zh'), 'zh');
   assert.equal(resolveInitialLocale('en'), 'en');
   assert.equal(toggleLocale('zh'), 'en');
@@ -32,38 +35,136 @@ test('zh and en dictionaries have identical keys and non-empty translations', ()
   const zhKeys = Object.keys(I18N_MESSAGES.zh).sort();
   const enKeys = Object.keys(I18N_MESSAGES.en).sort();
   assert.deepEqual(zhKeys, enKeys);
-  assert.ok(zhKeys.length >= 40, `Expected comprehensive dictionary, got ${zhKeys.length} keys`);
+  assert.ok(zhKeys.length >= 44, `Expected comprehensive dictionary, got ${zhKeys.length} keys`);
   for (const key of zhKeys) {
     assert.ok(I18N_MESSAGES.zh[key].trim().length > 0, `Empty zh string for key: ${key}`);
     assert.ok(I18N_MESSAGES.en[key].trim().length > 0, `Empty en string for key: ${key}`);
   }
 });
 
-test('createI18n switches locale, persists to storage, and notifies listeners', () => {
+test('createI18n resolves ?lang= > shared gpujs.locale > legacy keys > en default and persists to shared key', () => {
   const store = new Map();
   const storage = {
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, v),
   };
 
+  // Fresh visit defaults to English (matching homepage)
   const i18n = createI18n(storage);
-  assert.equal(i18n.getLocale(), 'zh');
-  assert.match(i18n.t('appTitle'), /gpujs/i);
-  assert.notEqual(i18n.t('labelDemo'), 'Demo');
+  assert.equal(i18n.getLocale(), 'en');
+  assert.equal(i18n.t('labelDemo'), 'Demo');
 
   const events = [];
   i18n.onChange((loc) => events.push(loc));
 
   i18n.toggle();
-  assert.equal(i18n.getLocale(), 'en');
-  assert.equal(i18n.t('labelDemo'), 'Demo');
-  assert.equal(store.get('gpujs.playground.locale'), 'en');
-  assert.deepEqual(events, ['en']);
-
-  i18n.setLocale('zh');
   assert.equal(i18n.getLocale(), 'zh');
-  assert.equal(store.get('gpujs.playground.locale'), 'zh');
-  assert.deepEqual(events, ['en', 'zh']);
+  assert.notEqual(i18n.t('labelDemo'), 'Demo');
+  assert.equal(store.get('gpujs.locale'), 'zh');
+  assert.deepEqual(events, ['zh']);
+
+  i18n.setLocale('en');
+  assert.equal(i18n.getLocale(), 'en');
+  assert.equal(store.get('gpujs.locale'), 'en');
+  assert.deepEqual(events, ['zh', 'en']);
+
+  // Legacy website key fallback when shared key absent
+  const legacyStore = new Map([['gpujs.website.locale', 'zh']]);
+  const legacyStorage = {
+    getItem: (k) => legacyStore.get(k) ?? null,
+    setItem: (k, v) => legacyStore.set(k, v),
+  };
+  assert.equal(createI18n(legacyStorage).getLocale(), 'zh');
+
+  // Explicit URL ?lang= overrides stored locale
+  assert.equal(createI18n(legacyStorage, '?demo=pbr&lang=en').getLocale(), 'en');
+  assert.equal(createI18n(storage, '?lang=zh').getLocale(), 'zh');
+});
+
+test('resolveBackTarget handles docs referrer, home referrer, direct visit, external referrer, and standalone dev', () => {
+  // 1. Came from same-origin Docs tutorial -> smart back to exact tutorial page
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'https://gpujs.org',
+      pathname: '/playground/',
+      referrer: 'https://gpujs.org/docs/tutorials/instancing-100k.html',
+    }),
+    {
+      href: 'https://gpujs.org/docs/tutorials/instancing-100k.html',
+      kind: 'back',
+      canUseHistoryBack: true,
+    },
+  );
+
+  // 2. Came from same-origin homepage -> home label + history back
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'https://gpujs.org',
+      pathname: '/playground/',
+      referrer: 'https://gpujs.org/',
+    }),
+    {
+      href: 'https://gpujs.org/',
+      kind: 'home',
+      canUseHistoryBack: true,
+    },
+  );
+
+  // 3. Direct visit (empty referrer) on embedded /playground/ -> relative ../ to website home
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'https://gpujs.org',
+      pathname: '/playground/',
+      referrer: '',
+    }),
+    {
+      href: '../',
+      kind: 'home',
+      canUseHistoryBack: false,
+    },
+  );
+
+  // 4. External referrer (e.g. GitHub) -> never navigate back to external site; go to ../
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'https://gpujs.org',
+      pathname: '/playground/',
+      referrer: 'https://github.com/gpujs-org/gpujs',
+    }),
+    {
+      href: '../',
+      kind: 'home',
+      canUseHistoryBack: false,
+    },
+  );
+
+  // 5. Same-origin referrer that is Playground itself (e.g. reload or demo switch) -> ../
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'https://gpujs.org',
+      pathname: '/playground/',
+      referrer: 'https://gpujs.org/playground/?demo=pbr',
+    }),
+    {
+      href: '../',
+      kind: 'home',
+      canUseHistoryBack: false,
+    },
+  );
+
+  // 6. Standalone local dev server running Playground at root / -> https://gpujs.org/
+  assert.deepEqual(
+    resolveBackTarget({
+      origin: 'http://localhost:5173',
+      pathname: '/',
+      referrer: '',
+    }),
+    {
+      href: 'https://gpujs.org/',
+      kind: 'home',
+      canUseHistoryBack: false,
+    },
+  );
 });
 
 test('dynamic telemetry and picking formatters localize cleanly in zh and en', () => {

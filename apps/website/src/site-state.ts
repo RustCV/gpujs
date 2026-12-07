@@ -8,7 +8,8 @@ export type SlideDirection = 'next' | 'prev';
 export type HeroSceneId = 'wave-100k' | 'custom-wgsl' | 'pbr-studio' | 'live-picking';
 
 export const DEFAULT_SITE_LOCALE: SiteLocale = 'en';
-export const SITE_LOCALE_KEY = 'gpujs.website.locale';
+export const SITE_LOCALE_KEY = 'gpujs.locale';
+const LEGACY_SITE_LOCALE_KEY = 'gpujs.website.locale';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -48,7 +49,7 @@ const EN_MESSAGES = {
   langToggleTitle: '切换为简体中文',
 
   // Hero
-  heroBadge: 'v0.1 · Rust + wgpu 31 · 443.9 KB WASM gzip',
+  heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 3D Rendering',
   heroTitleB: 'Built for WebGPU & Native.',
   heroSubtitle:
@@ -91,7 +92,7 @@ const EN_MESSAGES = {
   scene04Hint: 'Click any cube on the canvas right now to highlight it in real time!',
 
   // Hero stat strip
-  statWasmLabel: 'WASM Binary (gzip -9)',
+  statWasmLabel: 'WASM Binary (Brotli · 418 KB gzip)',
   statCullLabel: 'GPU Frustum Culling',
   statDepsLabel: 'TS Runtime Dependencies',
   statBvhLabel: '50k-Tri SAH BVH Raycast',
@@ -173,7 +174,7 @@ const EN_MESSAGES = {
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: 'Shadow → Compute Cull → MSAA HDR → Karis Bloom → ACES/AgX',
   archStage4: 'WebGPU & Native',
-  archStage4Sub: '443.9 KB gzip WASM + Metal / Vulkan / DX12',
+  archStage4Sub: '328.6 KB Brotli WASM (SIMD128) + Metal / Vulkan / DX12',
 
   // Briefings & Docs section
   docsEyebrow: 'ENGINEERING BRIEFINGS',
@@ -229,7 +230,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   langToggleTitle: 'Switch to English',
 
   // Hero
-  heroBadge: 'v0.1 · Rust + wgpu 31 · 443.9 KB WASM gzip',
+  heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 现代 3D 引擎',
   heroTitleB: '原生为 WebGPU 与桌面而生',
   heroSubtitle:
@@ -272,7 +273,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   scene04Hint: '现在就用鼠标点一下画面中的任意立方体试试实时拾取！',
 
   // Hero stat strip
-  statWasmLabel: 'WASM 核心体积（gzip -9）',
+  statWasmLabel: 'WASM 核心体积（Brotli · 418 KB gzip）',
   statCullLabel: 'GPU 视锥剔除率',
   statDepsLabel: 'TS 外部运行时依赖',
   statBvhLabel: '5 万面 SAH BVH 求交',
@@ -352,7 +353,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: '阴影 → Compute 剔除 → MSAA HDR → Karis Bloom → ACES/AgX',
   archStage4: 'WebGPU & 桌面原生',
-  archStage4Sub: '443.9 KB gzip WASM + Metal / Vulkan / DX12',
+  archStage4Sub: '328.6 KB Brotli WASM（SIMD128）+ Metal / Vulkan / DX12',
 
   // Briefings & Docs section
   docsEyebrow: '工程技术简报',
@@ -575,6 +576,12 @@ export function buildPlaygroundUrl(
   return `./playground/?demo=${demo}`;
 }
 
+export function buildDocsUrl(locale: SiteLocale, subPath = ''): string {
+  const clean = subPath.replace(/^\/+/, '');
+  const prefix = locale === 'zh' ? './docs/zh/' : './docs/';
+  return `${prefix}${clean}`;
+}
+
 export interface SiteI18nController {
   getLocale(): SiteLocale;
   setLocale(locale: SiteLocale): void;
@@ -587,7 +594,8 @@ export interface SiteI18nController {
 export function createSiteI18n(storage?: StorageLike | null): SiteI18nController {
   let saved: string | null = null;
   try {
-    saved = storage?.getItem(SITE_LOCALE_KEY) ?? null;
+    saved =
+      storage?.getItem(SITE_LOCALE_KEY) ?? storage?.getItem(LEGACY_SITE_LOCALE_KEY) ?? null;
   } catch {
     saved = null;
   }
@@ -638,6 +646,9 @@ export function createSiteI18n(storage?: StorageLike | null): SiteI18nController
         if (key && key in SITE_MESSAGES[locale]) {
           el.setAttribute('aria-label', SITE_MESSAGES[locale][key]);
         }
+      }
+      for (const el of doc.querySelectorAll<HTMLAnchorElement>('a[data-docs-path]')) {
+        el.href = buildDocsUrl(locale, el.dataset.docsPath ?? '');
       }
     },
   };

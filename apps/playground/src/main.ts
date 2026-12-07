@@ -48,6 +48,7 @@ import { createInstancing100kDemo } from './demos/instancing-100k.js';
 import { createPickingDemo } from './demos/picking-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
 import {
+  LOCALE_STORAGE_KEY,
   createI18n,
   formatAutoRunDone,
   formatAutoRunProgress,
@@ -61,9 +62,14 @@ import {
   formatReserveSuccess,
   formatStats,
   formatThreeStats,
+  resolveBackTarget,
+  resolveInitialLocale,
 } from './i18n.js';
 
-const i18n = createI18n(typeof localStorage !== 'undefined' ? localStorage : null);
+const i18n = createI18n(
+  typeof localStorage !== 'undefined' ? localStorage : null,
+  typeof window !== 'undefined' ? window.location.search : '',
+);
 
 /** Reference Khronos glTF 2.0 PBR model used for the one-click "Load DamagedHelmet" button. */
 const HELMET_URL =
@@ -71,6 +77,26 @@ const HELMET_URL =
 
 /** Initializes the `gpujs` renderer, constructs all demo scenes, wires UI controls, and starts the loop. */
 async function bootstrap() {
+  const btnBack = document.getElementById('btn-back') as HTMLAnchorElement | null;
+  if (btnBack) {
+    const backTarget = resolveBackTarget({
+      origin: window.location.origin,
+      pathname: window.location.pathname,
+      referrer: document.referrer,
+    });
+    btnBack.href = backTarget.href;
+    btnBack.dataset.i18n = backTarget.kind === 'back' ? 'backPrevious' : 'backHome';
+    btnBack.dataset.i18nTitle = backTarget.kind === 'back' ? 'backPreviousTitle' : 'backHomeTitle';
+    btnBack.addEventListener('click', (e) => {
+      // Preserve native Cmd/Ctrl/Shift/middle-click behavior for opening in a new tab.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (backTarget.canUseHistoryBack && window.history.length > 1) {
+        e.preventDefault();
+        window.history.back();
+      }
+    });
+  }
+
   i18n.applyToDocument(document);
 
   const btnLang = document.getElementById('btn-lang') as HTMLButtonElement;
@@ -584,8 +610,7 @@ async function bootstrap() {
     }
   };
 
-  btnLang.addEventListener('click', () => {
-    i18n.toggle();
+  const applyLocaleUi = () => {
     i18n.applyToDocument(document);
     // Refresh active demo hint & force immediate live telemetry re-render on next frame.
     const demo = demoSelect.value;
@@ -602,6 +627,29 @@ async function bootstrap() {
       renderBenchBoard();
     }
     uiTimer = 1;
+  };
+  const syncLocaleFromStorage = () => {
+    try {
+      const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
+      if (stored === 'en' || stored === 'zh') {
+        const next = resolveInitialLocale(stored);
+        if (next !== i18n.getLocale()) {
+          i18n.setLocale(next);
+          applyLocaleUi();
+        }
+      }
+    } catch {
+      // Ignore storage errors in private browsing mode.
+    }
+  };
+
+  btnLang.addEventListener('click', () => {
+    i18n.toggle();
+    applyLocaleUi();
+  });
+  window.addEventListener('pageshow', syncLocaleFromStorage);
+  window.addEventListener('storage', (e) => {
+    if (e.key === LOCALE_STORAGE_KEY) syncLocaleFromStorage();
   });
 
   toggleBvh.addEventListener('change', () => {

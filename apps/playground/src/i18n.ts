@@ -1,11 +1,14 @@
 /**
- * Zero-dependency internationalization (`zh` default / `en` toggle) for the `gpujs` Playground.
+ * Zero-dependency internationalization (`en` default / `zh` toggle, synced with the website
+ * via shared `gpujs.locale` storage) and smart back-navigation resolver for the `gpujs` Playground.
  */
 
 export type Locale = 'zh' | 'en';
 
-export const DEFAULT_LOCALE: Locale = 'zh';
-export const LOCALE_STORAGE_KEY = 'gpujs.playground.locale';
+export const DEFAULT_LOCALE: Locale = 'en';
+export const LOCALE_STORAGE_KEY = 'gpujs.locale';
+const LEGACY_WEBSITE_LOCALE_KEY = 'gpujs.website.locale';
+const LEGACY_PLAYGROUND_LOCALE_KEY = 'gpujs.playground.locale';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -15,6 +18,10 @@ export interface StorageLike {
 const ZH_MESSAGES = {
   pageTitle: 'gpujs 演示台 — WebGPU PBR、10 万实例化、双轨拾取与自定义 WGSL',
   appTitle: 'gpujs 演示台',
+  backHome: '← 返回首页',
+  backHomeTitle: '返回 gpujs 官网首页',
+  backPrevious: '← 返回',
+  backPreviousTitle: '返回上一页',
   langButton: 'EN',
   langButtonTitle: '切换为英文 / Switch to English',
   statsInit: '正在初始化 WebGPU...',
@@ -118,6 +125,10 @@ export type I18nKey = keyof typeof ZH_MESSAGES;
 const EN_MESSAGES: Record<I18nKey, string> = {
   pageTitle: 'gpujs Playground — WebGPU PBR, 100k Instancing, Picking & Custom WGSL',
   appTitle: 'gpujs Playground',
+  backHome: '← Home',
+  backHomeTitle: 'Back to gpujs Home',
+  backPrevious: '← Back',
+  backPreviousTitle: 'Return to previous page',
   langButton: '中文',
   langButtonTitle: 'Switch to Chinese / 切换为中文',
   statsInit: 'Initializing WebGPU...',
@@ -224,7 +235,7 @@ export const I18N_MESSAGES: Record<Locale, Record<I18nKey, string>> = {
   en: EN_MESSAGES,
 };
 
-/** Resolves a persisted locale value, always defaulting safely to Chinese (`'zh'`). */
+/** Resolves a persisted locale value, defaulting safely to English (`'en'`) to match the website. */
 export function resolveInitialLocale(stored: string | null | undefined): Locale {
   if (stored === 'en' || stored === 'zh') return stored;
   return DEFAULT_LOCALE;
@@ -233,6 +244,54 @@ export function resolveInitialLocale(stored: string | null | undefined): Locale 
 /** Toggles between `'zh'` and `'en'`. */
 export function toggleLocale(locale: Locale): Locale {
   return locale === 'zh' ? 'en' : 'zh';
+}
+
+export interface BackTarget {
+  readonly href: string;
+  readonly kind: 'home' | 'back';
+  readonly canUseHistoryBack: boolean;
+}
+
+/**
+ * Resolves the safest, smartest destination for the Playground back button:
+ * - Same-origin non-playground referrer (e.g. Docs tutorial or Website home): prefer returning
+ *   to that exact page (`history.back()` on unmodified click, direct `href` on middle/Cmd-click).
+ * - Direct visit, reload, or external referrer under `/playground/`: fall back to `../` (website home).
+ * - Standalone local dev server running Playground at `/`: fall back to `https://gpujs.org/`.
+ */
+export function resolveBackTarget(input: {
+  origin: string;
+  pathname: string;
+  referrer: string;
+}): BackTarget {
+  const isEmbedded = input.pathname === '/playground' || input.pathname.startsWith('/playground/');
+  const fallbackHref = isEmbedded ? '../' : 'https://gpujs.org/';
+
+  if (input.referrer) {
+    try {
+      const refUrl = new URL(input.referrer);
+      if (refUrl.origin === input.origin) {
+        const refPath = refUrl.pathname;
+        const isPlaygroundRef = refPath === '/playground' || refPath.startsWith('/playground/');
+        if (!isPlaygroundRef) {
+          const isHomeRef = refPath === '/' || refPath === '/index.html';
+          return {
+            href: refUrl.href,
+            kind: isHomeRef ? 'home' : 'back',
+            canUseHistoryBack: true,
+          };
+        }
+      }
+    } catch {
+      // Ignore malformed referrer strings and use safe fallback.
+    }
+  }
+
+  return {
+    href: fallbackHref,
+    kind: 'home',
+    canUseHistoryBack: false,
+  };
 }
 
 export interface I18nController {
@@ -244,13 +303,33 @@ export interface I18nController {
   applyToDocument(doc: Document): void;
 }
 
-/** Creates a stateful locale controller with optional storage persistence. */
-export function createI18n(storage?: StorageLike | null): I18nController {
-  let saved: string | null = null;
+function readLangFromSearch(search?: string): string | null {
+  if (!search) return null;
   try {
-    saved = storage?.getItem(LOCALE_STORAGE_KEY) ?? null;
+    const lang = new URLSearchParams(search).get('lang');
+    return lang === 'en' || lang === 'zh' ? lang : null;
   } catch {
-    saved = null;
+    return null;
+  }
+}
+
+/**
+ * Creates a stateful locale controller synchronized with the website via `gpujs.locale`.
+ * Resolution order: `?lang=` URL param -> `gpujs.locale` -> legacy storage keys -> `'en'`.
+ */
+export function createI18n(storage?: StorageLike | null, search?: string): I18nController {
+  const fromQuery = readLangFromSearch(search);
+  let saved: string | null = fromQuery;
+  if (!saved) {
+    try {
+      saved =
+        storage?.getItem(LOCALE_STORAGE_KEY) ??
+        storage?.getItem(LEGACY_WEBSITE_LOCALE_KEY) ??
+        storage?.getItem(LEGACY_PLAYGROUND_LOCALE_KEY) ??
+        null;
+    } catch {
+      saved = null;
+    }
   }
   let locale: Locale = resolveInitialLocale(saved);
   const listeners = new Set<(loc: Locale) => void>();

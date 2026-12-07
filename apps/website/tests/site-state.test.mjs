@@ -7,6 +7,7 @@ import {
   HERO_SCENES,
   HeroCarouselState,
   SITE_MESSAGES,
+  buildDocsUrl,
   buildPlaygroundUrl,
   createSiteI18n,
   resolveInitialSiteLocale,
@@ -32,7 +33,7 @@ test('site i18n defaults to English (en), toggles cleanly to zh, and has 100% ke
   }
 });
 
-test('createSiteI18n persists locale selection and notifies listeners', () => {
+test('createSiteI18n persists locale selection to shared gpujs.locale, migrates legacy key, and notifies listeners', () => {
   const mem = new Map();
   const storage = {
     getItem: (k) => mem.get(k) ?? null,
@@ -45,8 +46,16 @@ test('createSiteI18n persists locale selection and notifies listeners', () => {
   i18n.onChange((loc) => seen.push(loc));
   i18n.toggle();
   assert.equal(i18n.getLocale(), 'zh');
-  assert.equal(mem.get('gpujs.website.locale'), 'zh');
+  assert.equal(mem.get('gpujs.locale'), 'zh');
   assert.deepEqual(seen, ['zh']);
+
+  // Backwards-compatible read of legacy key
+  const legacyMem = new Map([['gpujs.website.locale', 'zh']]);
+  const legacyI18n = createSiteI18n({
+    getItem: (k) => legacyMem.get(k) ?? null,
+    setItem: (k, v) => legacyMem.set(k, v),
+  });
+  assert.equal(legacyI18n.getLocale(), 'zh');
 });
 
 test('HERO_SCENES defines the exact 4 interactive showcase slides with Playground deep links', () => {
@@ -98,4 +107,11 @@ test('CODE_EXAMPLES includes all 4 developer DX tabs with non-empty TypeScript s
     assert.ok(ex.code.includes("from '@gpujs-org/core'"), `Snippet ${ex.id} should import from @gpujs-org/core`);
     assert.ok(ex.code.length > 120, `Snippet ${ex.id} should be meaningful`);
   }
+});
+
+test('buildDocsUrl resolves locale-aware English (/docs/) and Chinese (/docs/zh/) paths', () => {
+  assert.equal(buildDocsUrl('en'), './docs/');
+  assert.equal(buildDocsUrl('zh'), './docs/zh/');
+  assert.equal(buildDocsUrl('en', 'guide/quick-start.html'), './docs/guide/quick-start.html');
+  assert.equal(buildDocsUrl('zh', '/guide/quick-start.html'), './docs/zh/guide/quick-start.html');
 });
