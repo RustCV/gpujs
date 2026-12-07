@@ -11,6 +11,7 @@ use glam::{Mat4, Vec3};
 
 use crate::geometry::VertexPbr;
 use crate::math::{look_at_rh, orthographic_reverse_z_rh};
+use crate::resource::custom_material::CustomUniformBlock;
 
 /// Configurable directional shadow map bounds, resolution, and Reverse-Z biases.
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -203,6 +204,12 @@ pub struct ShadowSystem {
     pub depth_group0_layout: wgpu::BindGroupLayout,
     /// `@group(0)` bind group binding `shadow_uniform_buf` for the shadow pass.
     pub depth_group0_bind_group: wgpu::BindGroup,
+    /// `@group(0)` bind group for displaced PBR-Hook shadow pipelines (`shadow` + `frame` uniforms).
+    pub depth_frame_group0_bind_group: wgpu::BindGroup,
+    /// `@group(2)` bind group layout for PBR-Hook shadow pipelines (`CustomUniformBlock`).
+    pub custom_shadow_group2_layout: wgpu::BindGroupLayout,
+    /// Pipeline layout for displaced PBR-Hook shadow-depth shaders.
+    pub custom_shadow_pipeline_layout: wgpu::PipelineLayout,
     /// Depth-only render pipeline for opaque meshes and instanced pools.
     pub opaque_pipeline: wgpu::RenderPipeline,
 }
@@ -241,6 +248,7 @@ impl ShadowSystem {
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        frame_uniform_buf: &wgpu::Buffer,
         group2_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let initial_size = DirectionalShadowConfig::default().map_size;
@@ -325,6 +333,75 @@ impl ShadowSystem {
             }],
         });
 
+        let depth_frame_group0_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("gpujs.shadow_depth_frame_group0_layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: NonZeroU64::new(
+                                std::mem::size_of::<ShadowUniformGpu>() as u64,
+                            ),
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                ],
+            });
+        let depth_frame_group0_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gpujs.shadow_depth_frame_group0_bg"),
+            layout: &depth_frame_group0_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: shadow_uniform_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: frame_uniform_buf.as_entire_binding(),
+                },
+            ],
+        });
+        let custom_shadow_group2_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("gpujs.shadow_custom_group2_layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(
+                            std::mem::size_of::<CustomUniformBlock>() as u64,
+                        ),
+                    },
+                    count: None,
+                }],
+            });
+        let custom_shadow_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("gpujs.shadow_custom_pipeline_layout"),
+                bind_group_layouts: &[
+                    Some(&depth_frame_group0_layout),
+                    Some(group2_layout),
+                    Some(&custom_shadow_group2_layout),
+                ],
+                immediate_size: 0,
+            });
+
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpujs.shadow_depth_wgsl"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/shadow_depth.wgsl").into()),
@@ -374,6 +451,9 @@ impl ShadowSystem {
             shadow_uniform_buf,
             depth_group0_layout,
             depth_group0_bind_group,
+            depth_frame_group0_bind_group,
+            custom_shadow_group2_layout,
+            custom_shadow_pipeline_layout,
             opaque_pipeline,
         }
     }

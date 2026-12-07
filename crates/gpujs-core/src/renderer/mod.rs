@@ -41,6 +41,7 @@ pub mod graph;
 pub mod hdr;
 pub mod ibl;
 pub mod mega_buffer;
+pub mod picking;
 pub mod postprocess;
 pub mod shadow;
 
@@ -55,7 +56,7 @@ use crate::command::{ClientIdTable, DecodedCommand, WirePbrMaterial, decode_comm
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::geometry::{GeometryData, VertexPbr};
 use crate::loader::gltf_loader::{GltfImportResult, load_glb_into_engine};
-use crate::math::extract_frustum_planes_reverse_z;
+use crate::math::{Ray, extract_frustum_planes_reverse_z};
 use crate::renderer::culling::CullingSystem;
 use crate::renderer::debug_overlay::DebugOverlay;
 use crate::renderer::graph::{
@@ -65,9 +66,17 @@ use crate::renderer::graph::{
 use crate::renderer::hdr::decode_radiance_hdr;
 use crate::renderer::ibl::{EnvironmentMap, IblGenerator};
 use crate::renderer::mega_buffer::{GeometrySlice, MegaBuffer};
+use crate::renderer::picking::{
+    GpuPickHit, GpuPickId, GpuPickingSystem, PICK_BYTES_PER_PIXEL, aligned_bytes_per_row,
+    clamp_pick_rect, extract_unique_ids_from_padded_rows, reconstruct_world_position,
+};
 use crate::renderer::postprocess::PostProcessSystem;
 use crate::renderer::shadow::{
     ShadowSystem, ShadowUniformGpu, compute_directional_light_view_proj,
+};
+use crate::resource::custom_material::{
+    CustomMaterialMode, CustomShaderDesc, CustomUniformBlock, compose_pbr_hook_shadow_wgsl,
+    compose_pbr_hook_wgsl, compose_raw_wgsl, parse_wgsl_error_line,
 };
 use crate::resource::{
     AlphaMode, BasicMaterialData, CameraKey, CullMode, GeometryKey, MaterialKey, MaterialRecord,
@@ -76,6 +85,7 @@ use crate::resource::{
 };
 use crate::scene::instanced_pool::{InstancedPoolKey, InstancedPoolRecord, TransformMode};
 use crate::scene::light::{LightRecord, LightUniformBufferGpu};
+use crate::scene::raycast::{GeometryBvhCache, RaycastHit, RaycastOptions, raycast_scene};
 use crate::scene::{BackgroundMode, Scene};
 use crate::shader::ShaderRegistry;
 
@@ -206,7 +216,9 @@ pub struct Engine {
     mega_buffer: MegaBuffer,
     /// Uploaded geometry slices indexed by generational `GeometryKey`.
     geometries: SlotMap<GeometryKey, GeometrySlice>,
-    /// Basic and PBR material records indexed by generational `MaterialKey`.
+    /// Lazy per-geometry CPU SAH BVH cache for synchronous `Engine::raycast`.
+    bvh_cache: GeometryBvhCache,
+    /// Basic, PBR, and Custom WGSL material records indexed by generational `MaterialKey`.
     materials: SlotMap<MaterialKey, MaterialRecord>,
     /// GPU-driven instanced mesh pools indexed by generational `InstancedPoolKey`.
     pub instanced_pools: SlotMap<InstancedPoolKey, InstancedPoolRecord>,
@@ -215,6 +227,8 @@ pub struct Engine {
     culling_system: CullingSystem,
     /// Reverse-Z directional shadow map pipelines, fallback texture, and comparison sampler.
     shadow_system: ShadowSystem,
+    /// On-demand O(1) GPU ID-Buffer picking system (`Rgba32Uint` + Reverse-Z depth).
+    picking_system: GpuPickingSystem,
     /// Physical Mipmap Bloom and ACES/AgX/None ToneMap composite pipelines.
     postprocess: PostProcessSystem,
     /// Wireframe debug renderer visualizing the frozen culling frustum.
@@ -241,12 +255,20 @@ pub struct Engine {
     group0_layout: wgpu::BindGroupLayout,
     /// `@group(1)` layout for PBR materials: uniform + 5 textures + sampler.
     group1_pbr_layout: wgpu::BindGroupLayout,
+    /// `@group(1)` layout for Raw WGSL custom materials: 256-byte `CustomUniformBlock`.
+    group1_custom_raw_layout: wgpu::BindGroupLayout,
+    /// `@group(1)` layout for PBR-Hook custom materials: PBR bindings `0..=6` + `binding 7` custom uniforms.
+    group1_pbr_hook_layout: wgpu::BindGroupLayout,
     /// `@group(2)` layout: `ObjectGpuData[]` + `visible_indices: u32[]`.
     group2_layout: wgpu::BindGroupLayout,
     /// Pipeline layout for Basic shaders (`group0`, empty `group1`, `group2`).
     basic_pipeline_layout: wgpu::PipelineLayout,
     /// Pipeline layout for PBR shaders (`group0`, `group1_pbr`, `group2`).
     pbr_pipeline_layout: wgpu::PipelineLayout,
+    /// Pipeline layout for Raw WGSL custom materials (`group0`, `group1_custom_raw`, `group2`).
+    custom_raw_pipeline_layout: wgpu::PipelineLayout,
+    /// Pipeline layout for PBR-Hook custom materials (`group0`, `group1_pbr_hook`, `group2`).
+    pbr_hook_pipeline_layout: wgpu::PipelineLayout,
     /// Lazy cache of compiled `RenderPipeline`s keyed by [`PipelineKey`].
     pipeline_cache: HashMap<PipelineKey, wgpu::RenderPipeline>,
 
@@ -455,6 +477,65 @@ impl Engine {
             ],
         });
 
+        let group1_custom_raw_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("gpujs.group1_custom_raw_layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(
+                            std::mem::size_of::<CustomUniformBlock>() as u64,
+                        ),
+                    },
+                    count: None,
+                }],
+            });
+
+        let group1_pbr_hook_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("gpujs.group1_pbr_hook_layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: NonZeroU64::new(
+                                std::mem::size_of::<PbrMaterialUniformGpu>() as u64,
+                            ),
+                        },
+                        count: None,
+                    },
+                    tex_2d_entry(1),
+                    tex_2d_entry(2),
+                    tex_2d_entry(3),
+                    tex_2d_entry(4),
+                    tex_2d_entry(5),
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 6,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 7,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: NonZeroU64::new(
+                                std::mem::size_of::<CustomUniformBlock>() as u64,
+                            ),
+                        },
+                        count: None,
+                    },
+                ],
+            });
+
         // Group 2: Per-object storage buffer (`ObjectGpuData[]`) + `visible_indices: u32[]`
         // indirection buffer. Shared between standard draws and compute-culled `InstancedPool`s.
         let group2_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -505,6 +586,28 @@ impl Engine {
             ],
             immediate_size: 0,
         });
+
+        let custom_raw_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("gpujs.custom_raw_pipeline_layout"),
+                bind_group_layouts: &[
+                    Some(&group0_layout),
+                    Some(&group1_custom_raw_layout),
+                    Some(&group2_layout),
+                ],
+                immediate_size: 0,
+            });
+
+        let pbr_hook_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("gpujs.pbr_hook_pipeline_layout"),
+                bind_group_layouts: &[
+                    Some(&group0_layout),
+                    Some(&group1_pbr_hook_layout),
+                    Some(&group2_layout),
+                ],
+                immediate_size: 0,
+            });
 
         // Skybox pipeline renders a vertex-less fullscreen triangle (`draw(0..3, 0..1)`) at
         // Reverse-Z depth 0.0 after all opaque geometry so Early-Z skips occluded skybox pixels.
@@ -570,7 +673,8 @@ impl Engine {
             mapped_at_creation: false,
         });
 
-        let shadow_system = ShadowSystem::new(&device, &queue, &group2_layout);
+        let shadow_system = ShadowSystem::new(&device, &queue, &frame_uniform_buf, &group2_layout);
+        let picking_system = GpuPickingSystem::new(&device, &group0_layout, &group2_layout);
         let postprocess = PostProcessSystem::new(&device, &queue, color_format);
 
         let group0_bind_group = Self::build_group0_bind_group(
@@ -629,10 +733,12 @@ impl Engine {
             environment,
             mega_buffer,
             geometries: SlotMap::with_key(),
+            bvh_cache: GeometryBvhCache::new(),
             materials: SlotMap::with_key(),
             instanced_pools: SlotMap::with_key(),
             culling_system,
             shadow_system,
+            picking_system,
             postprocess,
             debug_overlay,
             group0_using_real_shadow: false,
@@ -645,9 +751,13 @@ impl Engine {
             skybox_pipeline_4x,
             group0_layout,
             group1_pbr_layout,
+            group1_custom_raw_layout,
+            group1_pbr_hook_layout,
             group2_layout,
             basic_pipeline_layout,
             pbr_pipeline_layout,
+            custom_raw_pipeline_layout,
+            pbr_hook_pipeline_layout,
             pipeline_cache: HashMap::new(),
             frame_uniform_buf,
             light_storage_buf,
@@ -889,10 +999,569 @@ impl Engine {
         }
     }
 
-    /// Uploads mesh `data` into the unified [`MegaBuffer`] and returns its generational [`GeometryKey`].
+    /// Uploads mesh `data` into the unified [`MegaBuffer`] and registers it for lazy CPU BVH raycasting.
     pub fn create_geometry(&mut self, data: &GeometryData) -> GeometryKey {
         let slice = self.mega_buffer.upload(&self.device, &self.queue, data);
-        self.geometries.insert(slice)
+        let key = self.geometries.insert(slice);
+        self.bvh_cache.insert_geometry(key, data.clone());
+        key
+    }
+
+    /// Performs synchronous world-space CPU BVH raycasting across `self.scene`, lazily building
+    /// per-geometry SAH BVHs on first hit-candidate intersection (`FR-001`).
+    pub fn raycast(&mut self, ray: Ray, options: RaycastOptions) -> Vec<RaycastHit> {
+        raycast_scene(&mut self.scene, &mut self.bvh_cache, ray, options)
+    }
+
+    /// Asynchronously compiles and registers a Dual-Mode `CustomShaderMaterial` (`Raw` or `PbrHook`)
+    /// inside a non-destructive `wgpu` validation error scope (`FR-003`, `FR-004`, `NFR-003`).
+    ///
+    /// If WGSL compilation or pipeline validation fails, returns `GpuJsError::ShaderCompilationError`
+    /// with extracted line number without mutating `self.materials` or corrupting existing pipelines.
+    pub async fn create_custom_material_async(
+        &mut self,
+        desc: CustomShaderDesc,
+    ) -> GpuJsResult<MaterialKey> {
+        let wgsl = match desc.mode {
+            CustomMaterialMode::Raw => {
+                compose_raw_wgsl(&self.shaders, &desc.vertex_wgsl, &desc.fragment_wgsl)?
+            }
+            CustomMaterialMode::PbrHook => {
+                compose_pbr_hook_wgsl(&self.shaders, &desc.vertex_wgsl, &desc.fragment_wgsl)?
+            }
+        };
+
+        let is_transparent = desc.base_pbr.alpha_mode == AlphaMode::Blend;
+        let blend = if is_transparent {
+            wgpu::BlendState::ALPHA_BLENDING
+        } else {
+            wgpu::BlendState::REPLACE
+        };
+        let pipeline_layout = match desc.mode {
+            CustomMaterialMode::Raw => &self.custom_raw_pipeline_layout,
+            CustomMaterialMode::PbrHook => &self.pbr_hook_pipeline_layout,
+        };
+
+        // Guard compilation & pipeline creation with a validation error scope so broken user WGSL
+        // never panics the device or corrupts previously valid pipelines.
+        let scope_guard = self
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("gpujs.custom_wgsl_module"),
+                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+            });
+
+        let build_main_pipe = |sample_count: u32, label: &str| {
+            self.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers: &[Some(VertexPbr::buffer_layout())],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        front_face: wgpu::FrontFace::Ccw,
+                        cull_mode: desc.base_pbr.cull_mode.to_wgpu(),
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: Self::DEPTH_FORMAT,
+                        depth_write_enabled: Some(!is_transparent),
+                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState {
+                        count: sample_count,
+                        mask: !0,
+                        alpha_to_coverage_enabled: false,
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs_main"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: HDR_COLOR_FORMAT,
+                            blend: Some(blend),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+        };
+
+        let pipeline_1x = build_main_pipe(1, "gpujs.custom_pipeline_1x");
+        let pipeline_4x = build_main_pipe(4, "gpujs.custom_pipeline_4x");
+
+        // In PBR-Hook mode with a vertex displacement hook, compile a matching Reverse-Z
+        // shadow-depth pipeline so shadows follow the displaced silhouette accurately.
+        let shadow_pipeline =
+            if desc.mode == CustomMaterialMode::PbrHook && !desc.vertex_wgsl.trim().is_empty() {
+                let shadow_src = compose_pbr_hook_shadow_wgsl(&desc.vertex_wgsl);
+                let shadow_mod = self
+                    .device
+                    .create_shader_module(wgpu::ShaderModuleDescriptor {
+                        label: Some("gpujs.custom_pbr_hook_shadow_wgsl"),
+                        source: wgpu::ShaderSource::Wgsl(shadow_src.into()),
+                    });
+                Some(self.device.create_render_pipeline(
+                    &wgpu::RenderPipelineDescriptor {
+                        label: Some("gpujs.custom_pbr_hook_shadow_pipeline"),
+                        layout: Some(&self.shadow_system.custom_shadow_pipeline_layout),
+                        vertex: wgpu::VertexState {
+                            module: &shadow_mod,
+                            entry_point: Some("vs_shadow"),
+                            compilation_options: wgpu::PipelineCompilationOptions::default(),
+                            buffers: &[Some(VertexPbr::buffer_layout())],
+                        },
+                        primitive: wgpu::PrimitiveState {
+                            topology: wgpu::PrimitiveTopology::TriangleList,
+                            front_face: wgpu::FrontFace::Ccw,
+                            cull_mode: desc.base_pbr.cull_mode.to_wgpu(),
+                            ..Default::default()
+                        },
+                        depth_stencil: Some(wgpu::DepthStencilState {
+                            format: ShadowSystem::DEPTH_FORMAT,
+                            depth_write_enabled: Some(true),
+                            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                            stencil: wgpu::StencilState::default(),
+                            bias: wgpu::DepthBiasState::default(),
+                        }),
+                        multisample: wgpu::MultisampleState::default(),
+                        fragment: None,
+                        multiview_mask: None,
+                        cache: None,
+                    },
+                ))
+            } else {
+                None
+            };
+
+        if let Some(err) = scope_guard.pop().await {
+            let msg = err.to_string();
+            let line = parse_wgsl_error_line(&msg);
+            return Err(GpuJsError::ShaderCompilationError { message: msg, line });
+        }
+
+        let custom_uniform_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpujs.custom_material_uniform_buf"),
+            size: std::mem::size_of::<CustomUniformBlock>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&custom_uniform_buf, 0, bytemuck::bytes_of(&desc.uniforms));
+
+        let (pbr_uniform_buf, bind_group) = match desc.mode {
+            CustomMaterialMode::Raw => {
+                let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("gpujs.custom_raw_bg"),
+                    layout: &self.group1_custom_raw_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: custom_uniform_buf.as_entire_binding(),
+                    }],
+                });
+                (None, bg)
+            }
+            CustomMaterialMode::PbrHook => {
+                let pbr_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("gpujs.custom_pbr_hook_base_uniform"),
+                    size: std::mem::size_of::<PbrMaterialUniformGpu>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                let u = desc.base_pbr.to_uniform();
+                self.queue.write_buffer(&pbr_buf, 0, bytemuck::bytes_of(&u));
+                let bg = MaterialRecord::build_pbr_hook_bind_group(
+                    &self.device,
+                    &self.group1_pbr_hook_layout,
+                    &self.textures,
+                    &pbr_buf,
+                    &custom_uniform_buf,
+                    &desc.base_pbr,
+                );
+                (Some(pbr_buf), bg)
+            }
+        };
+
+        let shadow_custom_bind_group = if shadow_pipeline.is_some() {
+            Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("gpujs.custom_shadow_uniform_bg"),
+                layout: &self.shadow_system.custom_shadow_group2_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: custom_uniform_buf.as_entire_binding(),
+                }],
+            }))
+        } else {
+            None
+        };
+
+        let key = self.materials.insert(MaterialRecord::Custom {
+            mode: desc.mode,
+            alpha_mode: desc.base_pbr.alpha_mode,
+            cull_mode: desc.base_pbr.cull_mode,
+            uniforms: desc.uniforms,
+            custom_uniform_buf,
+            pbr_uniform_buf,
+            bind_group,
+            shadow_custom_bind_group,
+            pipeline_1x,
+            pipeline_4x,
+            shadow_pipeline,
+        });
+        Ok(key)
+    }
+
+    /// Async custom material creation that also registers `client_id` in `self.id_table.materials`.
+    pub async fn create_custom_material_with_client_id_async(
+        &mut self,
+        client_id: u32,
+        desc: CustomShaderDesc,
+    ) -> GpuJsResult<MaterialKey> {
+        let key = self.create_custom_material_async(desc).await?;
+        self.id_table.materials.insert(client_id, key);
+        Ok(key)
+    }
+
+    /// Updates one 16-byte `vec4<f32>` uniform slot on an existing `CustomShaderMaterial`.
+    pub fn update_custom_uniform(
+        &mut self,
+        key: MaterialKey,
+        slot: usize,
+        value: [f32; 4],
+    ) -> GpuJsResult<()> {
+        let rec = self
+            .materials
+            .get_mut(key)
+            .ok_or(GpuJsError::InvalidHandle {
+                kind: "custom_material",
+                id: 0,
+            })?;
+        match rec {
+            MaterialRecord::Custom {
+                uniforms,
+                custom_uniform_buf,
+                ..
+            } => {
+                uniforms.set_slot(slot, value);
+                self.queue
+                    .write_buffer(custom_uniform_buf, 0, bytemuck::bytes_of(uniforms));
+                Ok(())
+            }
+            _ => Err(GpuJsError::InvalidHandle {
+                kind: "custom_material",
+                id: 0,
+            }),
+        }
+    }
+
+    /// Encodes and submits an on-demand GPU ID-Buffer picking pass for the clamped viewport
+    /// rectangle `(rx, ry, rw, rh)`, returning `(staging_buffer, bytes_per_row, inv_view_proj)`.
+    ///
+    /// Shared by both synchronous Native tests (`pick_pixel_sync` / `pick_rect_sync`) and
+    /// asynchronous browser WASM `pick_async` / `pick_rect_async`.
+    pub fn encode_picking_pass(
+        &mut self,
+        camera_key: CameraKey,
+        rect: (u32, u32, u32, u32),
+        time_sec: f32,
+    ) -> GpuJsResult<(wgpu::Buffer, u32, Mat4)> {
+        let (rx, ry, rw, rh) = rect;
+        self.scene.update_world_matrices();
+
+        let camera = *self
+            .scene
+            .cameras
+            .get(camera_key)
+            .ok_or(GpuJsError::InvalidHandle {
+                kind: "camera",
+                id: 0,
+            })?;
+
+        let view = camera.view_matrix();
+        let proj = camera.proj_matrix();
+        let view_proj = proj * view;
+        let inv_view_proj = view_proj.inverse();
+        let (near, far) = camera.near_far();
+        let frustum = extract_frustum_planes_reverse_z(view_proj);
+
+        let frame_uniform = FrameUniformGpu {
+            view: view.to_cols_array_2d(),
+            proj: proj.to_cols_array_2d(),
+            view_proj: view_proj.to_cols_array_2d(),
+            inv_view_proj: inv_view_proj.to_cols_array_2d(),
+            camera_pos: [camera.position.x, camera.position.y, camera.position.z, near],
+            viewport_time: [self.width as f32, self.height as f32, time_sec, far],
+            frustum_planes: frustum.map(|v| v.to_array()),
+        };
+        self.queue
+            .write_buffer(&self.frame_uniform_buf, 0, bytemuck::bytes_of(&frame_uniform));
+
+        let visible_meshes = self.scene.visible_meshes_for_camera(camera_key);
+        let mut mesh_draws: Vec<(GeometrySlice, u32)> = Vec::with_capacity(visible_meshes.len());
+        let mut gpu_objects: Vec<ObjectGpuData> = Vec::with_capacity(visible_meshes.len());
+        let mut visible_indices: Vec<u32> = Vec::with_capacity(visible_meshes.len());
+
+        for item in &visible_meshes {
+            let Some(&geo) = self.geometries.get(item.mesh.geometry) else {
+                continue;
+            };
+            let idx = gpu_objects.len() as u32;
+            gpu_objects.push(ObjectGpuData {
+                model: item.world_matrix.to_cols_array_2d(),
+                normal_matrix: item.normal_matrix.to_cols_array_2d(),
+                base_color: [1.0; 4],
+                user_data: [0.0; 4],
+                ids: [item.client_id, 0, 0, 0],
+            });
+            visible_indices.push(idx);
+            mesh_draws.push((geo, idx));
+        }
+
+        if !gpu_objects.is_empty() {
+            if gpu_objects.len() > self.object_storage_capacity {
+                let mut new_cap = self.object_storage_capacity.max(1);
+                while new_cap < gpu_objects.len() {
+                    new_cap *= 2;
+                }
+                let (obj_buf, idx_buf, bg) =
+                    Self::create_object_buffers(&self.device, &self.group2_layout, new_cap);
+                self.object_storage_buf = obj_buf;
+                self.visible_indices_buf = idx_buf;
+                self.group2_bind_group = bg;
+                self.object_storage_capacity = new_cap;
+            }
+            self.queue.write_buffer(
+                &self.object_storage_buf,
+                0,
+                bytemuck::cast_slice(&gpu_objects),
+            );
+            self.queue.write_buffer(
+                &self.visible_indices_buf,
+                0,
+                bytemuck::cast_slice(&visible_indices),
+            );
+        }
+
+        let active_pools: Vec<InstancedPoolKey> = self
+            .instanced_pools
+            .iter()
+            .filter_map(|(pk, p)| {
+                if p.visible && p.active_count > 0 && (p.layers & camera.layers) != 0 {
+                    Some(pk)
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        self.picking_system
+            .ensure_targets(&self.device, self.width, self.height);
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("gpujs.picking_encoder"),
+            });
+
+        // Ensure culled visible indices are up-to-date for all active InstancedPools.
+        for &pk in &active_pools {
+            if let Some(pool) = self.instanced_pools.get_mut(pk)
+                && let Some(geo_slice) = self.geometries.get(pool.geometry)
+            {
+                self.culling_system.prepare_and_dispatch(
+                    &self.queue,
+                    &mut encoder,
+                    pool,
+                    geo_slice,
+                    &frustum,
+                );
+            }
+        }
+
+        let (id_tex, id_view, _depth_tex, depth_view) = self
+            .picking_system
+            .targets()
+            .ok_or_else(|| GpuJsError::OutOfBounds("Viewport is 0x0".into()))?;
+
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gpujs.picking_id_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: id_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+
+            pass.set_pipeline(&self.picking_system.pipeline);
+            pass.set_bind_group(0, &self.group0_bind_group, &[]);
+            pass.set_vertex_buffer(0, self.mega_buffer.vertex_buffer().slice(..));
+            pass.set_index_buffer(
+                self.mega_buffer.index_buffer().slice(..),
+                wgpu::IndexFormat::Uint32,
+            );
+
+            if !mesh_draws.is_empty() {
+                pass.set_bind_group(1, &self.group2_bind_group, &[]);
+                for &(slice, obj_idx) in &mesh_draws {
+                    pass.draw_indexed(
+                        slice.first_index..(slice.first_index + slice.index_count),
+                        slice.base_vertex,
+                        obj_idx..(obj_idx + 1),
+                    );
+                }
+            }
+
+            for &pk in &active_pools {
+                if let Some(pool) = self.instanced_pools.get(pk) {
+                    pass.set_bind_group(1, &pool.render_group2_bind_group, &[]);
+                    pass.draw_indexed_indirect(&pool.indirect_args_buf, 0);
+                }
+            }
+        }
+
+        let bpr = aligned_bytes_per_row(rw, PICK_BYTES_PER_PIXEL);
+        let staging_size = (bpr as u64) * (rh as u64);
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpujs.picking_staging_readback"),
+            size: staging_size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: id_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: rx, y: ry, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bpr),
+                    rows_per_image: Some(rh),
+                },
+            },
+            wgpu::Extent3d {
+                width: rw,
+                height: rh,
+                depth_or_array_layers: 1,
+            },
+        );
+
+        self.queue.submit(std::iter::once(encoder.finish()));
+        for &pk in &active_pools {
+            if let Some(pool) = self.instanced_pools.get_mut(pk) {
+                CullingSystem::schedule_readback_map(pool);
+            }
+        }
+        Ok((staging, bpr, inv_view_proj))
+    }
+
+    /// Synchronous single-pixel GPU picking helper for Native tests & desktop apps (`FR-002`).
+    pub fn pick_pixel_sync(
+        &mut self,
+        camera_key: CameraKey,
+        x: u32,
+        y: u32,
+        time_sec: f32,
+    ) -> GpuJsResult<Option<GpuPickHit>> {
+        let Some(rect) = clamp_pick_rect(x, y, 1, 1, self.width, self.height) else {
+            return Ok(None);
+        };
+        let (staging, _bpr, inv_vp) = self.encode_picking_pass(camera_key, rect, time_sec)?;
+        let slice = staging.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        rx.recv()
+            .map_err(|e| GpuJsError::DeviceLost(e.to_string()))?
+            .map_err(|e| GpuJsError::DeviceLost(format!("{e:?}")))?;
+
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| GpuJsError::DeviceLost(format!("{e:?}")))?;
+        let node_id = u32::from_le_bytes(data[0..4].try_into().unwrap());
+        let instance_id = u32::from_le_bytes(data[4..8].try_into().unwrap());
+        let depth_bits = u32::from_le_bytes(data[8..12].try_into().unwrap());
+        drop(data);
+        staging.unmap();
+
+        if node_id == 0 {
+            return Ok(None);
+        }
+        let depth_z = f32::from_bits(depth_bits);
+        let world_position =
+            reconstruct_world_position(x, y, self.width, self.height, depth_z, inv_vp);
+        Ok(Some(GpuPickHit {
+            node_id,
+            instance_id,
+            world_position,
+        }))
+    }
+
+    /// Synchronous marquee GPU picking helper returning deduplicated `(node_id, instance_id)` hits (`FR-002`).
+    pub fn pick_rect_sync(
+        &mut self,
+        camera_key: CameraKey,
+        x: u32,
+        y: u32,
+        w: u32,
+        h: u32,
+        time_sec: f32,
+    ) -> GpuJsResult<Vec<GpuPickId>> {
+        let Some(rect) = clamp_pick_rect(x, y, w, h, self.width, self.height) else {
+            return Ok(Vec::new());
+        };
+        let (_, _, rw, rh) = rect;
+        let (staging, bpr, _) = self.encode_picking_pass(camera_key, rect, time_sec)?;
+        let slice = staging.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        rx.recv()
+            .map_err(|e| GpuJsError::DeviceLost(e.to_string()))?
+            .map_err(|e| GpuJsError::DeviceLost(format!("{e:?}")))?;
+
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| GpuJsError::DeviceLost(format!("{e:?}")))?;
+        let ids =
+            extract_unique_ids_from_padded_rows(&data, rw, rh, bpr, PICK_BYTES_PER_PIXEL);
+        drop(data);
+        staging.unmap();
+        Ok(ids)
     }
 
     /// Creates a 2D `RGBA8` GPU texture (sRGB or linear) with optional GPU-generated mipmap chain.
@@ -988,10 +1657,12 @@ impl Engine {
                 }
                 Ok(())
             }
-            MaterialRecord::Basic(_) => Err(GpuJsError::InvalidHandle {
-                kind: "pbr_material",
-                id: 0,
-            }),
+            MaterialRecord::Basic(_) | MaterialRecord::Custom { .. } => {
+                Err(GpuJsError::InvalidHandle {
+                    kind: "pbr_material",
+                    id: 0,
+                })
+            }
         }
     }
 
@@ -1119,6 +1790,7 @@ impl Engine {
                 DecodedCommand::DestroyGeometry { geo_id } => {
                     if let Some(key) = self.id_table.geometries.remove(&geo_id) {
                         self.geometries.remove(key);
+                        self.bvh_cache.remove_geometry(key);
                     }
                 }
                 DecodedCommand::AttachMesh {
@@ -1170,6 +1842,15 @@ impl Engine {
                 DecodedCommand::DestroyMaterial { mat_id } => {
                     if let Some(key) = self.id_table.materials.remove(&mat_id) {
                         self.materials.remove(key);
+                    }
+                }
+                DecodedCommand::UpdateCustomUniform {
+                    mat_id,
+                    slot,
+                    value,
+                } => {
+                    if let Some(&key) = self.id_table.materials.get(&mat_id) {
+                        let _ = self.update_custom_uniform(key, slot as usize, value);
                     }
                 }
                 DecodedCommand::CreateLight {
@@ -1571,7 +2252,7 @@ impl Engine {
                 u32::from(item.mesh.cast_shadow) | (u32::from(item.mesh.receive_shadow) << 1);
             let instance_color = match mat {
                 MaterialRecord::Basic(b) => b.base_color.to_array(),
-                MaterialRecord::Pbr { .. } => [1.0, 1.0, 1.0, 1.0],
+                MaterialRecord::Pbr { .. } | MaterialRecord::Custom { .. } => [1.0, 1.0, 1.0, 1.0],
             };
             gpu_objects.push(ObjectGpuData {
                 model: item.world_matrix.to_cols_array_2d(),
@@ -1648,14 +2329,16 @@ impl Engine {
             );
         }
 
-        // Pre-warm `pipeline_cache` before borrowing it immutably inside the render pass.
+        // Pre-warm `pipeline_cache` for non-custom standard meshes before borrowing immutably.
         for d in opaque_draws.iter().chain(transparent_draws.iter()) {
-            let _ = self.get_or_create_pipeline(
-                d.pipeline_key.is_pbr,
-                d.pipeline_key.alpha_mode,
-                d.pipeline_key.cull_mode,
-                cfg.msaa_samples,
-            );
+            if !self.materials[d.mat_key].is_custom() {
+                let _ = self.get_or_create_pipeline(
+                    d.pipeline_key.is_pbr,
+                    d.pipeline_key.alpha_mode,
+                    d.pipeline_key.cull_mode,
+                    cfg.msaa_samples,
+                );
+            }
         }
 
         // Collect active visible InstancedPools matching camera layers.
@@ -1687,13 +2370,15 @@ impl Engine {
                 pool.cast_shadow && alpha_mode != AlphaMode::Blend,
             ));
         }
-        for &(_, pkey, _, _, _) in &active_pool_keys {
-            let _ = self.get_or_create_pipeline(
-                pkey.is_pbr,
-                pkey.alpha_mode,
-                pkey.cull_mode,
-                cfg.msaa_samples,
-            );
+        for &(_, pkey, mat_key, _, _) in &active_pool_keys {
+            if !self.materials[mat_key].is_custom() {
+                let _ = self.get_or_create_pipeline(
+                    pkey.is_pbr,
+                    pkey.alpha_mode,
+                    pkey.cull_mode,
+                    cfg.msaa_samples,
+                );
+            }
         }
 
         // Resolve culling frustum (active camera vs frozen debug frustum).
@@ -1811,15 +2496,32 @@ impl Engine {
                     wgpu::IndexFormat::Uint32,
                 );
 
-                // Standard shadow-casting meshes.
-                let mut bound_standard = false;
+                // Standard shadow-casting meshes (supports displaced PBR-Hook shadow pipelines).
+                let mut using_default_shadow = false;
                 for item in ctx.opaque_draws {
                     if !item.cast_shadow {
                         continue;
                     }
-                    if !bound_standard {
+                    if let MaterialRecord::Custom {
+                        shadow_pipeline: Some(custom_sp),
+                        shadow_custom_bind_group: Some(custom_bg),
+                        ..
+                    } = &ctx.materials[item.mat_key]
+                    {
+                        pass.set_pipeline(custom_sp);
+                        pass.set_bind_group(
+                            0,
+                            &ctx.shadow_system.depth_frame_group0_bind_group,
+                            &[],
+                        );
                         pass.set_bind_group(1, ctx.group2_bind_group, &[]);
-                        bound_standard = true;
+                        pass.set_bind_group(2, custom_bg, &[]);
+                        using_default_shadow = false;
+                    } else if !using_default_shadow {
+                        pass.set_pipeline(&ctx.shadow_system.opaque_pipeline);
+                        pass.set_bind_group(0, &ctx.shadow_system.depth_group0_bind_group, &[]);
+                        pass.set_bind_group(1, ctx.group2_bind_group, &[]);
+                        using_default_shadow = true;
                     }
                     pass.draw_indexed(
                         item.slice.first_index..(item.slice.first_index + item.slice.index_count),
@@ -1829,12 +2531,38 @@ impl Engine {
                 }
 
                 // GPU-driven shadow-casting InstancedPools.
-                for &(pk, _, _, _, cast_shadow) in ctx.active_pool_keys {
+                for &(pk, _, mat_key, _, cast_shadow) in ctx.active_pool_keys {
                     if !cast_shadow {
                         continue;
                     }
                     if let Some(pool) = ctx.instanced_pools.get(pk) {
-                        pass.set_bind_group(1, &pool.render_group2_bind_group, &[]);
+                        if let MaterialRecord::Custom {
+                            shadow_pipeline: Some(custom_sp),
+                            shadow_custom_bind_group: Some(custom_bg),
+                            ..
+                        } = &ctx.materials[mat_key]
+                        {
+                            pass.set_pipeline(custom_sp);
+                            pass.set_bind_group(
+                                0,
+                                &ctx.shadow_system.depth_frame_group0_bind_group,
+                                &[],
+                            );
+                            pass.set_bind_group(1, &pool.render_group2_bind_group, &[]);
+                            pass.set_bind_group(2, custom_bg, &[]);
+                            using_default_shadow = false;
+                        } else {
+                            if !using_default_shadow {
+                                pass.set_pipeline(&ctx.shadow_system.opaque_pipeline);
+                                pass.set_bind_group(
+                                    0,
+                                    &ctx.shadow_system.depth_group0_bind_group,
+                                    &[],
+                                );
+                                using_default_shadow = true;
+                            }
+                            pass.set_bind_group(1, &pool.render_group2_bind_group, &[]);
+                        }
                         pass.draw_indexed_indirect(&pool.shadow_indirect_args_buf, 0);
                     }
                 }
@@ -1952,20 +2680,46 @@ impl Engine {
                     let mut active_pipe: Option<PipelineKey> = None;
                     let mut active_mat: Option<MaterialKey> = None;
                     for item in items {
-                        if active_pipe != Some(item.pipeline_key) {
-                            pass.set_pipeline(&ctx.pipeline_cache[&item.pipeline_key]);
-                            active_pipe = Some(item.pipeline_key);
-                        }
-                        if active_mat != Some(item.mat_key) {
-                            match &ctx.materials[item.mat_key] {
-                                MaterialRecord::Basic(_) => {
-                                    pass.set_bind_group(1, ctx.group1_empty_bind_group, &[]);
+                        let mat = &ctx.materials[item.mat_key];
+                        match mat {
+                            MaterialRecord::Custom {
+                                bind_group,
+                                pipeline_1x,
+                                pipeline_4x,
+                                ..
+                            } => {
+                                let pipe = if ctx.cfg.msaa_samples >= 4 {
+                                    pipeline_4x
+                                } else {
+                                    pipeline_1x
+                                };
+                                pass.set_pipeline(pipe);
+                                pass.set_bind_group(1, bind_group, &[]);
+                                active_pipe = None;
+                                active_mat = Some(item.mat_key);
+                            }
+                            MaterialRecord::Basic(_) | MaterialRecord::Pbr { .. } => {
+                                if active_pipe != Some(item.pipeline_key) {
+                                    pass.set_pipeline(&ctx.pipeline_cache[&item.pipeline_key]);
+                                    active_pipe = Some(item.pipeline_key);
                                 }
-                                MaterialRecord::Pbr { bind_group, .. } => {
-                                    pass.set_bind_group(1, bind_group, &[]);
+                                if active_mat != Some(item.mat_key) {
+                                    match mat {
+                                        MaterialRecord::Basic(_) => {
+                                            pass.set_bind_group(
+                                                1,
+                                                ctx.group1_empty_bind_group,
+                                                &[],
+                                            );
+                                        }
+                                        MaterialRecord::Pbr { bind_group, .. } => {
+                                            pass.set_bind_group(1, bind_group, &[]);
+                                        }
+                                        MaterialRecord::Custom { .. } => unreachable!(),
+                                    }
+                                    active_mat = Some(item.mat_key);
                                 }
                             }
-                            active_mat = Some(item.mat_key);
                         }
                         pass.draw_indexed(
                             item.slice.first_index..(item.slice.first_index + item.slice.index_count),
@@ -1986,12 +2740,27 @@ impl Engine {
                         let Some(pool) = ctx.instanced_pools.get(pk) else {
                             continue;
                         };
-                        pass.set_pipeline(&ctx.pipeline_cache[&pkey]);
                         match &ctx.materials[mat_key] {
                             MaterialRecord::Basic(_) => {
+                                pass.set_pipeline(&ctx.pipeline_cache[&pkey]);
                                 pass.set_bind_group(1, ctx.group1_empty_bind_group, &[]);
                             }
                             MaterialRecord::Pbr { bind_group, .. } => {
+                                pass.set_pipeline(&ctx.pipeline_cache[&pkey]);
+                                pass.set_bind_group(1, bind_group, &[]);
+                            }
+                            MaterialRecord::Custom {
+                                bind_group,
+                                pipeline_1x,
+                                pipeline_4x,
+                                ..
+                            } => {
+                                let pipe = if ctx.cfg.msaa_samples >= 4 {
+                                    pipeline_4x
+                                } else {
+                                    pipeline_1x
+                                };
+                                pass.set_pipeline(pipe);
                                 pass.set_bind_group(1, bind_group, &[]);
                             }
                         }

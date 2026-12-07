@@ -1,3 +1,4 @@
+import { CustomShaderMaterial } from './custom-shader-material.js';
 import { Texture } from '../texture/index.js';
 
 /** Face culling mode applied during rasterization (`'back'` default, `'front'`, or `'none'` for double-sided). */
@@ -281,4 +282,11 @@ export class PbrMaterial {
 }
 
 /** Union of all supported material types accepted by {@link Mesh} and {@link InstancedPool}. */
-export type Material = BasicMaterial | PbrMaterial;
+export type Material = BasicMaterial | PbrMaterial | CustomShaderMaterial;
+
+export {
+  CustomShaderMaterial,
+  type CustomShaderMaterialOptions,
+  type CustomShaderMode,
+  type CustomUniformValue,
+} from './custom-shader-material.js';

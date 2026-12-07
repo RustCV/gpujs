@@ -11,7 +11,34 @@
 //!   z-fighting across extreme near/far ratios (e.g., `0.05` to `50_000.0` or infinity).
 //! - **Matrices**: Column-major `glam::Mat4`, directly compatible with WGSL `mat4x4<f32>`.
 
+pub mod bvh;
+
 use glam::{Mat4, Vec3, Vec4};
+
+/// World- or local-space 3D ray defined by an origin and a normalized direction vector.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct Ray {
+    /// Ray origin point.
+    pub origin: Vec3,
+    /// Unit-length ray direction.
+    pub direction: Vec3,
+}
+
+impl Ray {
+    /// Creates a ray, normalizing `direction` (falling back to `-Z` if degenerate).
+    pub fn new(origin: Vec3, direction: Vec3) -> Self {
+        Self {
+            origin,
+            direction: direction.normalize_or(Vec3::NEG_Z),
+        }
+    }
+
+    /// Evaluates the point along the ray at parameter `t`: `origin + direction * t`.
+    #[inline]
+    pub fn at(&self, t: f32) -> Vec3 {
+        self.origin + self.direction * t
+    }
+}
 
 /// Builds a Right-Handed Y-up view matrix looking from `eye` toward `target` with reference `up`.
 ///

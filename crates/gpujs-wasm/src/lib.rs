@@ -20,7 +20,17 @@
 
 #![cfg(target_arch = "wasm32")]
 
-use gpujs_core::resource::TextureColorSpace;
+use glam::{Vec3, Vec4};
+use gpujs_core::math::Ray;
+use gpujs_core::renderer::picking::{
+    PICK_BYTES_PER_PIXEL, clamp_pick_rect, extract_unique_ids_from_padded_rows,
+    reconstruct_world_position,
+};
+use gpujs_core::resource::custom_material::{
+    CustomMaterialMode, CustomShaderDesc, CustomUniformBlock,
+};
+use gpujs_core::resource::{AlphaMode, CullMode, PbrMaterialDesc, TextureColorSpace};
+use gpujs_core::scene::raycast::RaycastOptions;
 use gpujs_core::{Engine, GpuJsError};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -66,6 +76,54 @@ struct JsFrameStats {
     visible_instances: u32,
     culled_ratio: f32,
     draw_calls: u32,
+}
+
+/// Serializable CPU BVH raycast intersection returned by `WasmEngine::raycast_sync`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsRaycastHit {
+    node_id: u32,
+    distance: f32,
+    point: [f32; 3],
+    normal: [f32; 3],
+    uv: [f32; 2],
+    triangle_index: u32,
+}
+
+/// Serializable single-pixel GPU pick hit returned by `WasmEngine::pick_async`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsPickHit {
+    node_id: u32,
+    instance_id: u32,
+    world_position: [f32; 3],
+}
+
+/// Serializable marquee GPU pick ID pair returned by `WasmEngine::pick_rect_async`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsPickId {
+    node_id: u32,
+    instance_id: u32,
+}
+
+/// Maps a `wgpu::Buffer` asynchronously on WASM without requiring `futures-channel` or blocking.
+async fn map_buffer_read_async(buffer: &wgpu::Buffer) -> Result<(), GpuJsError> {
+    let slice = buffer.slice(..);
+    let promise = js_sys::Promise::new(&mut |resolve, reject| {
+        slice.map_async(wgpu::MapMode::Read, move |res| match res {
+            Ok(()) => {
+                let _ = resolve.call0(&JsValue::UNDEFINED);
+            }
+            Err(e) => {
+                let _ = reject.call1(&JsValue::UNDEFINED, &JsValue::from_str(&format!("{e:?}")));
+            }
+        });
+    });
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map(|_| ())
+        .map_err(|e| GpuJsError::DeviceLost(format!("pick buffer map_async failed: {e:?}")))
 }
 
 /// WebAssembly engine wrapper exposed to the TypeScript SDK (`packages/gpujs`).
@@ -362,6 +420,233 @@ impl WasmEngine {
             draw_calls: stats.draw_calls,
         };
         serde_wasm_bindgen::to_value(&js_stats).unwrap_or(JsValue::NULL)
+    }
+
+    /// Performs synchronous world-space CPU BVH raycasting across the active scene (`FR-001`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn raycast_sync(
+        &mut self,
+        ox: f32,
+        oy: f32,
+        oz: f32,
+        dx: f32,
+        dy: f32,
+        dz: f32,
+        layers: u32,
+        max_distance: f32,
+        include_hidden: bool,
+    ) -> JsValue {
+        let Some(engine) = &mut self.engine else {
+            return serde_wasm_bindgen::to_value(&Vec::<JsRaycastHit>::new())
+                .unwrap_or(JsValue::NULL);
+        };
+        let ray = Ray::new(Vec3::new(ox, oy, oz), Vec3::new(dx, dy, dz));
+        let hits: Vec<JsRaycastHit> = engine
+            .raycast(
+                ray,
+                RaycastOptions {
+                    layers,
+                    max_distance,
+                    include_hidden,
+                },
+            )
+            .into_iter()
+            .map(|h| JsRaycastHit {
+                node_id: h.node_id,
+                distance: h.distance,
+                point: h.point.to_array(),
+                normal: h.normal.to_array(),
+                uv: h.uv.to_array(),
+                triangle_index: h.triangle_index,
+            })
+            .collect();
+        serde_wasm_bindgen::to_value(&hits).unwrap_or(JsValue::NULL)
+    }
+
+    /// Encodes a `1×1` GPU ID-Buffer pick synchronously (releasing `&mut self` immediately so
+    /// `requestAnimationFrame` never suffers RefCell borrow aliasing) and returns a JS `Promise`
+    /// resolving to `null` or `{ nodeId, instanceId, worldPosition }`.
+    pub fn pick_async(
+        &mut self,
+        camera_client_id: u32,
+        x: u32,
+        y: u32,
+        time_sec: f32,
+    ) -> js_sys::Promise {
+        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, glam::Mat4)>, GpuJsError> {
+            let engine = self.engine.as_mut().ok_or(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            })?;
+            let (w, h) = engine.dimensions();
+            let Some(rect) = clamp_pick_rect(x, y, 1, 1, w, h) else {
+                return Ok(None);
+            };
+            let &cam_key =
+                engine
+                    .id_table
+                    .cameras
+                    .get(&camera_client_id)
+                    .ok_or(GpuJsError::InvalidHandle {
+                        kind: "camera",
+                        id: camera_client_id,
+                    })?;
+            let (staging, _bpr, inv_vp) = engine.encode_picking_pass(cam_key, rect, time_sec)?;
+            Ok(Some((staging, w, h, inv_vp)))
+        })();
+
+        wasm_bindgen_futures::future_to_promise(async move {
+            let Some((staging, w, h, inv_vp)) = prep.map_err(to_js_error)? else {
+                return Ok(JsValue::NULL);
+            };
+            map_buffer_read_async(&staging).await.map_err(to_js_error)?;
+            let slice = staging.slice(..);
+            let data = slice
+                .get_mapped_range()
+                .map_err(|e| to_js_error(GpuJsError::DeviceLost(format!("{e:?}"))))?;
+            let node_id = u32::from_le_bytes(data[0..4].try_into().unwrap());
+            let instance_id = u32::from_le_bytes(data[4..8].try_into().unwrap());
+            let depth_bits = u32::from_le_bytes(data[8..12].try_into().unwrap());
+            drop(data);
+            staging.unmap();
+
+            if node_id == 0 {
+                return Ok(JsValue::NULL);
+            }
+            let world_pos =
+                reconstruct_world_position(x, y, w, h, f32::from_bits(depth_bits), inv_vp);
+            let hit = JsPickHit {
+                node_id,
+                instance_id,
+                world_position: world_pos.to_array(),
+            };
+            Ok(serde_wasm_bindgen::to_value(&hit).unwrap_or(JsValue::NULL))
+        })
+    }
+
+    /// Encodes a marquee `w × h` GPU ID-Buffer pick synchronously and returns a JS `Promise`
+    /// resolving to deduplicated `{ nodeId, instanceId }[]` hits.
+    pub fn pick_rect_async(
+        &mut self,
+        camera_client_id: u32,
+        x: u32,
+        y: u32,
+        w: u32,
+        h: u32,
+        time_sec: f32,
+    ) -> js_sys::Promise {
+        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, u32)>, GpuJsError> {
+            let engine = self.engine.as_mut().ok_or(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            })?;
+            let (vw, vh) = engine.dimensions();
+            let Some(rect) = clamp_pick_rect(x, y, w, h, vw, vh) else {
+                return Ok(None);
+            };
+            let (_, _, rw, rh) = rect;
+            let &cam_key =
+                engine
+                    .id_table
+                    .cameras
+                    .get(&camera_client_id)
+                    .ok_or(GpuJsError::InvalidHandle {
+                        kind: "camera",
+                        id: camera_client_id,
+                    })?;
+            let (staging, bpr, _) = engine.encode_picking_pass(cam_key, rect, time_sec)?;
+            Ok(Some((staging, rw, rh, bpr)))
+        })();
+
+        wasm_bindgen_futures::future_to_promise(async move {
+            let Some((staging, rw, rh, bpr)) = prep.map_err(to_js_error)? else {
+                return Ok(
+                    serde_wasm_bindgen::to_value(&Vec::<JsPickId>::new()).unwrap_or(JsValue::NULL),
+                );
+            };
+            map_buffer_read_async(&staging).await.map_err(to_js_error)?;
+            let slice = staging.slice(..);
+            let data = slice
+                .get_mapped_range()
+                .map_err(|e| to_js_error(GpuJsError::DeviceLost(format!("{e:?}"))))?;
+            let ids: Vec<JsPickId> =
+                extract_unique_ids_from_padded_rows(&data, rw, rh, bpr, PICK_BYTES_PER_PIXEL)
+                    .into_iter()
+                    .map(|p| JsPickId {
+                        node_id: p.node_id,
+                        instance_id: p.instance_id,
+                    })
+                    .collect();
+            drop(data);
+            staging.unmap();
+            Ok(serde_wasm_bindgen::to_value(&ids).unwrap_or(JsValue::NULL))
+        })
+    }
+
+    /// Asynchronously compiles and registers a Dual-Mode `CustomShaderMaterial` (`Raw` or `PbrHook`)
+    /// inside a non-destructive `wgpu` validation error scope (`FR-003`, `FR-004`).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_custom_material_async(
+        &mut self,
+        mat_id: u32,
+        mode: u32,
+        vertex_wgsl: String,
+        fragment_wgsl: String,
+        base_color: Vec<f32>,
+        metallic: f32,
+        roughness: f32,
+        alpha_mode: u32,
+        cull_mode: u32,
+        uniforms_f32: Vec<f32>,
+    ) -> Result<(), JsValue> {
+        let engine = self.engine.as_mut().ok_or_else(|| {
+            to_js_error(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            })
+        })?;
+
+        let mut uniforms = CustomUniformBlock::default();
+        for slot in 0..16 {
+            let base = slot * 4;
+            if base + 3 < uniforms_f32.len() {
+                uniforms.set_slot(
+                    slot,
+                    [
+                        uniforms_f32[base],
+                        uniforms_f32[base + 1],
+                        uniforms_f32[base + 2],
+                        uniforms_f32[base + 3],
+                    ],
+                );
+            }
+        }
+        let bc = if base_color.len() >= 4 {
+            Vec4::new(base_color[0], base_color[1], base_color[2], base_color[3])
+        } else {
+            Vec4::ONE
+        };
+
+        let desc = CustomShaderDesc {
+            mode: CustomMaterialMode::from_u32(mode),
+            vertex_wgsl,
+            fragment_wgsl,
+            base_pbr: PbrMaterialDesc {
+                base_color: bc,
+                metallic,
+                roughness,
+                alpha_mode: AlphaMode::from_u32(alpha_mode),
+                cull_mode: CullMode::from_u32(cull_mode),
+                ..Default::default()
+            },
+            uniforms,
+        };
+
+        engine
+            .create_custom_material_with_client_id_async(mat_id, desc)
+            .await
+            .map(|_| ())
+            .map_err(to_js_error)
     }
 
     /// Returns the raw byte offset in WASM linear memory of `pool_id`'s `transforms: Vec<f32>`

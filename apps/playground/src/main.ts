@@ -1,12 +1,16 @@
 /**
- * Interactive Playground entry point orchestrating all four `gpujs` showcase demos:
+ * Interactive Playground entry point orchestrating all `gpujs` showcase demos:
  * 1. **Demo 0 — Reverse-Z Hierarchy**: Parent-child transform propagation across a `0.05..50,000` depth range.
  * 2. **Demo 1 — PBR, HDR IBL & glTF 2.0**: 4×5 metallic/roughness sphere grid, live environment controls,
- *    and drag-and-drop / one-click `.glb` and `.hdr` loading directly in Rust.
+ *    `OrbitControls`, and drag-and-drop / one-click `.glb` and `.hdr` loading directly in Rust.
  * 3. **Demo 2 — 100k Dynamic PBR Instancing**: Zero-copy WASM TRS updates, GPU frustum culling telemetry,
  *    Freeze-Frustum visual inspection, and live `reserve()` capacity doubling stress test.
  * 4. **Demo 3 — Benchmark Arena**: Apples-to-apples FPS, 1% low FPS, CPU frame time, and live sparkline
  *    comparison between `gpujs` (WebGPU), Three.js (WebGL), and Three.js (WebGPU).
+ * 5. **Demo 4 — Dual Picking (100k GPU + BVH)**: O(1) GPU ID-Buffer click `pick()`, Shift+Drag `pickRect()`
+ *    marquee selection on 100k cubes, and CPU SAH BVH `scene.raycast()` surface normal indicator.
+ * 6. **Demo 5 — Custom WGSL (Raw + PBR Hook)**: Raw WGSL Fresnel hologram, PBR-Hook animated vertex wave
+ *    with displaced Reverse-Z PCF shadows, and non-destructive `SHADER_COMPILATION_ERROR` recovery.
  */
 import {
   BasicMaterial,
@@ -15,6 +19,7 @@ import {
   GpuJsError,
   Mesh,
   ObjectNode,
+  OrbitControls,
   PbrMaterial,
   PerspectiveCamera,
   PlaneGeometry,
@@ -27,7 +32,9 @@ import {
   WebGPURenderer,
 } from 'gpujs';
 
+import { createCustomWgslDemo } from './demos/custom-wgsl-demo.js';
 import { createInstancing100kDemo } from './demos/instancing-100k.js';
+import { createPickingDemo } from './demos/picking-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
 
 /** Reference Khronos glTF 2.0 PBR model used for the one-click "Load DamagedHelmet" button. */
@@ -38,10 +45,13 @@ const HELMET_URL =
 async function bootstrap() {
   const gpuCanvas = document.getElementById('canvas') as HTMLCanvasElement;
   const threeHost = document.getElementById('three-host') as HTMLDivElement;
+  const marqueeBox = document.getElementById('marquee-box') as HTMLDivElement;
   const statsEl = document.getElementById('stats')!;
   const statusHint = document.getElementById('status-hint')!;
   const telemetryBox = document.getElementById('telemetry-box')!;
   const benchTelemetry = document.getElementById('bench-telemetry')!;
+  const pickingTelemetry = document.getElementById('picking-telemetry')!;
+  const shaderDiag = document.getElementById('shader-diag')!;
   const sparkline = document.getElementById('sparkline') as HTMLCanvasElement;
   const sparkCtx = sparkline.getContext('2d')!;
 
@@ -49,6 +59,13 @@ async function bootstrap() {
   const secPbr = document.getElementById('sec-pbr')!;
   const secInst = document.getElementById('sec-instancing')!;
   const secBench = document.getElementById('sec-benchmark')!;
+  const secPicking = document.getElementById('sec-picking')!;
+  const secCustomWgsl = document.getElementById('sec-custom-wgsl')!;
+
+  const toggleBvh = document.getElementById('toggle-bvh') as HTMLInputElement;
+  const btnClearPick = document.getElementById('btn-clear-pick') as HTMLButtonElement;
+  const waveAmpSlider = document.getElementById('wave-amp-slider') as HTMLInputElement;
+  const btnBrokenWgsl = document.getElementById('btn-broken-wgsl') as HTMLButtonElement;
 
   const bgSelect = document.getElementById('bg-select') as HTMLSelectElement;
   const toggleShadows = document.getElementById('toggle-shadows') as HTMLInputElement;
@@ -100,6 +117,12 @@ async function bootstrap() {
   const pbrCamera = new PerspectiveCamera(45, gpuCanvas.width / gpuCanvas.height, 0.05, 50_000);
   pbrCamera.position.set(0, 1.4, 9.6);
   pbrCamera.lookAt([0, -0.35, 0]);
+  const pbrControls = new OrbitControls(pbrCamera, gpuCanvas, {
+    target: [0, -0.35, 0],
+    enabled: true,
+    minDistance: 2.2,
+    maxDistance: 45,
+  });
   const keySun = new DirectionalLight({
     direction: [0.55, 0.85, 0.45],
     color: [1.0, 0.96, 0.9],
@@ -168,11 +191,22 @@ async function bootstrap() {
   let loadedModel: ObjectNode | null = null;
 
   // --- Demo 2 & Demo 3 (gpujs side): 100k Dynamic PBR Instancing ---
-  const instancingDemo = createInstancing100kDemo(
+  const initialAspect = gpuCanvas.width / Math.max(gpuCanvas.height, 1);
+  const instancingDemo = createInstancing100kDemo(renderer, initialAspect, 100_000);
+
+  // --- Demo 4: Dual Picking (100k GPU ID-Buffer + CPU SAH BVH) ---
+  const pickingDemo = createPickingDemo(
     renderer,
-    gpuCanvas.width / Math.max(gpuCanvas.height, 1),
-    100_000,
+    gpuCanvas,
+    marqueeBox,
+    (summary) => {
+      pickingTelemetry.textContent = summary;
+    },
+    initialAspect,
   );
+
+  // --- Demo 5: Dual-Mode Custom WGSL (Raw Hologram + PBR Hook Animated Wave) ---
+  const customWgslDemo = await createCustomWgslDemo(renderer, gpuCanvas, initialAspect);
 
   let threeRunner: ThreeBenchmarkRunner | null = null;
   let activeBenchEngine: BenchmarkEngineMode = 'gpujs';
@@ -263,6 +297,13 @@ async function bootstrap() {
     secPbr.classList.toggle('active', demo === 'pbr');
     secInst.classList.toggle('active', demo === 'instancing');
     secBench.classList.toggle('active', demo === 'benchmark');
+    secPicking.classList.toggle('active', demo === 'picking');
+    secCustomWgsl.classList.toggle('active', demo === 'custom-wgsl');
+
+    pbrControls.enabled = demo === 'pbr';
+    pickingDemo.setActive(demo === 'picking');
+    customWgslDemo.setActive(demo === 'custom-wgsl');
+
     if (demo !== 'benchmark') {
       stopThreeRunner();
     }
@@ -274,14 +315,36 @@ async function bootstrap() {
         '100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.';
     } else if (demo === 'benchmark') {
       void applyBenchmarkMode();
+    } else if (demo === 'picking') {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent =
+        'Drag to orbit, Click to O(1) GPU pick(), Shift+Drag for marquee pickRect(), or toggle BVH hover.';
+    } else if (demo === 'custom-wgsl') {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent =
+        'Drag to orbit. Raw WGSL Fresnel hologram (left) + PBR-Hook wave with displaced shadow (right).';
     } else if (demo === 'pbr') {
       instancingDemo.setFreezeFrustum(false);
-      statusHint.textContent = 'Drop any .glb model or .hdr environment onto the canvas.';
+      statusHint.textContent = 'Drag to orbit, or drop any .glb model / .hdr environment onto the canvas.';
     } else {
       instancingDemo.setFreezeFrustum(false);
       statusHint.textContent = 'Reverse-Z hierarchy demo (0.05..50,000 depth range).';
     }
   };
+
+  toggleBvh.addEventListener('change', () => {
+    pickingDemo.setBvhMode(toggleBvh.checked);
+  });
+  btnClearPick.addEventListener('click', () => {
+    pickingDemo.clearSelection();
+  });
+  waveAmpSlider.addEventListener('input', () => {
+    customWgslDemo.setWaveAmplitude(parseFloat(waveAmpSlider.value));
+  });
+  btnBrokenWgsl.addEventListener('click', async () => {
+    shaderDiag.textContent = 'Validating intentionally broken WGSL inside WebGPU error scope...';
+    shaderDiag.textContent = await customWgslDemo.testBrokenShaderError();
+  });
 
   demoSelect.addEventListener('change', syncDemoSections);
   instCountSelect.addEventListener('change', () => {
@@ -351,7 +414,8 @@ async function bootstrap() {
       loadedModel.scale.set(1.85, 1.85, 1.85);
       loadedModel.position.set(0, -0.35, 0);
       pbrCamera.position.set(0, 0.95, 5.8);
-      pbrCamera.lookAt([0, -0.55, 0]);
+      pbrControls.setTarget(0, -0.55, 0);
+      pbrControls.syncFromCamera();
       demoSelect.value = 'pbr';
       syncDemoSections();
       statusHint.textContent = `Loaded ${label} (Rust glTF 2.0 + HDR IBL).`;
@@ -404,10 +468,17 @@ async function bootstrap() {
     if (demo === 'instancing' || demo === 'benchmark') {
       instancingDemo.update(dt, elapsed);
       renderer.render(instancingDemo.scene, instancingDemo.camera);
+    } else if (demo === 'picking') {
+      pickingDemo.update(dt, elapsed);
+      renderer.render(pickingDemo.scene, pickingDemo.camera);
+    } else if (demo === 'custom-wgsl') {
+      customWgslDemo.update(dt, elapsed);
+      renderer.render(customWgslDemo.scene, customWgslDemo.camera);
     } else if (demo === 'pbr') {
       pbrScene.environmentRotation = elapsed * 0.18;
       if (loadedModel) loadedModel.rotation.y = elapsed * 0.55;
       else pbrShowcaseGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
+      pbrControls.update(dt);
       renderer.render(pbrScene, pbrCamera);
     } else {
       rootCube.rotation.set(elapsed * 0.45, elapsed * 0.85, 0);

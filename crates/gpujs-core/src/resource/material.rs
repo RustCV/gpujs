@@ -17,6 +17,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, Vec4};
 
+use crate::resource::custom_material::{CustomMaterialMode, CustomUniformBlock};
 use crate::resource::texture::TextureManager;
 use crate::resource::{BasicMaterialData, CullMode, TextureKey};
 
@@ -186,6 +187,32 @@ pub enum MaterialRecord {
         /// Pre-built `@group(1)` bind group referencing `uniform_buf`, 5 texture views, and sampler.
         bind_group: wgpu::BindGroup,
     },
+    /// Dual-mode Custom WGSL material (`Raw` or `PbrHook`) with per-material compiled pipelines
+    /// (`1x` and `4x` MSAA) and optional displaced shadow-depth pipeline.
+    Custom {
+        /// Authoring mode (`Raw` or `PbrHook`).
+        mode: CustomMaterialMode,
+        /// Alpha blending mode (`Opaque`, `Mask`, or `Blend`).
+        alpha_mode: AlphaMode,
+        /// Face culling mode.
+        cull_mode: CullMode,
+        /// Current 256-byte user uniform payload (`custom[0..16]`).
+        uniforms: CustomUniformBlock,
+        /// GPU buffer holding `CustomUniformBlock`.
+        custom_uniform_buf: wgpu::Buffer,
+        /// Optional PBR uniform buffer (kept alive in `PbrHook` mode).
+        pbr_uniform_buf: Option<wgpu::Buffer>,
+        /// `@group(1)` bind group bound during `MainHdrPass`.
+        bind_group: wgpu::BindGroup,
+        /// `@group(2)` bind group binding `custom_uniform_buf` during displaced `ShadowMapPass`.
+        shadow_custom_bind_group: Option<wgpu::BindGroup>,
+        /// Compiled HDR render pipeline for `sample_count = 1`.
+        pipeline_1x: wgpu::RenderPipeline,
+        /// Compiled HDR render pipeline for `sample_count = 4`.
+        pipeline_4x: wgpu::RenderPipeline,
+        /// Optional displaced Reverse-Z shadow pipeline (populated when `PbrHook` has a vertex hook).
+        shadow_pipeline: Option<wgpu::RenderPipeline>,
+    },
 }
 
 impl MaterialRecord {
@@ -275,11 +302,74 @@ impl MaterialRecord {
         })
     }
 
+    /// Builds the `@group(1)` bind group for a `PbrHook` custom material (bindings `0..=6` matching
+    /// standard PBR plus `binding 7` = 256-byte `CustomUniformBlock`).
+    pub fn build_pbr_hook_bind_group(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        textures: &TextureManager,
+        pbr_uniform_buf: &wgpu::Buffer,
+        custom_uniform_buf: &wgpu::Buffer,
+        desc: &PbrMaterialDesc,
+    ) -> wgpu::BindGroup {
+        let resolve = |opt: Option<TextureKey>, fallback: TextureKey| -> &wgpu::TextureView {
+            opt.and_then(|k| textures.get(k))
+                .or_else(|| textures.get(fallback))
+                .map(|r| &r.view)
+                .expect("fallback texture must exist")
+        };
+        let base_view = resolve(desc.base_color_tex, textures.white_srgb);
+        let norm_view = resolve(desc.normal_tex, textures.flat_normal);
+        let mr_view = resolve(desc.metallic_roughness_tex, textures.white_linear);
+        let ao_view = resolve(desc.occlusion_tex, textures.white_linear);
+        let em_view = resolve(desc.emissive_tex, textures.white_srgb);
+
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gpujs.pbr_hook_material_bg"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: pbr_uniform_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(base_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(norm_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(mr_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(ao_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(em_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Sampler(&textures.default_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: custom_uniform_buf.as_entire_binding(),
+                },
+            ],
+        })
+    }
+
     /// Returns the effective `AlphaMode` used for render-pass sorting and pipeline selection.
     pub fn alpha_mode(&self) -> AlphaMode {
         match self {
             Self::Basic(_) => AlphaMode::Opaque,
             Self::Pbr { desc, .. } => desc.alpha_mode,
+            Self::Custom { alpha_mode, .. } => *alpha_mode,
         }
     }
 
@@ -288,11 +378,17 @@ impl MaterialRecord {
         match self {
             Self::Basic(b) => b.cull_mode,
             Self::Pbr { desc, .. } => desc.cull_mode,
+            Self::Custom { cull_mode, .. } => *cull_mode,
         }
     }
 
     /// Returns `true` if this record uses the Metallic-Roughness PBR pipeline.
     pub fn is_pbr(&self) -> bool {
         matches!(self, Self::Pbr { .. })
+    }
+
+    /// Returns `true` if this record is a Custom WGSL material (uses its own compiled pipelines).
+    pub fn is_custom(&self) -> bool {
+        matches!(self, Self::Custom { .. })
     }
 }

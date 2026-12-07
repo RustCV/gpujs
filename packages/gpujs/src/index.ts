@@ -29,13 +29,18 @@ export {
 export { Texture, type TextureColorSpace, type TextureOptions } from './texture/index.js';
 export {
   BasicMaterial,
+  CustomShaderMaterial,
   PbrMaterial,
   type AlphaMode,
   type BasicMaterialOptions,
   type CullMode,
+  type CustomShaderMaterialOptions,
+  type CustomShaderMode,
+  type CustomUniformValue,
   type Material,
   type PbrMaterialOptions,
 } from './material/index.js';
+export { OrbitControls, type OrbitControlsOptions } from './controls/orbit-controls.js';
 export {
   DirectionalLight,
   Light,
@@ -55,6 +60,9 @@ export {
   PerspectiveCamera,
   Scene,
   type BackgroundOption,
+  type Ray,
+  type RaycastHit,
+  type RaycastOptions,
 } from './scene/index.js';
 export {
   DirtyMask,
@@ -66,6 +74,8 @@ export {
   WebGPURenderer,
   type BloomOptions,
   type FrameStats,
+  type GpuPickHit,
+  type GpuPickId,
   type RenderConfigSnapshot,
   type ToneMappingMode,
   type WebGPURendererOptions,

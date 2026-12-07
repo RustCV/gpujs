@@ -5,6 +5,8 @@
 //! `MaterialKey`, `TextureKey`). Generational keys prevent ABA / use-after-free bugs when slots
 //! are recycled after resource destruction.
 
+/// Dual-mode Custom WGSL materials (Raw WGSL & PBR Hook) with non-destructive validation.
+pub mod custom_material;
 /// Metallic-Roughness PBR material descriptors, GPU uniforms, and bind-group management.
 pub mod material;
 /// GPU 2D texture registry, 1x1 PBR fallback textures, samplers, and hardware mipmap blitting.

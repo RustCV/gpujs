@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -42,6 +42,12 @@ if (hasCommand('wasm-pack')) {
 }
 
 const wasmFile = resolve(outDir, 'gpujs_wasm_bg.wasm');
+// Remove wasm-pack's auto-generated `.gitignore` (`*`) and nested `package.json` so
+// `npm pack` / `pnpm pack` / `bun` always bundle `wasm/*.wasm` and `wasm/*.js`.
+for (const junk of ['.gitignore', 'package.json']) {
+  const p = resolve(outDir, junk);
+  if (existsSync(p)) rmSync(p);
+}
 if (existsSync(wasmFile)) {
   if (!hasCommand('wasm-pack') && hasCommand('wasm-opt')) {
     run(`wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int "${wasmFile}" -o "${wasmFile}"`);

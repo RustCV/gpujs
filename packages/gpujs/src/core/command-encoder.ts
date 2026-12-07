@@ -64,6 +64,8 @@ export const Opcode = {
   UPDATE_PBR_MATERIAL: 0x34,
   /** Destroy a material (`[matId: u32]`, 4B). */
   DESTROY_MATERIAL: 0x36,
+  /** Update one `vec4<f32>` uniform slot on a `CustomShaderMaterial` (`24B`). */
+  UPDATE_CUSTOM_UNIFORM: 0x37,
 
   /** Create an analytic directional/point/spot light (`68B`). */
   CREATE_LIGHT: 0x40,

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>gpujs Playground — WebGPU PBR, 100k GPU-Driven Instancing &amp; Benchmark</title>
+    <title>gpujs Playground — WebGPU PBR, 100k Instancing, Picking &amp; Custom WGSL</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
@@ -22,6 +22,11 @@
         position: fixed; inset: 0; width: 100%; height: 100%; display: block;
       }
       #three-host { display: none; }
+      #marquee-box {
+        position: fixed; display: none; pointer-events: none; z-index: 8;
+        border: 1.5px dashed #58a6ff; background: rgba(56, 139, 253, 0.16);
+        border-radius: 3px;
+      }
       #hud {
         position: fixed; top: 16px; left: 16px; padding: 14px 16px;
         background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(12px);
@@ -35,16 +40,17 @@
       #hud select, #hud button {
         background: #21262d; color: #e6edf3; border: 1px solid rgba(255,255,255,0.16);
         border-radius: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer;
+        max-width: 220px; text-overflow: ellipsis;
       }
       #hud button:hover { background: #30363d; }
       #hud .section { display: none; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); }
       #hud .section.active { display: flex; }
       #hud .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
       #hud .hint { color: #8b949e; font-size: 11px; line-height: 1.4; }
-      #telemetry-box {
+      #telemetry-box, #picking-telemetry, #shader-diag {
         background: rgba(22, 27, 34, 0.9); border: 1px solid rgba(56, 139, 253, 0.35);
         border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 11px; line-height: 1.55; color: #c9d1d9;
+        font-size: 11px; line-height: 1.55; color: #c9d1d9; word-break: break-word;
       }
       #sparkline {
         width: 100%; height: 42px; background: rgba(13, 17, 23, 0.9);
@@ -65,6 +71,7 @@
   <body>
     <canvas id="canvas"></canvas>
     <div id="three-host"></div>
+    <div id="marquee-box"></div>
 
     <div id="hud">
       <div>
@@ -78,6 +85,8 @@
           <option value="pbr">Demo 1: PBR, Shadows, Bloom &amp; glTF</option>
           <option value="instancing">Demo 2: 100k GPU-Driven Culling</option>
           <option value="benchmark">Demo 3: Fair Three.js Benchmark</option>
+          <option value="picking">Demo 4: Dual Picking (100k GPU + BVH)</option>
+          <option value="custom-wgsl">Demo 5: Custom WGSL (Raw + PBR Hook)</option>
           <option value="hierarchy">Demo 0: Reverse-Z Hierarchy</option>
         </select>
       </label>
@@ -157,6 +166,30 @@
         <div id="bench-telemetry" class="hint">
           Identical geometry, PBR material, PRNG seed, and wave equation across all engines.
         </div>
+      </div>
+
+      <!-- Demo 4 Controls -->
+      <div class="section" id="sec-picking">
+        <label>
+          <span>CPU BVH Hover Normal Pin</span>
+          <input type="checkbox" id="toggle-bvh" />
+        </label>
+        <div class="btn-row">
+          <button id="btn-clear-pick">Clear Selection</button>
+        </div>
+        <div id="picking-telemetry">Click any cube for O(1) GPU pick(), or Shift+Drag for marquee pickRect().</div>
+      </div>
+
+      <!-- Demo 5 Controls -->
+      <div class="section" id="sec-custom-wgsl">
+        <label>
+          <span>Wave Amplitude</span>
+          <input type="range" id="wave-amp-slider" min="0" max="0.9" step="0.05" value="0.42" />
+        </label>
+        <div class="btn-row">
+          <button id="btn-broken-wgsl">Test Broken WGSL (Error Recovery)</button>
+        </div>
+        <div id="shader-diag">Raw WGSL Hologram (left) + PBR-Hook Wave &amp; Displaced Shadow (right).</div>
       </div>
 
       <!-- Global HDR Render Graph & Post-Processing Controls -->

@@ -3,7 +3,7 @@ import { Geometry } from '../geometry/index.js';
 import { Light } from '../lights/index.js';
 import { type Material } from '../material/index.js';
 import { Euler, Quat, Vec3 } from '../math/index.js';
-import type { JsGltfImportResult } from '../wasm-loader.js';
+import type { JsGltfImportResult, JsRaycastHit } from '../wasm-loader.js';
 import {
   InstancedPool,
   type InstancedPoolBridge,
@@ -25,9 +25,28 @@ export function advanceNodeIdCounter(next: number): void {
   }
 }
 
+/** World-space 3D ray with origin and unit direction vector. */
+export interface Ray {
+  origin: [number, number, number];
+  direction: [number, number, number];
+}
+
+/** Filtering options for {@link Scene.raycast}. */
+export interface RaycastOptions {
+  /** 32-bit visibility layer bitmask (default `0xFFFF_FFFF`). */
+  layers?: number;
+  /** Maximum world-space hit distance (default `Infinity`). */
+  maxDistance?: number;
+  /** When `true`, tests hidden nodes as well (default `false`). */
+  includeHidden?: boolean;
+}
+
+/** Exact CPU SAH BVH raycast intersection sorted ascending by `distance`. */
+export type RaycastHit = JsRaycastHit;
+
 /**
  * Internal bridge registered by the active {@link WebGPURenderer} so {@link Scene} methods
- * (`loadGLB`, `setEnvironmentHDR`, `createInstancedPool`) can call into the live WASM engine.
+ * (`loadGLB`, `setEnvironmentHDR`, `createInstancedPool`, `raycast`) can call into the live WASM engine.
  */
 export interface SceneAssetBridge {
   /** Decodes a `.glb` byte buffer in Rust and returns imported node metadata. */
@@ -36,6 +55,8 @@ export interface SceneAssetBridge {
   loadHdrEnvironmentBytes(bytes: Uint8Array): void;
   /** Marks a Rust-created node as already synced and wires its disposal/finalizer hooks. */
   markImportedNodeCreated(node: ObjectNode): void;
+  /** Performs synchronous CPU BVH raycasting across the active scene in Rust. */
+  raycastSync(ray: Ray, options: RaycastOptions): RaycastHit[];
   /** Zero-copy WASM linear memory bridge for {@link InstancedPool} instances. */
   poolBridge: InstancedPoolBridge;
 }
@@ -461,6 +482,22 @@ export class Scene extends ObjectNode {
   }
 
   /**
+   * Synchronously casts a world-space ray against visible scene meshes using lazy per-geometry
+   * SAH BVHs and Möller–Trumbore triangle intersection (`FR-001`).
+   *
+   * @returns Hits sorted ascending by world-space `distance`.
+   */
+  raycast(ray: Ray, options: RaycastOptions = {}): RaycastHit[] {
+    if (!activeSceneAssetBridge) {
+      throw new GpuJsError(
+        'WEBGPU_UNAVAILABLE',
+        'WebGPURenderer must be created before calling scene.raycast().',
+      );
+    }
+    return activeSceneAssetBridge.raycastSync(ray, options);
+  }
+
+  /**
    * Loads a glTF 2.0 binary `.glb` from a URL or `ArrayBuffer` directly in Rust,
    * attaching the imported root node to this scene and returning it.
    *
@@ -587,6 +624,32 @@ export abstract class Camera {
     return this;
   }
 
+  /**
+   * Projects a 2D viewport pixel `(x, y)` (top-left origin) into a world-space {@link Ray}.
+   */
+  abstract screenPointToRay(
+    x: number,
+    y: number,
+    viewportWidth: number,
+    viewportHeight: number,
+  ): Ray;
+
+  /** @internal Rotates a local vector `[vx, vy, vz]` by this camera's world quaternion. */
+  protected _rotateLocalVector(vx: number, vy: number, vz: number): [number, number, number] {
+    const qx = this.quaternion.x;
+    const qy = this.quaternion.y;
+    const qz = this.quaternion.z;
+    const qw = this.quaternion.w;
+    const tx = 2 * (qy * vz - qz * vy);
+    const ty = 2 * (qz * vx - qx * vz);
+    const tz = 2 * (qx * vy - qy * vx);
+    return [
+      vx + qw * tx + (qy * tz - qz * ty),
+      vy + qw * ty + (qz * tx - qx * tz),
+      vz + qw * tz + (qx * ty - qy * tx),
+    ];
+  }
+
   /** @internal Wire camera type tag (`0` = perspective, `1` = orthographic). */
   abstract _kindTag(): number;
   /** @internal Packs 6 `f32` projection parameters for `CREATE_CAMERA` / `UPDATE_CAMERA`. */
@@ -667,6 +730,24 @@ export class PerspectiveCamera extends Camera {
     this._dirty = true;
   }
 
+  /** Projects `(x, y)` in viewport pixels (top-left origin) into a world-space perspective ray. */
+  screenPointToRay(x: number, y: number, viewportWidth: number, viewportHeight: number): Ray {
+    const w = Math.max(viewportWidth, 1);
+    const h = Math.max(viewportHeight, 1);
+    const ndcX = (x / w) * 2 - 1;
+    const ndcY = 1 - (y / h) * 2;
+    const tanHalfFov = Math.tan(((this._fovDeg * Math.PI) / 180) * 0.5);
+    const lx = ndcX * this._aspect * tanHalfFov;
+    const ly = ndcY * tanHalfFov;
+    const lz = -1;
+    const len = Math.hypot(lx, ly, lz);
+    const dir = this._rotateLocalVector(lx / len, ly / len, lz / len);
+    return {
+      origin: [this.position.x, this.position.y, this.position.z],
+      direction: dir,
+    };
+  }
+
   /** @internal */
   _kindTag(): number {
     return 0;
@@ -725,6 +806,26 @@ export class OrthographicCamera extends Camera {
     this._bottom = bottom;
     this._dirty = true;
     return this;
+  }
+
+  /** Projects `(x, y)` in viewport pixels (top-left origin) into a world-space orthographic ray. */
+  screenPointToRay(x: number, y: number, viewportWidth: number, viewportHeight: number): Ray {
+    const w = Math.max(viewportWidth, 1);
+    const h = Math.max(viewportHeight, 1);
+    const u = x / w;
+    const v = 1 - y / h;
+    const lx = this._left + u * (this._right - this._left);
+    const ly = this._bottom + v * (this._top - this._bottom);
+    const offset = this._rotateLocalVector(lx, ly, 0);
+    const dir = this._rotateLocalVector(0, 0, -1);
+    return {
+      origin: [
+        this.position.x + offset[0],
+        this.position.y + offset[1],
+        this.position.z + offset[2],
+      ],
+      direction: dir,
+    };
   }
 
   /** @internal */

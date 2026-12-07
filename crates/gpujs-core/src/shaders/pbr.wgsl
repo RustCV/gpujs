@@ -87,6 +87,32 @@ var emissive_tex: texture_2d<f32>;
 @group(1) @binding(6)
 var material_sampler: sampler;
 
+#ifdef PBR_HOOKS
+@group(1) @binding(7)
+var<uniform> custom: array<vec4<f32>, 16>;
+
+struct PbrHookVertexInput {
+    position: vec3<f32>,
+    normal: vec3<f32>,
+    uv: vec2<f32>,
+    instance_id: u32,
+    time: f32,
+};
+
+struct PbrHookFragmentInput {
+    base_color: vec4<f32>,
+    metallic: f32,
+    roughness: f32,
+    emissive: vec3<f32>,
+    world_pos: vec3<f32>,
+    world_normal: vec3<f32>,
+    uv: vec2<f32>,
+    time: f32,
+};
+
+// __GPUJS_PBR_HOOK_FUNCTIONS__
+#endif
+
 @group(2) @binding(0)
 var<storage, read> objects: array<ObjectGpuData>;
 
@@ -127,7 +153,18 @@ fn vs_main(in: VertexInput) -> VertexOutput {
     // Transform position by `model`, normal by inverse-transpose `normal_matrix`,
     // and tangent direction by `model` (tangents lie within the surface plane,
     // so they transform like displacement vectors rather than covectors).
-    let world_pos4 = obj.model * vec4<f32>(in.position, 1.0);
+    var local_pos = in.position;
+#ifdef PBR_HOOKS
+    let hook_v_in = PbrHookVertexInput(
+        in.position,
+        in.normal,
+        in.uv,
+        obj.ids.y,
+        frame.viewport_time.z,
+    );
+    local_pos += hook_vertex(hook_v_in);
+#endif
+    let world_pos4 = obj.model * vec4<f32>(local_pos, 1.0);
     let world_normal = normalize((obj.normal_matrix * vec4<f32>(in.normal, 0.0)).xyz);
     let world_tangent_xyz = normalize((obj.model * vec4<f32>(in.tangent.xyz, 0.0)).xyz);
 
@@ -179,7 +216,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location
 
     // Combine texture albedo (decoded sRGB->linear by GPU), material factor, and
     // per-instance color tint.
-    let base_color = base_sample * material.base_color * in.instance_color;
+    var base_color = base_sample * material.base_color * in.instance_color;
 
     // Alpha Mode: 1 = Mask (glTF alphaCutoff discard).
     // Safe to discard here because all derivative-dependent ops have already run.
@@ -190,17 +227,36 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location
     // glTF 2.0 channel packing: metallicRoughnessTexture stores roughness in G
     // and metallic in B. Roughness is clamped to >= 0.04 to prevent GGX NDF
     // highlight aliasing and division singularities on mirror surfaces.
-    let roughness = clamp(mr_sample.g * material.pbr_params.y, 0.04, 1.0);
-    let metallic = clamp(mr_sample.b * material.pbr_params.x, 0.0, 1.0);
+    var roughness = clamp(mr_sample.g * material.pbr_params.y, 0.04, 1.0);
+    var metallic = clamp(mr_sample.b * material.pbr_params.x, 0.0, 1.0);
     // Blend between unoccluded (1.0) and sampled AO by `occlusion_strength`.
     let ao = mix(1.0, ao_sample, material.pbr_params.w);
-    let emissive = emissive_sample * material.emissive_cutoff.rgb;
+    var emissive = emissive_sample * material.emissive_cutoff.rgb;
 
     // Flip geometric normal on back-facing triangles when the material is double-sided.
     var geom_n = normalize(in.world_normal);
     if (!is_front && material.flags.z != 0u) {
         geom_n = -geom_n;
     }
+
+#ifdef PBR_HOOKS
+    let hook_f_in = PbrHookFragmentInput(
+        base_color,
+        metallic,
+        roughness,
+        emissive,
+        in.world_pos,
+        geom_n,
+        in.uv,
+        frame.viewport_time.z,
+    );
+    let hook_f_out = hook_fragment(hook_f_in);
+    base_color = hook_f_out.base_color;
+    metallic = clamp(hook_f_out.metallic, 0.0, 1.0);
+    roughness = clamp(hook_f_out.roughness, 0.04, 1.0);
+    emissive = hook_f_out.emissive;
+    geom_n = normalize(hook_f_out.world_normal);
+#endif
 
     // Tangent-space normal mapping.
     var n = geom_n;

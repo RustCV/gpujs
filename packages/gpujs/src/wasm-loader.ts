@@ -38,6 +38,29 @@ export interface JsFrameStats {
   drawCalls: number;
 }
 
+/** Synchronous CPU BVH raycast intersection returned from Rust. */
+export interface JsRaycastHit {
+  nodeId: number;
+  distance: number;
+  point: [number, number, number];
+  normal: [number, number, number];
+  uv: [number, number];
+  triangleIndex: number;
+}
+
+/** Single-pixel GPU ID-Buffer pick hit returned from Rust. */
+export interface JsPickHit {
+  nodeId: number;
+  instanceId: number;
+  worldPosition: [number, number, number];
+}
+
+/** Unique `(nodeId, instanceId)` pair returned by marquee `pickRect`. */
+export interface JsPickId {
+  nodeId: number;
+  instanceId: number;
+}
+
 /**
  * Typed FFI contract for the `wasm-bindgen`-generated `WasmEngine` instance.
  *
@@ -67,6 +90,42 @@ export interface WasmEngineHandle {
   load_glb_bytes(bytes: Uint8Array, startClientId: number): JsGltfImportResult;
   /** Returns the latest non-blocking GPU culling and draw-call counters. */
   get_frame_stats(): JsFrameStats;
+  /** Performs synchronous CPU SAH BVH raycasting across the active scene. */
+  raycast_sync(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    layers: number,
+    maxDistance: number,
+    includeHidden: boolean,
+  ): JsRaycastHit[];
+  /** Encodes and asynchronously reads back a single-pixel GPU ID-Buffer pick. */
+  pick_async(cameraId: number, x: number, y: number, timeSec: number): Promise<JsPickHit | null>;
+  /** Encodes and asynchronously reads back a deduplicated marquee GPU ID-Buffer pick. */
+  pick_rect_async(
+    cameraId: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    timeSec: number,
+  ): Promise<JsPickId[]>;
+  /** Asynchronously compiles and validates a dual-mode CustomShaderMaterial. */
+  create_custom_material_async(
+    matId: number,
+    mode: number,
+    vertexWgsl: string,
+    fragmentWgsl: string,
+    baseColor: Float32Array,
+    metallic: number,
+    roughness: number,
+    alphaMode: number,
+    cullMode: number,
+    uniforms: Float32Array,
+  ): Promise<void>;
   /** Byte offset into `WebAssembly.Memory.buffer` of the pool's `f32` transform staging buffer. */
   pool_transforms_ptr(poolId: number): number;
   /** Element count (`f32` length) of the pool's transform staging buffer. */

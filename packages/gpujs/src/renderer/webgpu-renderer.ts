@@ -2,18 +2,36 @@ import { CommandEncoder, NO_PARENT_ID, NO_TEXTURE_ID, Opcode } from '../core/com
 import { GpuJsError } from '../errors.js';
 import { Geometry } from '../geometry/index.js';
 import { DirectionalLight, Light } from '../lights/index.js';
-import { BasicMaterial, type Material, PbrMaterial } from '../material/index.js';
+import {
+  BasicMaterial,
+  CustomShaderMaterial,
+  type Material,
+  PbrMaterial,
+} from '../material/index.js';
 import {
   Camera,
   Mesh,
   ObjectNode,
   PerspectiveCamera,
+  type Ray,
+  type RaycastOptions,
   Scene,
   setActiveSceneAssetBridge,
 } from '../scene/index.js';
 import { InstancedPool, type InstancedPoolBridge } from '../scene/instanced-pool.js';
 import { Texture } from '../texture/index.js';
-import { loadWasmModule, type WasmEngineHandle } from '../wasm-loader.js';
+import {
+  type JsPickHit,
+  type JsPickId,
+  loadWasmModule,
+  type WasmEngineHandle,
+} from '../wasm-loader.js';
+
+/** Single-pixel GPU ID-Buffer pick hit returned by {@link WebGPURenderer.pick}. */
+export type GpuPickHit = JsPickHit;
+
+/** Deduplicated `(nodeId, instanceId)` pair returned by {@link WebGPURenderer.pickRect}. */
+export type GpuPickId = JsPickId;
 
 /**
  * Combined GPU culling/draw-call counters (from Rust's non-blocking readback ring)
@@ -122,7 +140,10 @@ export class WebGPURenderer {
   private height = 0;
   private disposed = false;
   private lastRenderedScene: Scene | null = null;
+  private lastRenderedCamera: Camera | null = null;
   private readonly activePoolVis = new Map<InstancedPool, boolean>();
+  private pickQueue: Promise<unknown> = Promise.resolve();
+  private compilingShaderCount = 0;
   private renderConfig: RenderConfigSnapshot;
   private dirtyRenderConfig = true;
 
@@ -187,6 +208,21 @@ export class WebGPURenderer {
           this.encoder.writeU32(id);
         };
         this.finalizer?.register(node, { opcode: Opcode.DESTROY_NODE, id: node.id });
+      },
+      raycastSync: (ray: Ray, opts: RaycastOptions) => {
+        if (this.disposed) return [];
+        this.flushNow();
+        return this.wasm.raycast_sync(
+          ray.origin[0],
+          ray.origin[1],
+          ray.origin[2],
+          ray.direction[0],
+          ray.direction[1],
+          ray.direction[2],
+          (opts.layers ?? 0xffff_ffff) >>> 0,
+          opts.maxDistance ?? Number.POSITIVE_INFINITY,
+          opts.includeHidden ?? false,
+        );
       },
       poolBridge: this.poolBridge,
     });
@@ -647,7 +683,138 @@ export class WebGPURenderer {
       this.encoder.writeU32(aoTexId);
       this.encoder.writeU32(emTexId);
       mat._dirty = false;
+      return;
     }
+
+    if (mat instanceof CustomShaderMaterial) {
+      if (!mat._compiledSessions.has(this.sessionTag)) {
+        return;
+      }
+      if (mat._dirtySlots.size > 0) {
+        for (const slot of mat._dirtySlots) {
+          const base = slot * 4;
+          this.encoder.beginCommand(Opcode.UPDATE_CUSTOM_UNIFORM, 24);
+          this.encoder.writeU32(mat.id);
+          this.encoder.writeU32(slot);
+          this.encoder.writeF32(mat._uniformData[base]);
+          this.encoder.writeF32(mat._uniformData[base + 1]);
+          this.encoder.writeF32(mat._uniformData[base + 2]);
+          this.encoder.writeF32(mat._uniformData[base + 3]);
+        }
+        mat._dirtySlots.clear();
+      }
+    }
+  }
+
+  /**
+   * Asynchronously compiles and validates a dual-mode {@link CustomShaderMaterial} inside a
+   * non-destructive WebGPU validation error scope (`FR-003`, `FR-004`, `NFR-003`).
+   *
+   * Rejects with `GpuJsError('SHADER_COMPILATION_ERROR')` on syntax/type errors while leaving
+   * all previously compiled materials and pipelines completely intact.
+   */
+  async compileCustomMaterial(material: CustomShaderMaterial): Promise<void> {
+    if (this.disposed || material.disposed) {
+      throw new GpuJsError('INVALID_HANDLE', 'Renderer or CustomShaderMaterial has been disposed');
+    }
+    if (material._compiledSessions.has(this.sessionTag)) {
+      return;
+    }
+    this.compilingShaderCount++;
+    try {
+      this.flushNow();
+      await this.wasm.create_custom_material_async(
+        material.id,
+        material.mode === 'pbr-hook' ? 1 : 0,
+        material.vertexWgsl,
+        material.fragmentWgsl,
+        new Float32Array(material.baseColor),
+        material.metallic,
+        material.roughness,
+        material._alphaModeU32(),
+        material._cullModeU32(),
+        material._uniformData,
+      );
+      material._compiledSessions.add(this.sessionTag);
+      material._dirtySlots.clear();
+      material._onDispose = (id) => {
+        this.encoder.beginCommand(Opcode.DESTROY_MATERIAL, 4);
+        this.encoder.writeU32(id);
+      };
+      this.finalizer?.register(material, { opcode: Opcode.DESTROY_MATERIAL, id: material.id });
+    } catch (err) {
+      throw GpuJsError.fromUnknown(err, 'SHADER_COMPILATION_ERROR');
+    } finally {
+      this.compilingShaderCount--;
+    }
+  }
+
+  /** Converts canvas-local CSS pixel coordinates to physical framebuffer pixel coordinates. */
+  private cssToPhysicalCoord(cssX: number, cssY: number): [number, number] {
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? this.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? this.height / rect.height : 1;
+    return [Math.floor(cssX * scaleX), Math.floor(cssY * scaleY)];
+  }
+
+  /**
+   * Performs an O(1) on-demand GPU ID-Buffer single-pixel pick at canvas-local CSS coordinates
+   * `(x, y)`, returning `null` for background/out-of-bounds or `{ nodeId, instanceId, worldPosition }`.
+   *
+   * Concurrent calls are serialized through an internal async FIFO queue so staging buffers
+   * are never double-mapped (`FR-002`, `NFR-001`).
+   */
+  pick(x: number, y: number, camera?: Camera): Promise<GpuPickHit | null> {
+    const task = this.pickQueue.then(async (): Promise<GpuPickHit | null> => {
+      if (this.disposed) return null;
+      const cam = camera ?? this.lastRenderedCamera;
+      if (!cam || this.width === 0 || this.height === 0) return null;
+      const [px, py] = this.cssToPhysicalCoord(x, y);
+      if (px < 0 || py < 0 || px >= this.width || py >= this.height) return null;
+      this.flushNow();
+      const elapsedSec = this.startTimeMs > 0 ? (performance.now() - this.startTimeMs) * 0.001 : 0;
+      const res = await this.wasm.pick_async(cam.id, px >>> 0, py >>> 0, elapsedSec);
+      return res ?? null;
+    });
+    this.pickQueue = task.catch(() => null);
+    return task;
+  }
+
+  /**
+   * Performs an O(1) on-demand GPU ID-Buffer marquee box pick over canvas-local CSS rectangle
+   * `(x, y, width, height)`, returning deduplicated `{ nodeId, instanceId }[]` hits (`FR-002`).
+   */
+  pickRect(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    camera?: Camera,
+  ): Promise<GpuPickId[]> {
+    const task = this.pickQueue.then(async (): Promise<GpuPickId[]> => {
+      if (this.disposed) return [];
+      const cam = camera ?? this.lastRenderedCamera;
+      if (!cam || this.width === 0 || this.height === 0 || width <= 0 || height <= 0) return [];
+      const [px0, py0] = this.cssToPhysicalCoord(x, y);
+      const [px1, py1] = this.cssToPhysicalCoord(x + width, y + height);
+      const rx = Math.max(0, Math.min(px0, px1));
+      const ry = Math.max(0, Math.min(py0, py1));
+      const rw = Math.max(0, Math.abs(px1 - px0));
+      const rh = Math.max(0, Math.abs(py1 - py0));
+      if (rw === 0 || rh === 0) return [];
+      this.flushNow();
+      const elapsedSec = this.startTimeMs > 0 ? (performance.now() - this.startTimeMs) * 0.001 : 0;
+      return await this.wasm.pick_rect_async(
+        cam.id,
+        rx >>> 0,
+        ry >>> 0,
+        rw >>> 0,
+        rh >>> 0,
+        elapsedSec,
+      );
+    });
+    this.pickQueue = task.catch(() => []);
+    return task;
   }
 
   /**
@@ -932,6 +1099,10 @@ export class WebGPURenderer {
     if (this.disposed) {
       throw new GpuJsError('INVALID_HANDLE', 'WebGPURenderer has been disposed');
     }
+    if (this.compilingShaderCount > 0) {
+      return;
+    }
+    this.lastRenderedCamera = camera;
 
     // Keep perspective camera aspect locked to the current surface dimensions automatically.
     if (camera instanceof PerspectiveCamera && this.width > 0 && this.height > 0) {

@@ -86,6 +86,8 @@ pub mod opcode {
     pub const UPDATE_PBR_MATERIAL: u32 = 0x34;
     /// `0x36` (4 bytes): `[mat_id: u32 @ 0]`.
     pub const DESTROY_MATERIAL: u32 = 0x36;
+    /// `0x37` (24 bytes): `[mat_id: u32 @ 0, slot: u32 @ 4, value: vec4<f32> @ 8]`.
+    pub const UPDATE_CUSTOM_UNIFORM: u32 = 0x37;
 
     /// `0x40` (68 bytes): `[light_id: u32 @ 0, kind: u32 @ 4 (0=Dir, 1=Point, _=Spot), enabled: u32 @ 8, cast_shadow: u32 @ 12, pos: vec3 @ 16, dir: vec3 @ 28, color: vec3 @ 40, intensity: f32 @ 52, range: f32 @ 56, inner_cone_cos: f32 @ 60, outer_cone_cos: f32 @ 64]`.
     pub const CREATE_LIGHT: u32 = 0x40;
@@ -267,6 +269,12 @@ pub enum DecodedCommand {
     /// Destroys a material (`opcode::DESTROY_MATERIAL`).
     DestroyMaterial {
         mat_id: u32,
+    },
+    /// Updates one `vec4<f32>` uniform slot on a `CustomShaderMaterial` (`opcode::UPDATE_CUSTOM_UNIFORM`).
+    UpdateCustomUniform {
+        mat_id: u32,
+        slot: u32,
+        value: [f32; 4],
     },
     /// Creates an analytical light (`opcode::CREATE_LIGHT`).
     CreateLight {
@@ -704,6 +712,11 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
             }
             opcode::DESTROY_MATERIAL => DecodedCommand::DestroyMaterial {
                 mat_id: p.read_u32()?,
+            },
+            opcode::UPDATE_CUSTOM_UNIFORM => DecodedCommand::UpdateCustomUniform {
+                mat_id: p.read_u32()?,
+                slot: p.read_u32()?,
+                value: p.read_vec4()?.to_array(),
             },
             opcode::CREATE_LIGHT => {
                 let (light_id, enabled, kind) = read_wire_light(&mut p)?;

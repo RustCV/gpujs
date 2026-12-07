@@ -12,6 +12,8 @@
 pub mod instanced_pool;
 /// Analytical Directional, Point, and Spot lights plus GPU light-buffer packing.
 pub mod light;
+/// World-space scene raycasting backed by lazy per-geometry SAH BVH caching.
+pub mod raycast;
 
 use glam::{Mat3, Mat4, Quat, Vec3};
 use slotmap::SlotMap;
