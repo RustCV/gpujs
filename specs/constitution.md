@@ -1,0 +1,56 @@
+# gpujs Project Constitution
+
+> **Status**: Active (v1.0)
+> **Authority**: Highest engineering law in this repository. Every `spec.md`, `plan.md`, `tasks.md`, and code change MUST comply with this document.
+
+---
+
+## 1. Core Principles (Non-Negotiable)
+1. **Spec Before Code**: No implementation code may be written until the corresponding feature `spec.md` (zero unresolved clarifications), `plan.md`, and `tasks.md` are explicitly approved.
+2. **GPU-Driven First**: Favor GPU compute, storage buffers, and indirect draws over CPU per-object loops. Never introduce CPU-bound architectures that prevent scaling to 100,000+ dynamic instances.
+3. **Zero Historical Baggage**: Align mental models with Three.js for developer ergonomics, but never copy legacy WebGL/OOP constraints into Rust.
+4. **Dual-Target Parity**: All core rendering logic lives in platform-agnostic `gpujs-core` (`wgpu`) and must produce visually consistent output on both Native (Metal/Vulkan/DX12) and WebGPU/WASM.
+5. **Zero-Copy & Batched FFI**: Never perform per-object synchronous WASM FFI calls inside render loops. Routine updates MUST batch through the binary Command Buffer; massive dynamic updates MUST use zero-copy WASM linear memory views (`InstancedPool`).
+
+---
+
+## 2. Locked Technology Stack & Conventions
+- **Core Language**: Rust (Workspace `resolver = "2"`), dual-licensed `MIT OR Apache-2.0`.
+- **Graphics Abstraction**: `wgpu` targeting WebGPU (browser) and Metal/Vulkan/DX12 (native). No WebGL2 fallback.
+- **Math & Coordinate System**:
+  - `glam` (SIMD-accelerated) + `bytemuck` / `encase`.
+  - World space: **Right-Handed Y-up** (`+X` right, `+Y` up, `-Z` forward), matching Three.js and glTF 2.0.
+  - Depth buffer: **Reverse-Z** (`Depth32Float`, near=`1.0`, far=`0.0`, `CompareFunction::GreaterEqual`, clear=`0.0`).
+- **Resource & Scene Architecture**: `SlotMap` generational handles (`Copy`), flat topologically ordered scene arrays, Mega-Buffer geometry storage.
+- **Shaders**: Modular WGSL with `#import`/`#ifdef` preprocessing and `RenderPipeline` hash caching (v0.1); declarative node graph compiling to WGSL (v0.2).
+- **Frontend SDK**: Zero-runtime-dependency TypeScript ESM package with `.d.ts` definitions; standard `npm` compatibility supporting `pnpm`, `bun`, and `Vite`.
+- **Threading**: Browser main-thread default (zero COOP/COEP header requirement), with strictly serializable Command Buffer protocols compatible with future `OffscreenCanvas` Web Worker execution.
+
+---
+
+## 3. Performance & Size Budgets
+- **Throughput**: `>= 60 FPS` for 100,000 dynamic PBR instances with GPU Frustum Culling enabled on Apple Silicon class GPUs.
+- **WASM Bundle Size**: Core `.wasm` binary `< 500 KB` gzipped (with `lto = true`, `opt-level = "z"`, `codegen-units = 1`, `wasm-opt -Oz`).
+- **Picking Latency**: O(1) GPU ID-Buffer picking independent of instance count.
+
+---
+
+## 4. Quality Gates & Testing Mandates
+1. Every feature MUST pass Rust unit tests (`cargo test`) covering math, wire codecs, resource lifecycles, and algorithms.
+2. Every rendering feature MUST add or update at least one **Native Headless Golden Image Test** verifying visual output against a baseline image.
+3. Every milestone MUST verify clean `wasm-pack` compilation, WASM gzip size budget, and `npm`/`Vite` Playground startup.
+4. Every v0.1 milestone MUST ship an accompanying WebGPU/WGSL technical briefing in `docs/briefings/`.
+
+---
+
+## 5. Forbidden Anti-Patterns
+- **Banned**: `Rc<RefCell<T>>` or `Arc<Mutex<T>>` tree pointers for scene graph traversal.
+- **Banned**: Manual padding calculations for WGSL `vec3<f32>` uniform/storage fields (MUST use `encase::ShaderType` or verified 16-byte aligned `[f32; 4]` with compile-time layout assertions).
+- **Banned**: OpenGL `[-1, 1]` NDC projection matrices.
+- **Banned**: Unchecked cached JS `Float32Array` views over WASM memory without detached-buffer rebinding protection.
+- **Banned**: Silent deviations from approved `spec.md` or `plan.md` during implementation.
+
+---
+
+## 6. Amendment Protocol
+Any change that contradicts this Constitution must be proposed explicitly, approved by the project owner, recorded in both `specs/constitution.md` and `docs/architecture-adr.md`, and propagated to affected feature plans before implementation.

@@ -1,0 +1,62 @@
+# ==============================================================================
+# Rust / Cargo
+# ==============================================================================
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+
+# Note: Cargo.lock is intentionally tracked for this workspace because it builds
+# executable crates (gpujs-native, gpujs-wasm) and reproducible CI golden tests.
+
+# ==============================================================================
+# WebAssembly / wasm-pack
+# ==============================================================================
+pkg/
+**/pkg/
+*.wasm.map
+
+# ==============================================================================
+# Node / TypeScript / Frontend (npm, pnpm, bun, Vite)
+# ==============================================================================
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+**/.vite/
+*.tsbuildinfo
+.pnpm-store/
+.npm/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==============================================================================
+# Testing / Golden Image Diff Artifacts
+# ==============================================================================
+test-results/
+golden-diffs/
+**/*.diff.png
+**/*.actual.png
+
+# ==============================================================================
+# OS & Editors
+# ==============================================================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~
+.env
+.env.local
+.env.*.local
