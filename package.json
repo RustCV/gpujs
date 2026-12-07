@@ -11,11 +11,14 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:sdk": "npm --workspace packages/gpujs run build",
     "build:playground": "npm --workspace apps/playground run build",
+    "build:docs": "npm --workspace apps/docs run build",
     "build:site": "node scripts/build-site.mjs",
     "record:videos": "node scripts/record-hero-videos.mjs",
+    "publish:check": "node scripts/verify-npm-package.mjs",
     "build": "npm run build:wasm && npm run build:sdk && npm run build:site",
     "typecheck": "npm --workspace packages/gpujs run typecheck && npm --workspace apps/playground run typecheck && npm --workspace apps/website run typecheck",
     "dev": "npm --workspace apps/playground run dev",
+    "dev:docs": "npm --workspace apps/docs run dev",
     "dev:site": "npm --workspace apps/website run dev"
   }
 }

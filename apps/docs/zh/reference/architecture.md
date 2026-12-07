@@ -1,0 +1,84 @@
+# 底层架构总览
+
+`gpujs` 采用**双层现代 WebGPU 引擎架构**：上层是零运行时依赖、符合 Web 开发者直觉的 TypeScript SDK，底层是共享同一套 **Rust + `wgpu`** 的渲染内核，能够从单一代码库同时编译并运行在 **WebAssembly（浏览器 WebGPU）** 与 **Native（Vulkan / Metal / DX12）** 平台上。
+
+## 系统全景图
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    TypeScript SDK (@gpujs-org/core)                     │
+│  Scene / ObjectNode / Mesh / PbrMaterial / CustomShaderMaterial /       │
+│  InstancedPool / OrbitControls / GpuJsError    (0 运行时 npm 依赖)       │
+└──────────────────┬───────────────────────────────────┬──────────────────┘
+                   │ 1× 批量二进制命令缓冲区             │ 零拷贝 TypedArray 视图
+                   │ (4 字节对齐，每帧 1 次 FFI)         │ (WebAssembly.Memory.buffer)
+                   ▼                                   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       gpujs-wasm (wasm-bindgen)                         │
+│     SIMD128 WASM (328.6 KB Brotli-11 / 418.3 KB gzip-9 / 1,053.2 KB)    │
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   │
+                                   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         gpujs-core (Rust + wgpu)                        │
+│  • 二进制命令解码器 & SlotMap 资源 Arena                                 │
+│  • 拓扑排序场景图 & SAH BVH 射线检测 (< 0.5 ms / 5 万三角形)             │
+│  • glTF 2.0 (.glb) 与 Radiance (.hdr) 原生 Rust 解码器                   │
+│  • Compute IBL 预过滤生成器 & Compute Mipmap 生成器                      │
+│  • 声明式 5-Pass HDR Render Graph (Shadow -> Cull -> HDR ->             │
+│    6 级 Karis Bloom -> ACES/AgX 色调映射)                                │
+│  • 按需 GPU ID-Buffer 拾取器 & 双模式自定义 WGSL 编译器                  │
+└──────────────┬───────────────────────────────────────┬──────────────────┘
+               │ WebGPU (浏览器)                        │ Vulkan / Metal / DX12
+               ▼                                       ▼
+      Browser <canvas>                       gpujs-native (桌面端 &
+                                            无头 Golden Image 自动化回归)
+```
+
+## 双层 JS ↔ WASM 零开销桥接
+
+如果每次调用 `mesh.position.set()` 或更新单个实例矩阵都跨越一次 JS↔WASM FFI 边界，参数编组开销将迅速淹没真正的渲染工作。`gpujs` 通过三条互补的数据通道将跨边界成本压缩到极低：
+
+1. **批量二进制命令缓冲区（`submit_commands`）**：`ObjectNode`、`PbrMaterial`、`Light`、`Camera` 与 `Scene` 的响应式 setter 仅在 JS 侧置位脏标记。调用 `renderer.render()` 时，`CommandEncoder` 仅将发生变更的增量状态打包进一段 4 字节对齐的小端 `Uint8Array`，**每帧仅跨越 1 次 JS→WASM 边界**。
+2. **WASM 线性内存零拷贝视图（`InstancedPool`）**：针对 10 万级以上动态实例，`InstancedPool` 直接把 Rust 端 `WebAssembly.Memory.buffer` 中的缓冲区映射为 `Float32Array` / `Uint32Array` 视图。每次进入写入回调都会校验 `memory.buffer` 引用身份（防范 `WebAssembly.Memory.grow()` 引起的缓冲区脱钩）以及 Rust `Vec` 底层指针，再结合 `DirtyMask` 仅将修改过的字节区间增量上传到 WebGPU。
+3. **大体积二进制资产直通流**：`.glb` 模型、`.hdr` 环境贴图和 RGBA 纹理绕过小包命令编码器，直接流式送入 Rust 原生解码器，彻底避免将百万级顶点或像素留在 JavaScript GC 堆上。
+
+## Rust Workspace 模块划分
+
+| Crate | 核心职责 |
+| --- | --- |
+| **`crates/gpujs-core`** | 平台无关的核心渲染引擎，基于 `wgpu`、`glam`、`bytemuck`、`slotmap`、`gltf` 与 `image`。负责场景图拓扑求值、SAH BVH、HDR Render Graph、PBR/IBL/剔除/Bloom/ToneMap WGSL 着色器、GPU ID-Buffer 拾取器以及自定义 WGSL 预处理器与编译器。 |
+| **`crates/gpujs-wasm`** | 轻薄的浏览器端 `wasm-bindgen` 适配层：从 `<canvas>` 创建 WebGPU Surface、转发 `DEVICE_LOST` 回调、暴露 `submit_commands`、零拷贝 `pool_*_ptr/len` 访问器以及异步拾取/着色器编译 Promise。 |
+| **`crates/gpujs-native`** | 原生桌面与无头（Headless）`wgpu` 运行器（`winit` + 离屏纹理回读），支撑 Vulkan、Metal、DX12 上的自动化 Golden Image 像素级回归测试。 |
+
+## 声明式 5-Pass HDR Render Graph
+
+每一帧都会在 `gpujs-core` 内部按确定的拓扑顺序执行 5 个渲染阶段：
+
+1. **`ShadowMapPass`**：将投射阴影的普通网格与实例化池渲染到方向光 Reverse-Z `Depth32Float` 阴影贴图（`512²`–`4096²`）中，并自动支持带顶点位移的 `'pbr-hook'` 自定义着色器。
+2. **`ComputeCullingPass`**：在 GPU Compute Shader 中将紧凑的 48 字节 TRS 实例记录（10 万实例每帧仅 `4.8 MB`，相较 64 字节 `Mat4` 的 `6.4 MB` 节省 25% 带宽）展开为 `ObjectGpuData`，相对相机 6 个视锥平面执行包围球剔除（10 万立方体基准中剔除率约 `70%`：实绘 `30,012` vs 总计 `100,000`），并原子压缩可见索引到单一间接绘制缓冲区。
+3. **`MainHdrPass`**：渲染到 `Rgba16Float`（支持动态 `4×` / `1×` MSAA）+ Reverse-Z `Depth32Float`（`[1, 0]`）目标：依次绘制 HDR 天空盒、不透明及 Alpha Mask 的 PBR/自定义网格、GPU 剔除后的间接绘制实例化池、按深度从后到前排序的透明网格，以及可选的冻结视锥调试线框。
+4. **`BloomPass`**：通过 Karis 加权预滤波提取高光亮度，历经 6 级 Mipmap 降采样链与 9-tap Tent 升采样金字塔，重建平滑自然的物理泛光。
+5. **`ToneMapCompositePass`**：应用线性曝光系数 `exposure`、叠加 Bloom 结果，执行 ACES Filmic / AgX / None 色调映射，并直接输出到显示交换链。
+
+## WebGPU 与 Native 同构验证（Golden Image）
+
+由于 `gpujs-core` 不含任何浏览器专属 API，完全相同的 WGSL 着色器、命令解码器、Reverse-Z 数学、PBR BRDF、阴影、Bloom 与拾取逻辑会一字不差地同时运行在：
+
+- **浏览器端**：通过 `gpujs-wasm` + WebGPU
+- **无头 CI 环境**：通过 `gpujs-native` + 离屏 `wgpu` 渲染
+
+所有核心渲染特性——PBR 材质、HDR IBL、Reverse-Z 深度精度、PCF 软阴影、透明物体排序、Bloom 与 AgX 色调映射、GPU 视锥剔除以及自定义 WGSL 着色器——均受自动化 **Golden Image** 像素回归测试保护。
+
+## WASM SIMD128 与体积工程
+
+`gpujs-wasm` 的发布构建在极致压缩首屏网络体积的同时保持向量计算吞吐：
+
+- **Cargo Release 配置**：`opt-level = "z"`、全量 LTO、`codegen-units = 1`、`panic = "abort"`。
+- **WASM SIMD128 + `wasm-opt`**：启用 `simd128` 向量化指令，并使用 Binaryen `wasm-opt -Oz --enable-simd --converge --strip-debug --strip-producers` 做深度后处理优化。
+- **编译期 WGSL 压缩**：构建脚本（`build.rs`）在编译期剥离内嵌 WGSL 着色器的注释与多余空白，在保持 100% 语义等价的前提下进一步减小二进制体积。
+- **v0.1.0 实测产物体积**：
+  - 原始 `.wasm`：**`1,053.2 KB`**
+  - gzip-9：**`418.3 KB`**
+  - Brotli-11：**`328.6 KB`**
+  - 运行时 npm 依赖数：**`0`**

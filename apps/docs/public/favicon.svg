@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131B2A"/>
+      <stop offset="100%" stop-color="#070A10"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EE787" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#58A6FF" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#A371F7" stop-opacity="0.38"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)" stroke="url(#rim)" stroke-width="5"/>
+  <defs>
+    <linearGradient id="a-top" x1="54" y1="42" x2="202" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8DF59B"/>
+      <stop offset="55%" stop-color="#3FB950"/>
+      <stop offset="100%" stop-color="#26A67D"/>
+    </linearGradient>
+    <linearGradient id="a-left" x1="54" y1="86" x2="128" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="a-right" x1="128" y1="120" x2="204" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58A6FF"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="a-beam" x1="122" y1="128" x2="204" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="50%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <path d="M128 38 L204 82 L171 101 L128 76 L85 101 L52 82 Z" fill="url(#a-top)" stroke="url(#a-top)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M52 88 L85 107 L85 153 L128 178 L128 216 L52 172 Z" fill="url(#a-left)" stroke="url(#a-left)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M134 216 L204 175 L204 126 L171 145 L171 156 L134 178 Z" fill="url(#a-right)" stroke="url(#a-right)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M128 119 L170 95 L204 115 L162 139 Z" fill="url(#a-beam)" stroke="url(#a-beam)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M128 125 L158 142 L158 158 L128 141 Z" fill="#1E3A8A" opacity="0.85"/>
+</svg>

@@ -12,7 +12,7 @@
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta property="og:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine" />
-    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (443.9 KB WASM gzip, 0 TS runtime deps)." />
+    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (328.6 KB WASM Brotli, 0 TS runtime deps)." />
     <meta property="og:image" content="https://gpujs.org/assets/pbr-gltf-helmet.png" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -30,7 +30,7 @@
           <a href="#benchmarks" data-i18n="navBenchmarks">Benchmarks</a>
           <a href="#code" data-i18n="navExamples">Code</a>
           <a href="#architecture" data-i18n="navArchitecture">Architecture</a>
-          <a href="#docs" data-i18n="navDocs">Docs</a>
+          <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
         </nav>
         <div class="nav-actions">
           <button
@@ -93,7 +93,7 @@
         <div class="container">
           <div class="hero-copy">
             <div class="hero-pill" data-i18n="heroBadge">
-              v0.1 · Rust + wgpu 31 · 443.9 KB WASM gzip
+              v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli
             </div>
             <h1>
               <span data-i18n="heroTitleA">GPU-Driven 3D Rendering</span>
@@ -113,7 +113,7 @@
               >
                 Launch Live Playground
               </a>
-              <a href="#code" class="btn" data-i18n="heroCtaSecondary">Quick Start</a>
+              <a href="./docs/guide/quick-start.html" data-docs-path="guide/quick-start.html" class="btn" data-i18n="heroCtaSecondary">Quick Start</a>
             </div>
             <div class="install-cmd">
               <code>npm install @gpujs-org/core</code>
@@ -184,8 +184,8 @@
     <div class="stats-strip">
       <div class="container stats-grid">
         <div class="stat-card">
-          <div class="stat-value">443.9 KB</div>
-          <div class="stat-label" data-i18n="statWasmLabel">WASM Binary (gzip -9)</div>
+          <div class="stat-value">328.6 KB</div>
+          <div class="stat-label" data-i18n="statWasmLabel">WASM Binary (Brotli · 418 KB gzip)</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">70%</div>
@@ -459,27 +459,27 @@
           <p data-i18n="docsSub"></p>
         </div>
         <div class="grid-3">
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/01-wgpu-and-reverse-z.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/01-wgpu-and-reverse-z.html">
             <h3 data-i18n="b1Title"></h3>
             <p data-i18n="b1Desc"></p>
           </a>
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/02-wgsl-pbr-and-ibl-compute.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/02-wgsl-pbr-and-ibl-compute.html">
             <h3 data-i18n="b2Title"></h3>
             <p data-i18n="b2Desc"></p>
           </a>
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/03-gpu-driven-culling-indirect.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/03-gpu-driven-culling-indirect.html">
             <h3 data-i18n="b3Title"></h3>
             <p data-i18n="b3Desc"></p>
           </a>
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/04-render-graph-shadows-bloom.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/04-render-graph-shadows-bloom.html">
             <h3 data-i18n="b4Title"></h3>
             <p data-i18n="b4Desc"></p>
           </a>
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/05-dual-picking-and-custom-wgsl.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/05-dual-picking-and-custom-wgsl.html">
             <h3 data-i18n="b5Title"></h3>
             <p data-i18n="b5Desc"></p>
           </a>
-          <a class="briefing-card" href="https://github.com/gpujs-org/gpujs/blob/main/docs/briefings/06-wasm-perf-and-release.md" target="_blank" rel="noreferrer">
+          <a class="briefing-card" href="./docs/zh/briefings/06-wasm-perf-and-release.html">
             <h3 data-i18n="b6Title"></h3>
             <p data-i18n="b6Desc"></p>
           </a>
@@ -524,6 +524,7 @@
           <span data-i18n="footerTagline"></span>
         </div>
         <div class="footer-links">
+          <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
           <a href="./playground/" data-i18n="navPlayground">Playground</a>
           <a href="https://github.com/gpujs-org/gpujs" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://github.com/gpujs-org/gpujs/blob/main/docs/architecture-adr.md" target="_blank" rel="noreferrer">ADR</a>
