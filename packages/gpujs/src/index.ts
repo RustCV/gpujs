@@ -1,3 +1,19 @@
+/**
+ * Public entry point for the `gpujs` TypeScript SDK.
+ *
+ * Re-exports the complete user-facing API surface:
+ * - Structured error types ({@link GpuJsError}, {@link GpuJsErrorCode})
+ * - Reactive math primitives ({@link Vec3}, {@link Quat}, {@link Euler})
+ * - Procedural and custom interleaved PBR geometry builders ({@link Geometry}, {@link BoxGeometry}, etc.)
+ * - 2D GPU textures with automatic compute mipmap generation ({@link Texture})
+ * - Unlit and Metallic-Roughness PBR materials ({@link BasicMaterial}, {@link PbrMaterial})
+ * - Analytic light sources ({@link DirectionalLight}, {@link PointLight}, {@link SpotLight})
+ * - Scene graph nodes, cameras, and glTF/HDR loaders ({@link Scene}, {@link ObjectNode}, {@link Mesh}, {@link Camera})
+ * - Zero-copy WASM-backed GPU-driven instancing ({@link InstancedPool}, {@link DirtyMask})
+ * - WebGPU renderer orchestration and telemetry ({@link WebGPURenderer}, {@link FrameStats})
+ *
+ * @packageDocumentation
+ */
 export { GpuJsError, type GpuJsErrorCode } from './errors.js';
 export { Euler, Quat, Vec3 } from './math/index.js';
 export {
@@ -39,6 +55,13 @@ export {
   type BackgroundOption,
 } from './scene/index.js';
 export {
+  DirtyMask,
+  InstancedPool,
+  type InstancedPoolOptions,
+  type TransformMode,
+} from './scene/instanced-pool.js';
+export {
   WebGPURenderer,
+  type FrameStats,
   type WebGPURendererOptions,
 } from './renderer/webgpu-renderer.js';

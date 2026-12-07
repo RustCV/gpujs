@@ -1,3 +1,13 @@
+/**
+ * Interactive Playground entry point orchestrating all four `gpujs` showcase demos:
+ * 1. **Demo 0 — Reverse-Z Hierarchy**: Parent-child transform propagation across a `0.05..50,000` depth range.
+ * 2. **Demo 1 — PBR, HDR IBL & glTF 2.0**: 4×5 metallic/roughness sphere grid, live environment controls,
+ *    and drag-and-drop / one-click `.glb` and `.hdr` loading directly in Rust.
+ * 3. **Demo 2 — 100k Dynamic PBR Instancing**: Zero-copy WASM TRS updates, GPU frustum culling telemetry,
+ *    Freeze-Frustum visual inspection, and live `reserve()` capacity doubling stress test.
+ * 4. **Demo 3 — Benchmark Arena**: Apples-to-apples FPS, 1% low FPS, CPU frame time, and live sparkline
+ *    comparison between `gpujs` (WebGPU), Three.js (WebGL), and Three.js (WebGPU).
+ */
 import {
   BasicMaterial,
   BoxGeometry,
@@ -15,14 +25,29 @@ import {
   WebGPURenderer,
 } from 'gpujs';
 
+import { createInstancing100kDemo } from './demos/instancing-100k.js';
+import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
+
+/** Reference Khronos glTF 2.0 PBR model used for the one-click "Load DamagedHelmet" button. */
 const HELMET_URL =
   'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/DamagedHelmet/glTF-Binary/DamagedHelmet.glb';
 
+/** Initializes the `gpujs` renderer, constructs all demo scenes, wires UI controls, and starts the loop. */
 async function bootstrap() {
-  const canvas = document.getElementById('canvas') as HTMLCanvasElement;
+  const gpuCanvas = document.getElementById('canvas') as HTMLCanvasElement;
+  const threeHost = document.getElementById('three-host') as HTMLDivElement;
   const statsEl = document.getElementById('stats')!;
   const statusHint = document.getElementById('status-hint')!;
+  const telemetryBox = document.getElementById('telemetry-box')!;
+  const benchTelemetry = document.getElementById('bench-telemetry')!;
+  const sparkline = document.getElementById('sparkline') as HTMLCanvasElement;
+  const sparkCtx = sparkline.getContext('2d')!;
+
   const demoSelect = document.getElementById('demo-select') as HTMLSelectElement;
+  const secPbr = document.getElementById('sec-pbr')!;
+  const secInst = document.getElementById('sec-instancing')!;
+  const secBench = document.getElementById('sec-benchmark')!;
+
   const bgSelect = document.getElementById('bg-select') as HTMLSelectElement;
   const blurSlider = document.getElementById('blur-slider') as HTMLInputElement;
   const envSlider = document.getElementById('env-slider') as HTMLInputElement;
@@ -30,50 +55,23 @@ async function bootstrap() {
   const btnFile = document.getElementById('btn-file') as HTMLButtonElement;
   const fileInput = document.getElementById('file-input') as HTMLInputElement;
 
-  const renderer = await WebGPURenderer.create(canvas, { autoResize: true, maxDevicePixelRatio: 2 });
+  const instCountSelect = document.getElementById('inst-count') as HTMLSelectElement;
+  const toggleCulling = document.getElementById('toggle-culling') as HTMLInputElement;
+  const toggleFreeze = document.getElementById('toggle-freeze') as HTMLInputElement;
+  const btnReserve = document.getElementById('btn-reserve') as HTMLButtonElement;
+
+  const benchEngineSelect = document.getElementById('bench-engine') as HTMLSelectElement;
+  const benchCountSelect = document.getElementById('bench-count') as HTMLSelectElement;
+
+  const renderer = await WebGPURenderer.create(gpuCanvas, {
+    autoResize: true,
+    maxDevicePixelRatio: 2,
+  });
   renderer.onDeviceLost((err) => showError(err));
 
-  // Build Demo 1 (PBR + IBL + Multi-Light + glTF)
-  const pbrScene = new Scene();
-  const pbrCamera = new PerspectiveCamera(45, canvas.width / canvas.height, 0.05, 50_000);
-  pbrCamera.position.set(0, 0.3, 8.8);
-  pbrCamera.lookAt([0, 0, 0]);
-
-  pbrScene.add(
-    new DirectionalLight({ direction: [0.6, 0.85, 0.5], color: [1.0, 0.96, 0.9], intensity: 2.2 }),
-    new PointLight({ position: [-4.5, -2.5, 4.0], color: [0.25, 0.78, 1.0], intensity: 18, range: 18 }),
-    new SpotLight({
-      position: [4.5, 3.0, 5.0],
-      direction: [-0.5, -0.35, -0.75],
-      color: [1.0, 0.52, 0.28],
-      intensity: 24,
-      range: 22,
-    }),
-  );
-
-  const pbrShowcaseGroup = new ObjectNode();
-  const sphereGeo = SphereGeometry.create(0.55, 32, 24);
-  for (let row = 0; row < 4; row++) {
-    const metallic = row / 3;
-    for (let col = 0; col < 5; col++) {
-      const roughness = 0.08 + (col / 4) * 0.92;
-      const mat = new PbrMaterial({
-        baseColor: [0.92, 0.72, 0.34, 1.0],
-        metallic,
-        roughness,
-      });
-      const sphere = new Mesh(sphereGeo, mat);
-      sphere.position.set((col - 2) * 1.45, (row - 1.5) * 1.45, 0);
-      pbrShowcaseGroup.add(sphere);
-    }
-  }
-  pbrScene.add(pbrShowcaseGroup);
-
-  let loadedModel: ObjectNode | null = null;
-
-  // Build Demo 0 (Week 1 Reverse-Z Hierarchy)
+  // --- Demo 0: Reverse-Z Hierarchy ---
   const hierarchyScene = new Scene();
-  const hierarchyCamera = new PerspectiveCamera(50, canvas.width / canvas.height, 0.05, 50_000);
+  const hierarchyCamera = new PerspectiveCamera(50, gpuCanvas.width / gpuCanvas.height, 0.05, 50_000);
   hierarchyCamera.position.set(0, 1.8, 5.5);
   hierarchyCamera.lookAt([0, 0, 0]);
   const rootCube = new Mesh(
@@ -87,6 +85,172 @@ async function bootstrap() {
   childOrbit.position.set(1.85, 0.35, 0);
   rootCube.add(childOrbit);
   hierarchyScene.add(rootCube);
+
+  // --- Demo 1: PBR, IBL & glTF ---
+  const pbrScene = new Scene();
+  const pbrCamera = new PerspectiveCamera(45, gpuCanvas.width / gpuCanvas.height, 0.05, 50_000);
+  pbrCamera.position.set(0, 0.3, 8.8);
+  pbrCamera.lookAt([0, 0, 0]);
+  pbrScene.add(
+    new DirectionalLight({ direction: [0.6, 0.85, 0.5], color: [1.0, 0.96, 0.9], intensity: 2.2 }),
+    new PointLight({ position: [-4.5, -2.5, 4.0], color: [0.25, 0.78, 1.0], intensity: 18, range: 18 }),
+    new SpotLight({
+      position: [4.5, 3.0, 5.0],
+      direction: [-0.5, -0.35, -0.75],
+      color: [1.0, 0.52, 0.28],
+      intensity: 24,
+      range: 22,
+    }),
+  );
+
+  // 4 rows (metallic 0 -> 1) x 5 columns (roughness 0.08 -> 1.0) golden PBR calibration grid.
+  const pbrShowcaseGroup = new ObjectNode();
+  const sphereGeo = SphereGeometry.create(0.55, 32, 24);
+  for (let row = 0; row < 4; row++) {
+    const metallic = row / 3;
+    for (let col = 0; col < 5; col++) {
+      const roughness = 0.08 + (col / 4) * 0.92;
+      const mat = new PbrMaterial({ baseColor: [0.92, 0.72, 0.34, 1.0], metallic, roughness });
+      const sphere = new Mesh(sphereGeo, mat);
+      sphere.position.set((col - 2) * 1.45, (row - 1.5) * 1.45, 0);
+      pbrShowcaseGroup.add(sphere);
+    }
+  }
+  pbrScene.add(pbrShowcaseGroup);
+  let loadedModel: ObjectNode | null = null;
+
+  // --- Demo 2 & Demo 3 (gpujs side): 100k Dynamic PBR Instancing ---
+  const instancingDemo = createInstancing100kDemo(
+    renderer,
+    gpuCanvas.width / Math.max(gpuCanvas.height, 1),
+    100_000,
+  );
+
+  let threeRunner: ThreeBenchmarkRunner | null = null;
+  let activeBenchEngine: BenchmarkEngineMode = 'gpujs';
+  const fpsHistory: number[] = [];
+
+  /** Appends an FPS sample (capped at 120 FPS) and redraws the 90-sample benchmark sparkline. */
+  const drawSparkline = (fps: number) => {
+    fpsHistory.push(Math.min(fps, 120));
+    if (fpsHistory.length > 90) fpsHistory.shift();
+    const w = sparkline.width;
+    const h = sparkline.height;
+    sparkCtx.clearRect(0, 0, w, h);
+    // Horizontal 60 FPS midpoint reference guideline.
+    sparkCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+    sparkCtx.beginPath();
+    sparkCtx.moveTo(0, h * 0.5);
+    sparkCtx.lineTo(w, h * 0.5);
+    sparkCtx.stroke();
+
+    if (fpsHistory.length < 2) return;
+    sparkCtx.strokeStyle = activeBenchEngine === 'gpujs' ? '#3fb950' : '#f0883e';
+    sparkCtx.lineWidth = 1.75;
+    sparkCtx.beginPath();
+    for (let i = 0; i < fpsHistory.length; i++) {
+      const x = (i / 89) * w;
+      const y = h - (fpsHistory[i] / 120) * (h - 6) - 3;
+      if (i === 0) sparkCtx.moveTo(x, y);
+      else sparkCtx.lineTo(x, y);
+    }
+    sparkCtx.stroke();
+  };
+
+  /** Tears down any running Three.js benchmark instance and restores the primary `gpujs` canvas. */
+  const stopThreeRunner = () => {
+    if (threeRunner) {
+      threeRunner.stop();
+      threeRunner = null;
+    }
+    threeHost.innerHTML = '';
+    threeHost.style.display = 'none';
+    gpuCanvas.style.display = 'block';
+  };
+
+  /**
+   * Switches Benchmark Arena between `gpujs`, Three.js WebGL, and Three.js WebGPU.
+   * Each Three.js run receives a freshly created `<canvas>` inside `#three-host` so WebGL and
+   * WebGPU contexts never collide on the same DOM canvas element.
+   */
+  const applyBenchmarkMode = async () => {
+    const mode = benchEngineSelect.value as BenchmarkEngineMode;
+    const count = parseInt(benchCountSelect.value, 10);
+    activeBenchEngine = mode;
+    fpsHistory.length = 0;
+
+    if (demoSelect.value !== 'benchmark' || mode === 'gpujs') {
+      stopThreeRunner();
+      if (demoSelect.value === 'benchmark') {
+        instancingDemo.setFreezeFrustum(false);
+        instancingDemo.setGpuCulling(true);
+        instancingDemo.setInstanceCount(count);
+        statusHint.textContent = `Benchmarking gpujs (WebGPU TRS + GPU Culling) @ ${count.toLocaleString()} cubes.`;
+      }
+      return;
+    }
+
+    stopThreeRunner();
+    gpuCanvas.style.display = 'none';
+    threeHost.style.display = 'block';
+    const freshCanvas = document.createElement('canvas');
+    threeHost.appendChild(freshCanvas);
+    threeRunner = new ThreeBenchmarkRunner(freshCanvas);
+    statusHint.textContent = `Starting ${mode} @ ${count.toLocaleString()} cubes...`;
+    try {
+      await threeRunner.start(mode, count, (m) => {
+        statsEl.textContent = `${m.fps.toFixed(1)} FPS · 1% Low ${m.onePercentLowFps.toFixed(1)} · ${m.engineLabel}`;
+        benchTelemetry.textContent = `${m.engineLabel}: ${m.fps.toFixed(1)} FPS | 1% Low: ${m.onePercentLowFps.toFixed(1)} FPS | CPU: ${m.cpuMs.toFixed(2)} ms | Cubes: ${m.instanceCount.toLocaleString()}`;
+        drawSparkline(m.fps);
+      });
+      statusHint.textContent = `Benchmarking ${mode} @ ${count.toLocaleString()} cubes.`;
+    } catch (err) {
+      statusHint.textContent = `Three.js init error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  };
+
+  /** Shows the control panel for the active demo and resets cross-demo state (e.g. Freeze Frustum). */
+  const syncDemoSections = () => {
+    const demo = demoSelect.value;
+    secPbr.classList.toggle('active', demo === 'pbr');
+    secInst.classList.toggle('active', demo === 'instancing');
+    secBench.classList.toggle('active', demo === 'benchmark');
+    if (demo !== 'benchmark') {
+      stopThreeRunner();
+    }
+    if (demo === 'instancing') {
+      instancingDemo.setInstanceCount(parseInt(instCountSelect.value, 10));
+      instancingDemo.setGpuCulling(toggleCulling.checked);
+      instancingDemo.setFreezeFrustum(toggleFreeze.checked);
+      statusHint.textContent =
+        '100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.';
+    } else if (demo === 'benchmark') {
+      void applyBenchmarkMode();
+    } else if (demo === 'pbr') {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent = 'Drop any .glb model or .hdr environment onto the canvas.';
+    } else {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent = 'Reverse-Z hierarchy demo (0.05..50,000 depth range).';
+    }
+  };
+
+  demoSelect.addEventListener('change', syncDemoSections);
+  instCountSelect.addEventListener('change', () => {
+    instancingDemo.setInstanceCount(parseInt(instCountSelect.value, 10));
+  });
+  toggleCulling.addEventListener('change', () => {
+    instancingDemo.setGpuCulling(toggleCulling.checked);
+  });
+  toggleFreeze.addEventListener('change', () => {
+    instancingDemo.setFreezeFrustum(toggleFreeze.checked);
+  });
+  btnReserve.addEventListener('click', () => {
+    const newCap = instancingDemo.stressReserve200k();
+    statusHint.textContent = `reserve() succeeded -> pool capacity now ${newCap.toLocaleString()} (zero detached-buffer errors!).`;
+  });
+  benchEngineSelect.addEventListener('change', () => void applyBenchmarkMode());
+  benchCountSelect.addEventListener('change', () => void applyBenchmarkMode());
 
   const applyEnvControls = () => {
     const blur = parseFloat(blurSlider.value);
@@ -107,6 +271,7 @@ async function bootstrap() {
   envSlider.addEventListener('input', applyEnvControls);
   applyEnvControls();
 
+  /** Loads a `.glb` URL or local `ArrayBuffer` into `pbrScene`, disposing any previously imported model. */
   const loadGlbSource = async (source: string | ArrayBuffer, label: string) => {
     statusHint.textContent = `Loading ${label}...`;
     try {
@@ -121,6 +286,7 @@ async function bootstrap() {
       pbrCamera.position.set(0, 0.2, 5.6);
       pbrCamera.lookAt([0, 0, 0]);
       demoSelect.value = 'pbr';
+      syncDemoSections();
       statusHint.textContent = `Loaded ${label} (Rust glTF 2.0 + HDR IBL).`;
     } catch (err) {
       const e = GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
@@ -135,7 +301,6 @@ async function bootstrap() {
     if (!file) return;
     const buf = await file.arrayBuffer();
     if (file.name.toLowerCase().endsWith('.hdr')) {
-      statusHint.textContent = `Generating Compute HDR IBL for ${file.name}...`;
       await pbrScene.setEnvironmentHDR(buf);
       statusHint.textContent = `HDR IBL ready: ${file.name}`;
     } else {
@@ -143,6 +308,7 @@ async function bootstrap() {
     }
   });
 
+  // Enable drag-and-drop for local `.hdr` environments and `.glb` models anywhere on the viewport.
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', async (e) => {
     e.preventDefault();
@@ -157,17 +323,24 @@ async function bootstrap() {
     }
   });
 
-  let frames = 0;
-  let fpsTimer = 0;
+  let uiTimer = 0;
+  /** Rolling 120-frame delta history (ms) used to compute `gpujs` 1% low FPS symmetrically with Three.js. */
+  const gpuFrameTimes: number[] = [];
 
   renderer.setAnimationLoop((dt, elapsed) => {
-    if (demoSelect.value === 'pbr') {
+    const demo = demoSelect.value;
+    // Pause `gpujs` rendering while Three.js owns the Benchmark Arena viewport.
+    if (demo === 'benchmark' && activeBenchEngine !== 'gpujs') {
+      return;
+    }
+
+    if (demo === 'instancing' || demo === 'benchmark') {
+      instancingDemo.update(dt, elapsed);
+      renderer.render(instancingDemo.scene, instancingDemo.camera);
+    } else if (demo === 'pbr') {
       pbrScene.environmentRotation = elapsed * 0.18;
-      if (loadedModel) {
-        loadedModel.rotation.y = elapsed * 0.55;
-      } else {
-        pbrShowcaseGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
-      }
+      if (loadedModel) loadedModel.rotation.y = elapsed * 0.55;
+      else pbrShowcaseGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
       renderer.render(pbrScene, pbrCamera);
     } else {
       rootCube.rotation.set(elapsed * 0.45, elapsed * 0.85, 0);
@@ -175,17 +348,41 @@ async function bootstrap() {
       renderer.render(hierarchyScene, hierarchyCamera);
     }
 
-    frames++;
-    fpsTimer += dt;
-    if (fpsTimer >= 0.5) {
-      const fps = Math.round(frames / fpsTimer);
-      frames = 0;
-      fpsTimer = 0;
-      statsEl.textContent = `${fps} FPS · ${renderer.pixelWidth}×${renderer.pixelHeight}px · WebGPU PBR`;
+    const frameMs = dt * 1000;
+    if (frameMs > 0.1 && frameMs < 500) {
+      gpuFrameTimes.push(frameMs);
+      if (gpuFrameTimes.length > 120) gpuFrameTimes.shift();
+    }
+
+    // Throttle DOM telemetry updates to ~3 Hz (every 350ms) to avoid layout/paint overhead during benchmarks.
+    uiTimer += dt;
+    if (uiTimer >= 0.35) {
+      uiTimer = 0;
+      const st = renderer.getFrameStats();
+      statsEl.textContent = `${st.fps.toFixed(1)} FPS · ${renderer.pixelWidth}×${renderer.pixelHeight}px · ${st.drawCalls} draw(s)`;
+
+      if (demo === 'instancing') {
+        const pct = (st.culledRatio * 100).toFixed(1);
+        telemetryBox.innerHTML =
+          `Total Instances : ${st.totalInstances.toLocaleString()}<br>` +
+          `Visible (GPU)   : ${st.visibleInstances.toLocaleString()}<br>` +
+          `Culled Ratio    : ${pct}%<br>` +
+          `Draw Calls      : ${st.drawCalls} (1 indirect + skybox)<br>` +
+          `CPU Frame Time  : ${st.cpuFrameTimeMs.toFixed(2)} ms`;
+      } else if (demo === 'benchmark' && activeBenchEngine === 'gpujs') {
+        // Compute 1% low FPS identically to `ThreeBenchmarkRunner` (99th-percentile slowest frame delta).
+        const sorted = [...gpuFrameTimes].sort((a, b) => b - a);
+        const lowIdx = Math.max(0, Math.floor(sorted.length * 0.01));
+        const onePctLow = 1000 / Math.max(sorted[lowIdx] ?? 16.6, 0.1);
+        benchTelemetry.textContent =
+          `gpujs (WebGPU TRS + GPU Culling): ${st.fps.toFixed(1)} FPS | 1% Low: ${onePctLow.toFixed(1)} FPS | Visible: ${st.visibleInstances.toLocaleString()}/${st.totalInstances.toLocaleString()} | CPU: ${st.cpuFrameTimeMs.toFixed(2)} ms`;
+        drawSparkline(st.fps);
+      }
     }
   });
 }
 
+/** Displays a full-screen fallback banner populated with the structured {@link GpuJsError} code and message. */
 function showError(err: unknown) {
   const banner = document.getElementById('error-banner')!;
   const msgEl = document.getElementById('error-message')!;

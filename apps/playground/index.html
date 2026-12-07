@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>gpujs Playground — WebGPU PBR, HDR IBL &amp; glTF 2.0</title>
+    <title>gpujs Playground — WebGPU PBR, 100k GPU-Driven Instancing &amp; Benchmark</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
@@ -18,24 +18,38 @@
         background-color: #111622;
         color: #e6edf3; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
       }
-      #canvas { width: 100%; height: 100%; display: block; }
+      #canvas, #three-host, #three-host canvas {
+        position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+      }
+      #three-host { display: none; }
       #hud {
         position: fixed; top: 16px; left: 16px; padding: 14px 16px;
-        background: rgba(13, 17, 23, 0.85); backdrop-filter: blur(12px);
+        background: rgba(13, 17, 23, 0.88); backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
-        display: flex; flex-direction: column; gap: 10px; width: 290px;
-        font-size: 13px;
+        display: flex; flex-direction: column; gap: 10px; width: 310px;
+        font-size: 13px; z-index: 10;
       }
       #hud h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
-      #hud .meta { color: #8b949e; font-size: 12px; }
+      #hud .meta { color: #8b949e; font-size: 12px; font-variant-numeric: tabular-nums; }
       #hud label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
       #hud select, #hud button {
         background: #21262d; color: #e6edf3; border: 1px solid rgba(255,255,255,0.16);
         border-radius: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer;
       }
       #hud button:hover { background: #30363d; }
+      #hud .section { display: none; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); }
+      #hud .section.active { display: flex; }
       #hud .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
       #hud .hint { color: #8b949e; font-size: 11px; line-height: 1.4; }
+      #telemetry-box {
+        background: rgba(22, 27, 34, 0.9); border: 1px solid rgba(56, 139, 253, 0.35);
+        border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 11px; line-height: 1.55; color: #c9d1d9;
+      }
+      #sparkline {
+        width: 100%; height: 42px; background: rgba(13, 17, 23, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; display: block;
+      }
       #error-banner {
         display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
         background: rgba(15, 18, 26, 0.94); padding: 24px; z-index: 20;
@@ -50,6 +64,8 @@
   </head>
   <body>
     <canvas id="canvas"></canvas>
+    <div id="three-host"></div>
+
     <div id="hud">
       <div>
         <h1>gpujs Playground</h1>
@@ -59,37 +75,88 @@
       <label>
         <span>Demo</span>
         <select id="demo-select">
+          <option value="instancing">Demo 2: 100k GPU-Driven Culling</option>
+          <option value="benchmark">Demo 3: Fair Three.js Benchmark</option>
           <option value="pbr">Demo 1: PBR, IBL &amp; glTF</option>
           <option value="hierarchy">Demo 0: Reverse-Z Hierarchy</option>
         </select>
       </label>
 
-      <label>
-        <span>Background</span>
-        <select id="bg-select">
-          <option value="skybox">HDR Skybox</option>
-          <option value="solid">Solid Dark</option>
-          <option value="transparent">Transparent (DOM Grid)</option>
-        </select>
-      </label>
-
-      <label>
-        <span>Skybox Blur</span>
-        <input type="range" id="blur-slider" min="0" max="1" step="0.05" value="0.3" />
-      </label>
-
-      <label>
-        <span>Env Intensity</span>
-        <input type="range" id="env-slider" min="0" max="2.5" step="0.1" value="1.1" />
-      </label>
-
-      <div class="btn-row">
-        <button id="btn-helmet">Load DamagedHelmet.glb</button>
-        <button id="btn-file">Open .glb / .hdr</button>
-        <input type="file" id="file-input" accept=".glb,.hdr" hidden />
+      <!-- Demo 1 Controls -->
+      <div class="section" id="sec-pbr">
+        <label>
+          <span>Background</span>
+          <select id="bg-select">
+            <option value="skybox">HDR Skybox</option>
+            <option value="solid">Solid Dark</option>
+            <option value="transparent">Transparent (DOM Grid)</option>
+          </select>
+        </label>
+        <label>
+          <span>Skybox Blur</span>
+          <input type="range" id="blur-slider" min="0" max="1" step="0.05" value="0.3" />
+        </label>
+        <label>
+          <span>Env Intensity</span>
+          <input type="range" id="env-slider" min="0" max="2.5" step="0.1" value="1.1" />
+        </label>
+        <div class="btn-row">
+          <button id="btn-helmet">Load DamagedHelmet.glb</button>
+          <button id="btn-file">Open .glb / .hdr</button>
+          <input type="file" id="file-input" accept=".glb,.hdr" hidden />
+        </div>
       </div>
+
+      <!-- Demo 2 Controls -->
+      <div class="section active" id="sec-instancing">
+        <label>
+          <span>Instances</span>
+          <select id="inst-count">
+            <option value="10000">10,000</option>
+            <option value="50000">50,000</option>
+            <option value="100000" selected>100,000</option>
+          </select>
+        </label>
+        <label>
+          <span>GPU Compute Culling</span>
+          <input type="checkbox" id="toggle-culling" checked />
+        </label>
+        <label>
+          <span>Freeze Culling Frustum</span>
+          <input type="checkbox" id="toggle-freeze" />
+        </label>
+        <div class="btn-row">
+          <button id="btn-reserve">Stress reserve(200k)</button>
+        </div>
+        <div id="telemetry-box">Waiting for GPU telemetry...</div>
+      </div>
+
+      <!-- Demo 3 Controls -->
+      <div class="section" id="sec-benchmark">
+        <label>
+          <span>Engine</span>
+          <select id="bench-engine">
+            <option value="gpujs">gpujs (WebGPU TRS + GPU Culling)</option>
+            <option value="three-webgl">Three.js (WebGL InstancedMesh)</option>
+            <option value="three-webgpu">Three.js (WebGPU InstancedMesh)</option>
+          </select>
+        </label>
+        <label>
+          <span>Cube Count</span>
+          <select id="bench-count">
+            <option value="10000">10,000</option>
+            <option value="50000">50,000</option>
+            <option value="100000" selected>100,000</option>
+          </select>
+        </label>
+        <canvas id="sparkline" width="276" height="42"></canvas>
+        <div id="bench-telemetry" class="hint">
+          Identical geometry, PBR material, PRNG seed, and wave equation across all engines.
+        </div>
+      </div>
+
       <div class="hint" id="status-hint">
-        Drop any .glb model or .hdr environment onto the canvas.
+        100,000 dynamic PBR cubes in 1 indirect draw call. Toggle Freeze Frustum to inspect GPU culling.
       </div>
     </div>
 

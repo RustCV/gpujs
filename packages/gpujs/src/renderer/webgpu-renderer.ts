@@ -11,9 +11,30 @@ import {
   Scene,
   setActiveSceneAssetBridge,
 } from '../scene/index.js';
+import { InstancedPool, type InstancedPoolBridge } from '../scene/instanced-pool.js';
 import { Texture } from '../texture/index.js';
 import { loadWasmModule, type WasmEngineHandle } from '../wasm-loader.js';
 
+/**
+ * Combined GPU culling/draw-call counters (from Rust's non-blocking readback ring)
+ * and CPU-side frame timing metrics returned by {@link WebGPURenderer.getFrameStats}.
+ */
+export interface FrameStats {
+  /** Total active instances across all rendered {@link InstancedPool}s. */
+  totalInstances: number;
+  /** Number of instances passing GPU frustum culling. */
+  visibleInstances: number;
+  /** Culled fraction in `[0, 1]` (`(totalInstances - visibleInstances) / totalInstances`). */
+  culledRatio: number;
+  /** Total draw calls submitted in the last frame (indirect draws + skybox/meshes). */
+  drawCalls: number;
+  /** Exponentially smoothed JS/WASM CPU time spent inside the animation callback (milliseconds). */
+  cpuFrameTimeMs: number;
+  /** Exponentially smoothed presentation framerate (frames per second). */
+  fps: number;
+}
+
+/** Configuration options for {@link WebGPURenderer.create}. */
 export interface WebGPURendererOptions {
   /** Automatically observe canvas size changes with ResizeObserver (default: true). */
   autoResize?: boolean;
@@ -23,25 +44,47 @@ export interface WebGPURendererOptions {
   wasmUrl?: string | URL;
 }
 
+/** Payload held by `FinalizationRegistry` to enqueue a deferred GPU `DESTROY_*` opcode on GC. */
 interface FinalizerToken {
   opcode: number;
   id: number;
 }
 
+/**
+ * High-performance WebGPU renderer backed by the Rust/WASM `gpujs-core` engine.
+ *
+ * ## Architecture Overview
+ * - **Batched Binary Command Buffer**: All scene graph, material, light, camera, and pool
+ *   mutations are accumulated in a 4-byte-aligned {@link CommandEncoder} and submitted via a
+ *   single `wasm.submit_commands()` call inside {@link render}.
+ * - **Zero-Copy Instancing**: Exposes an {@link InstancedPoolBridge} that binds typed array
+ *   views directly into `WebAssembly.Memory.buffer`, defending against `WebAssembly.Memory.grow()`
+ *   buffer detachment (`buffer.byteLength === 0`) and Rust `Vec` pointer relocation.
+ * - **Dual-Layer GPU Lifetime Safety**: Resources support deterministic {@link dispose} calls
+ *   (preferred) while registering a `FinalizationRegistry` safety net so forgotten objects still
+ *   enqueue `DESTROY_*` opcodes when garbage collected.
+ */
 export class WebGPURenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly wasm: WasmEngineHandle;
+  /** Live `WebAssembly.Memory` reference; always read `.buffer` dynamically in case of `memory.grow()`. */
+  private readonly wasmMemory: WebAssembly.Memory;
   private readonly encoder = new CommandEncoder();
+  /** Unique per-renderer WeakSet token used to track whether resources have been uploaded to this session. */
   private readonly sessionTag = {};
   private readonly maxDpr: number;
   private readonly deviceLostListeners = new Set<(err: GpuJsError) => void>();
+  /** GC safety net that enqueues `DESTROY_*` commands if a resource is collected without `.dispose()`. */
   private readonly finalizer: FinalizationRegistry<FinalizerToken> | null;
+  private readonly poolBridge: InstancedPoolBridge;
 
   private resizeObserver: ResizeObserver | null = null;
   private rafId: number | null = null;
   private loopCallback: ((dt: number, elapsed: number) => void) | null = null;
   private startTimeMs = 0;
   private lastFrameMs = 0;
+  private smoothedCpuMs = 0;
+  private smoothedFps = 60;
   private width = 0;
   private height = 0;
   private disposed = false;
@@ -49,16 +92,19 @@ export class WebGPURenderer {
   private constructor(
     canvas: HTMLCanvasElement,
     wasm: WasmEngineHandle,
+    wasmMemory: WebAssembly.Memory,
     width: number,
     height: number,
     options: WebGPURendererOptions,
   ) {
     this.canvas = canvas;
     this.wasm = wasm;
+    this.wasmMemory = wasmMemory;
     this.width = width;
     this.height = height;
     this.maxDpr = options.maxDevicePixelRatio ?? 2;
 
+    // Register a GC finalizer as a fallback leak guard; explicit `.dispose()` remains the primary path.
     this.finalizer =
       typeof FinalizationRegistry !== 'undefined'
         ? new FinalizationRegistry<FinalizerToken>((token) => {
@@ -67,6 +113,8 @@ export class WebGPURenderer {
             this.encoder.writeU32(token.id);
           })
         : null;
+
+    this.poolBridge = this.createPoolBridge();
 
     setActiveSceneAssetBridge({
       loadGlbBytes: (bytes, startClientId) => {
@@ -91,6 +139,7 @@ export class WebGPURenderer {
         };
         this.finalizer?.register(node, { opcode: Opcode.DESTROY_NODE, id: node.id });
       },
+      poolBridge: this.poolBridge,
     });
 
     if (options.autoResize ?? true) {
@@ -98,6 +147,145 @@ export class WebGPURenderer {
     }
   }
 
+  /** Immediately flushes queued commands to WASM (used before querying newly allocated pool pointers). */
+  private flushNow(): void {
+    const bytes = this.encoder.takeBytes();
+    if (bytes.byteLength > 0) {
+      this.wasm.submit_commands(bytes);
+    }
+  }
+
+  /**
+   * Builds the zero-copy WASM linear memory bridge shared by all {@link InstancedPool}s
+   * attached to this renderer session.
+   */
+  private createPoolBridge(): InstancedPoolBridge {
+    const ensureAllocated = (pool: InstancedPool) => {
+      if (pool._createdSessions.has(this.sessionTag)) return;
+      pool._createdSessions.add(this.sessionTag);
+      this.finalizer?.register(pool, { opcode: Opcode.DESTROY_INSTANCED_POOL, id: pool.id });
+      this.syncGeometry(pool.geometry);
+      this.syncMaterial(pool.material);
+      this.encoder.beginCommand(Opcode.CREATE_INSTANCED_POOL, 24);
+      this.encoder.writeU32(pool.id);
+      this.encoder.writeU32(pool.geometry.id);
+      this.encoder.writeU32(pool.material.id);
+      this.encoder.writeU32(pool.capacity);
+      this.encoder.writeU32(pool.transformMode === 'mat4' ? 1 : 0);
+      this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
+      // Flush synchronously so `pool_*_ptr()` queries immediately return valid WASM heap addresses.
+      this.flushNow();
+    };
+
+    // Reuses a cached Float32Array only when the live `WebAssembly.Memory.buffer` has not been
+    // replaced/detached by `memory.grow()` (`byteLength === 0`) AND Rust's Vec pointer/length match.
+    const getF32View = (
+      cached: Float32Array | null,
+      ptr: number,
+      len: number,
+    ): Float32Array => {
+      const memBuf = this.wasmMemory.buffer;
+      if (
+        cached &&
+        cached.buffer === memBuf &&
+        cached.buffer.byteLength > 0 &&
+        cached.byteOffset === ptr &&
+        cached.length === len
+      ) {
+        return cached;
+      }
+      return new Float32Array(memBuf, ptr, len);
+    };
+
+    // Same detachment + pointer-relocation guard for per-instance `u32` flags views.
+    const getU32View = (
+      cached: Uint32Array | null,
+      ptr: number,
+      len: number,
+    ): Uint32Array => {
+      const memBuf = this.wasmMemory.buffer;
+      if (
+        cached &&
+        cached.buffer === memBuf &&
+        cached.buffer.byteLength > 0 &&
+        cached.byteOffset === ptr &&
+        cached.length === len
+      ) {
+        return cached;
+      }
+      return new Uint32Array(memBuf, ptr, len);
+    };
+
+    return {
+      ensurePoolAllocated: ensureAllocated,
+      reservePoolNow: (pool, newCapacity) => {
+        ensureAllocated(pool);
+        this.encoder.beginCommand(Opcode.RESERVE_INSTANCED_POOL, 8);
+        this.encoder.writeU32(pool.id);
+        this.encoder.writeU32(newCapacity);
+        // Synchronous flush ensures the new Rust staging Vecs exist before subsequent writes.
+        this.flushNow();
+      },
+      getTransformsView: (pool) => {
+        ensureAllocated(pool);
+        const ptr = this.wasm.pool_transforms_ptr(pool.id);
+        const len = this.wasm.pool_transforms_len(pool.id);
+        const v = getF32View(pool._cachedTransformsView, ptr, len);
+        pool._cachedTransformsView = v;
+        return v;
+      },
+      getColorsView: (pool) => {
+        ensureAllocated(pool);
+        const ptr = this.wasm.pool_colors_ptr(pool.id);
+        const len = this.wasm.pool_colors_len(pool.id);
+        const v = getF32View(pool._cachedColorsView, ptr, len);
+        pool._cachedColorsView = v;
+        return v;
+      },
+      getUserDataView: (pool) => {
+        ensureAllocated(pool);
+        const ptr = this.wasm.pool_user_data_ptr(pool.id);
+        const len = this.wasm.pool_user_data_len(pool.id);
+        const v = getF32View(pool._cachedUserDataView, ptr, len);
+        pool._cachedUserDataView = v;
+        return v;
+      },
+      getFlagsView: (pool) => {
+        ensureAllocated(pool);
+        const ptr = this.wasm.pool_flags_ptr(pool.id);
+        const len = this.wasm.pool_flags_len(pool.id);
+        const v = getU32View(pool._cachedFlagsView, ptr, len);
+        pool._cachedFlagsView = v;
+        return v;
+      },
+      enqueueDirtyRange: (poolId, start, count, mask) => {
+        this.encoder.beginCommand(Opcode.MARK_POOL_DIRTY_RANGE, 16);
+        this.encoder.writeU32(poolId);
+        this.encoder.writeU32(start);
+        this.encoder.writeU32(count);
+        this.encoder.writeU32(mask);
+      },
+      enqueueSetCount: (poolId, count) => {
+        this.encoder.beginCommand(Opcode.SET_POOL_COUNT, 8);
+        this.encoder.writeU32(poolId);
+        this.encoder.writeU32(count);
+      },
+      enqueueDestroyPool: (poolId) => {
+        this.encoder.beginCommand(Opcode.DESTROY_INSTANCED_POOL, 4);
+        this.encoder.writeU32(poolId);
+      },
+    };
+  }
+
+  /**
+   * Asynchronously loads the WASM engine, acquires a WebGPU adapter and device,
+   * configures the canvas swapchain at physical pixel resolution, and activates the scene bridge.
+   *
+   * @param canvas - Target HTML `<canvas>` element to present WebGPU frames onto.
+   * @param options - Optional auto-resize, DPR clamp, and custom `.wasm` URL settings.
+   * @returns Promise resolving to an initialized {@link WebGPURenderer}.
+   * @throws {GpuJsError} With code `WEBGPU_UNAVAILABLE`, `ADAPTER_NOT_FOUND`, or `DEVICE_LOST` on failure.
+   */
   static async create(
     canvas: HTMLCanvasElement,
     options: WebGPURendererOptions = {},
@@ -123,14 +311,16 @@ export class WebGPURenderer {
     canvas.width = width;
     canvas.height = height;
 
+    // Indirection box so the async device-lost callback created inside WASM can forward into the
+    // constructed `WebGPURenderer` instance once `WasmEngine.create` resolves.
     const deviceLostForwarder: { target?: WebGPURenderer } = {};
     try {
-      const wasmMod = await loadWasmModule(options.wasmUrl);
+      const { module: wasmMod, memory: wasmMemory } = await loadWasmModule(options.wasmUrl);
       const handle = await wasmMod.WasmEngine.create(canvas, width, height, (rawErr) => {
         const err = GpuJsError.fromUnknown(rawErr, 'DEVICE_LOST');
         deviceLostForwarder.target?.emitDeviceLost(err);
       });
-      const renderer = new WebGPURenderer(canvas, handle, width, height, options);
+      const renderer = new WebGPURenderer(canvas, handle, wasmMemory, width, height, options);
       deviceLostForwarder.target = renderer;
       return renderer;
     } catch (err) {
@@ -138,14 +328,63 @@ export class WebGPURenderer {
     }
   }
 
+  /** Current backing swapchain width in physical device pixels (`cssWidth * clampedDpr`). */
   get pixelWidth(): number {
     return this.width;
   }
 
+  /** Current backing swapchain height in physical device pixels (`cssHeight * clampedDpr`). */
   get pixelHeight(): number {
     return this.height;
   }
 
+  /**
+   * Freezes the GPU culling frustum at the current camera pose and draws its wireframe overlay.
+   *
+   * While frozen, moving the render camera away lets you visually inspect which instances
+   * were kept inside the frozen frustum wedge versus culled outside it.
+   *
+   * @param enabled - `true` to freeze the culling frustum and draw its debug wireframe; `false` to resume normal culling.
+   */
+  setFreezeCullingFrustum(enabled: boolean): void {
+    if (this.disposed) return;
+    this.encoder.beginCommand(Opcode.SET_FREEZE_CULLING, 4);
+    this.encoder.writeU32(enabled ? 1 : 0);
+  }
+
+  /**
+   * Returns live non-blocking GPU culling & draw-call telemetry combined with CPU frame timing.
+   *
+   * @returns Current {@link FrameStats} snapshot (zeroed if the renderer has been disposed).
+   */
+  getFrameStats(): FrameStats {
+    if (this.disposed) {
+      return {
+        totalInstances: 0,
+        visibleInstances: 0,
+        culledRatio: 0,
+        drawCalls: 0,
+        cpuFrameTimeMs: 0,
+        fps: 0,
+      };
+    }
+    const gpu = this.wasm.get_frame_stats();
+    return {
+      totalInstances: gpu.totalInstances ?? 0,
+      visibleInstances: gpu.visibleInstances ?? 0,
+      culledRatio: gpu.culledRatio ?? 0,
+      drawCalls: gpu.drawCalls ?? 0,
+      cpuFrameTimeMs: this.smoothedCpuMs,
+      fps: this.smoothedFps,
+    };
+  }
+
+  /**
+   * Subscribes to WebGPU `DEVICE_LOST` notifications emitted by the underlying GPU device.
+   *
+   * @param callback - Handler invoked with a structured {@link GpuJsError} when the device is lost.
+   * @returns Unsubscribe function removing the listener.
+   */
   onDeviceLost(callback: (err: GpuJsError) => void): () => void {
     this.deviceLostListeners.add(callback);
     return () => this.deviceLostListeners.delete(callback);
@@ -169,6 +408,14 @@ export class WebGPURenderer {
     this.resizeObserver.observe(this.canvas);
   }
 
+  /**
+   * Resizes the canvas backing buffer and WebGPU swapchain surface using CSS dimensions
+   * multiplied by the clamped device pixel ratio.
+   *
+   * @param cssWidth - Logical canvas width in CSS pixels.
+   * @param cssHeight - Logical canvas height in CSS pixels.
+   * @param dpr - Optional explicit pixel ratio override (still clamped by `maxDevicePixelRatio`).
+   */
   setSize(cssWidth: number, cssHeight: number, dpr?: number): void {
     if (this.disposed) return;
     const ratio = Math.min(
@@ -187,6 +434,12 @@ export class WebGPURenderer {
     this.wasm.resize(w, h);
   }
 
+  /**
+   * Starts or stops a `requestAnimationFrame` render loop with clamped delta time (`dt <= 0.1s`)
+   * and exponentially smoothed FPS / CPU frame-time telemetry.
+   *
+   * @param callback - Per-frame callback receiving `(dtSeconds, elapsedSeconds)`, or `null` to stop.
+   */
   setAnimationLoop(callback: ((dt: number, elapsed: number) => void) | null): void {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
@@ -199,15 +452,25 @@ export class WebGPURenderer {
     this.lastFrameMs = this.startTimeMs;
     const tick = (now: number) => {
       if (this.disposed || !this.loopCallback) return;
-      const dt = Math.min((now - this.lastFrameMs) * 0.001, 0.1);
+      const rawDtMs = now - this.lastFrameMs;
+      // Clamp dt to 100ms so returning from a background tab never explodes physics/animations.
+      const dt = Math.min(rawDtMs * 0.001, 0.1);
       const elapsed = (now - this.startTimeMs) * 0.001;
       this.lastFrameMs = now;
+      if (rawDtMs > 0.1) {
+        const instFps = 1000 / rawDtMs;
+        this.smoothedFps = this.smoothedFps * 0.9 + instFps * 0.1;
+      }
+      const cpuStart = performance.now();
       this.loopCallback(dt, elapsed);
+      const cpuMs = performance.now() - cpuStart;
+      this.smoothedCpuMs = this.smoothedCpuMs * 0.85 + cpuMs * 0.15;
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
+  /** Lazily uploads a {@link Texture} once per renderer session and wires disposal + GC finalizer hooks. */
   private syncTexture(tex: Texture | null): number {
     if (!tex) return NO_TEXTURE_ID;
     if (tex.disposed) {
@@ -232,6 +495,7 @@ export class WebGPURenderer {
     return tex.id;
   }
 
+  /** Lazily encodes a `CREATE_GEOMETRY` command (48B interleaved `VertexPbr` + `u32` indices) once per session. */
   private syncGeometry(geo: Geometry): void {
     if (geo.disposed) {
       throw new GpuJsError('INVALID_HANDLE', `Geometry ${geo.id} has been disposed`);
@@ -263,6 +527,7 @@ export class WebGPURenderer {
     this.encoder.writeBytes(idxBytes);
   }
 
+  /** Lazily creates or incrementally updates a Basic/PBR material and any bound textures. */
   private syncMaterial(mat: Material): void {
     if (mat.disposed) {
       throw new GpuJsError('INVALID_HANDLE', `Material ${mat.id} has been disposed`);
@@ -335,6 +600,7 @@ export class WebGPURenderer {
     }
   }
 
+  /** Encodes `CREATE_LIGHT` or `UPDATE_LIGHT` (68B) whenever a light is new or dirty. */
   private syncLight(light: Light): void {
     if (light.disposed) return;
     const isNew = !light._createdSessions.has(this.sessionTag);
@@ -372,6 +638,7 @@ export class WebGPURenderer {
     light._dirty = false;
   }
 
+  /** Synchronizes node creation, hierarchy parent links, local TRS transforms, visibility, and mesh attachment. */
   private syncNode(node: ObjectNode, sceneRoot: Scene): void {
     if (node.disposed) return;
 
@@ -441,6 +708,7 @@ export class WebGPURenderer {
     }
   }
 
+  /** Encodes `CREATE_CAMERA` or `UPDATE_CAMERA` (64B) whenever camera pose or projection changes. */
   private syncCamera(camera: Camera): void {
     if (camera.disposed) {
       throw new GpuJsError('INVALID_HANDLE', `Camera ${camera.id} has been disposed`);
@@ -475,6 +743,7 @@ export class WebGPURenderer {
     }
   }
 
+  /** Encodes `SET_BACKGROUND_MODE` (28B) whenever `scene.background` changes. */
   private syncBackground(scene: Scene): void {
     if (!scene._dirtyBackground) return;
     const bg = scene.background;
@@ -508,11 +777,21 @@ export class WebGPURenderer {
     scene._dirtyBackground = false;
   }
 
+  /**
+   * Synchronizes all dirty scene state into the Binary Command Buffer, flushes it in one
+   * WASM FFI submission, and renders `scene` from the viewpoint of `camera`.
+   *
+   * @param scene - Scene containing nodes, lights, environment settings, and instanced pools.
+   * @param camera - Active perspective or orthographic camera.
+   * @throws {GpuJsError} With code `INVALID_HANDLE` if the renderer, camera, or a referenced resource is disposed.
+   * @throws {GpuJsError} With code `DEVICE_LOST` (or propagated Rust error code) if submission/rendering fails.
+   */
   render(scene: Scene, camera: Camera): void {
     if (this.disposed) {
       throw new GpuJsError('INVALID_HANDLE', 'WebGPURenderer has been disposed');
     }
 
+    // Keep perspective camera aspect locked to the current surface dimensions automatically.
     if (camera instanceof PerspectiveCamera && this.width > 0 && this.height > 0) {
       const aspect = this.width / this.height;
       if (Math.abs(camera.aspect - aspect) > 1e-4) {
@@ -531,9 +810,26 @@ export class WebGPURenderer {
     for (const light of scene.lights) {
       this.syncLight(light);
     }
+    for (const pool of scene.instancedPools) {
+      if (pool.disposed) continue;
+      if (!pool._bridge) pool._bridge = this.poolBridge;
+      this.poolBridge.ensurePoolAllocated(pool);
+      this.syncMaterial(pool.material);
+      if (pool._dirtyFlags) {
+        const shadowFlags = (pool.castShadow ? 1 : 0) | (pool.receiveShadow ? 2 : 0);
+        this.encoder.beginCommand(Opcode.SET_POOL_FLAGS, 20);
+        this.encoder.writeU32(pool.id);
+        this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
+        this.encoder.writeU32(pool.visible ? 1 : 0);
+        this.encoder.writeU32(pool.layers);
+        this.encoder.writeU32(shadowFlags);
+        pool._dirtyFlags = false;
+      }
+    }
     scene.traverse((node) => this.syncNode(node, scene));
     this.syncCamera(camera);
 
+    // Flush the entire frame's batched mutations in a single JS -> WASM boundary crossing.
     const cmdBytes = this.encoder.takeBytes();
     try {
       if (cmdBytes.byteLength > 0) {
@@ -546,6 +842,10 @@ export class WebGPURenderer {
     }
   }
 
+  /**
+   * Stops any active animation loop, disconnects `ResizeObserver`, clears the global scene bridge,
+   * and immediately destroys the underlying Rust/WebGPU engine and all GPU resources. Idempotent.
+   */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
