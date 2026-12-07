@@ -1,6 +1,8 @@
 #![cfg(target_arch = "wasm32")]
 
+use gpujs_core::resource::TextureColorSpace;
 use gpujs_core::{Engine, GpuJsError};
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 fn to_js_error(err: GpuJsError) -> JsValue {
@@ -8,6 +10,22 @@ fn to_js_error(err: GpuJsError) -> JsValue {
     let _ = js_sys::Reflect::set(&obj, &"code".into(), &err.code().into());
     let _ = js_sys::Reflect::set(&obj, &"message".into(), &err.to_string().into());
     obj.into()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsImportedNode {
+    client_id: u32,
+    parent_client_id: Option<u32>,
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsGltfImportResult {
+    root_client_id: u32,
+    next_client_id: u32,
+    nodes: Vec<JsImportedNode>,
 }
 
 /// WebAssembly engine wrapper exposed to the TypeScript SDK (`packages/gpujs`).
@@ -30,9 +48,9 @@ impl WasmEngine {
     ) -> Result<WasmEngine, JsValue> {
         console_error_panic_hook::set_once();
 
-        // Check `navigator.gpu` cleanly before invoking wgpu so unsupported browsers get a typed error.
-        let window = web_sys::window()
-            .ok_or_else(|| to_js_error(GpuJsError::WebGpuUnavailable("window unavailable".into())))?;
+        let window = web_sys::window().ok_or_else(|| {
+            to_js_error(GpuJsError::WebGpuUnavailable("window unavailable".into()))
+        })?;
         let navigator = window.navigator();
         let gpu_prop = js_sys::Reflect::get(&navigator, &"gpu".into()).unwrap_or(JsValue::UNDEFINED);
         if gpu_prop.is_undefined() || gpu_prop.is_null() {
@@ -62,14 +80,13 @@ impl WasmEngine {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("gpujs.webgpu_device"),
-                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
                 ..Default::default()
             })
             .await
             .map_err(|e| to_js_error(GpuJsError::DeviceLost(e.to_string())))?;
 
         if let Some(cb) = on_device_lost {
-            // SAFETY: Single-threaded wasm32 browser main thread.
             let cb_holder = send_wrapper::SendClosure(cb);
             device.set_device_lost_callback(move |reason, message| {
                 let err = to_js_error(GpuJsError::DeviceLost(format!("{reason:?}: {message}")));
@@ -90,6 +107,16 @@ impl WasmEngine {
             })
             .unwrap_or(caps.formats[0]);
 
+        // Prefer PreMultiplied alpha so `scene.background = 'transparent'` composites over DOM cleanly.
+        let alpha_mode = if caps
+            .alpha_modes
+            .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
+        {
+            wgpu::CompositeAlphaMode::PreMultiplied
+        } else {
+            caps.alpha_modes[0]
+        };
+
         let safe_w = width.max(1);
         let safe_h = height.max(1);
         let surface_config = wgpu::SurfaceConfiguration {
@@ -100,7 +127,7 @@ impl WasmEngine {
             height: safe_h,
             present_mode: wgpu::PresentMode::AutoVsync,
             desired_maximum_frame_latency: 2,
-            alpha_mode: caps.alpha_modes[0],
+            alpha_mode,
             view_formats: vec![],
         };
         surface.configure(&device, &surface_config);
@@ -126,6 +153,77 @@ impl WasmEngine {
             return Ok(());
         };
         engine.submit_commands(bytes).map_err(to_js_error)
+    }
+
+    /// Uploads tightly-packed RGBA8 pixels to a 2D GPU texture with optional GPU mipmap chain.
+    pub fn upload_texture_rgba(
+        &mut self,
+        tex_id: u32,
+        width: u32,
+        height: u32,
+        srgb: bool,
+        generate_mipmaps: bool,
+        rgba: &[u8],
+    ) -> Result<(), JsValue> {
+        let Some(engine) = &mut self.engine else {
+            return Err(to_js_error(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            }));
+        };
+        engine
+            .create_texture_rgba8_with_client_id(
+                tex_id,
+                width,
+                height,
+                TextureColorSpace::from_bool(srgb),
+                generate_mipmaps,
+                rgba,
+            )
+            .map(|_| ())
+            .map_err(to_js_error)
+    }
+
+    /// Decodes a Radiance `.hdr` file and regenerates GPU Compute IBL cubemaps.
+    pub fn load_hdr_environment(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        let Some(engine) = &mut self.engine else {
+            return Err(to_js_error(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            }));
+        };
+        engine
+            .load_hdr_environment_bytes(bytes)
+            .map_err(to_js_error)
+    }
+
+    /// Parses a binary `.glb` slice in Rust, creates all PBR meshes/textures, and returns node metadata.
+    pub fn load_glb_bytes(&mut self, bytes: &[u8], start_client_id: u32) -> Result<JsValue, JsValue> {
+        let Some(engine) = &mut self.engine else {
+            return Err(to_js_error(GpuJsError::InvalidHandle {
+                kind: "renderer",
+                id: 0,
+            }));
+        };
+        let mut next_id = start_client_id;
+        let res = engine
+            .load_glb_bytes(bytes, &mut next_id)
+            .map_err(to_js_error)?;
+        let payload = JsGltfImportResult {
+            root_client_id: res.root_client_id,
+            next_client_id: next_id,
+            nodes: res
+                .nodes
+                .into_iter()
+                .map(|n| JsImportedNode {
+                    client_id: n.client_id,
+                    parent_client_id: n.parent_client_id,
+                    name: n.name,
+                })
+                .collect(),
+        };
+        serde_wasm_bindgen::to_value(&payload)
+            .map_err(|e| to_js_error(GpuJsError::AssetDecodeError(e.to_string())))
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {

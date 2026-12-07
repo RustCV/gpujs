@@ -1,8 +1,17 @@
-import { CommandEncoder, NO_PARENT_ID, Opcode } from '../core/command-encoder.js';
+import { CommandEncoder, NO_PARENT_ID, NO_TEXTURE_ID, Opcode } from '../core/command-encoder.js';
 import { GpuJsError } from '../errors.js';
 import { Geometry } from '../geometry/index.js';
-import { BasicMaterial } from '../material/index.js';
-import { Camera, Mesh, ObjectNode, PerspectiveCamera, Scene } from '../scene/index.js';
+import { Light } from '../lights/index.js';
+import { BasicMaterial, type Material, PbrMaterial } from '../material/index.js';
+import {
+  Camera,
+  Mesh,
+  ObjectNode,
+  PerspectiveCamera,
+  Scene,
+  setActiveSceneAssetBridge,
+} from '../scene/index.js';
+import { Texture } from '../texture/index.js';
 import { loadWasmModule, type WasmEngineHandle } from '../wasm-loader.js';
 
 export interface WebGPURendererOptions {
@@ -59,20 +68,45 @@ export class WebGPURenderer {
           })
         : null;
 
+    setActiveSceneAssetBridge({
+      loadGlbBytes: (bytes, startClientId) => {
+        try {
+          return this.wasm.load_glb_bytes(bytes, startClientId);
+        } catch (err) {
+          throw GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
+        }
+      },
+      loadHdrEnvironmentBytes: (bytes) => {
+        try {
+          this.wasm.load_hdr_environment(bytes);
+        } catch (err) {
+          throw GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
+        }
+      },
+      markImportedNodeCreated: (node) => {
+        node._createdSessions.add(this.sessionTag);
+        node._onDispose = (id) => {
+          this.encoder.beginCommand(Opcode.DESTROY_NODE, 4);
+          this.encoder.writeU32(id);
+        };
+        this.finalizer?.register(node, { opcode: Opcode.DESTROY_NODE, id: node.id });
+      },
+    });
+
     if (options.autoResize ?? true) {
       this.setupAutoResize();
     }
   }
 
-  /**
-   * Asynchronously initializes WebGPU and binds a `WebGPURenderer` to `canvas`.
-   * Rejects with a typed `GpuJsError` (`WEBGPU_UNAVAILABLE`, `ADAPTER_NOT_FOUND`, etc.).
-   */
   static async create(
     canvas: HTMLCanvasElement,
     options: WebGPURendererOptions = {},
   ): Promise<WebGPURenderer> {
-    if (typeof navigator === 'undefined' || !('gpu' in navigator) || !(navigator as Navigator & { gpu?: unknown }).gpu) {
+    if (
+      typeof navigator === 'undefined' ||
+      !('gpu' in navigator) ||
+      !(navigator as Navigator & { gpu?: unknown }).gpu
+    ) {
       throw new GpuJsError(
         'WEBGPU_UNAVAILABLE',
         'WebGPU (navigator.gpu) is not available in this browser environment.',
@@ -174,6 +208,30 @@ export class WebGPURenderer {
     this.rafId = requestAnimationFrame(tick);
   }
 
+  private syncTexture(tex: Texture | null): number {
+    if (!tex) return NO_TEXTURE_ID;
+    if (tex.disposed) {
+      throw new GpuJsError('INVALID_HANDLE', `Texture ${tex.id} has been disposed`);
+    }
+    if (!tex._uploadedSessions.has(this.sessionTag)) {
+      tex._uploadedSessions.add(this.sessionTag);
+      tex._onDispose = (id) => {
+        this.encoder.beginCommand(Opcode.DESTROY_TEXTURE, 4);
+        this.encoder.writeU32(id);
+      };
+      this.finalizer?.register(tex, { opcode: Opcode.DESTROY_TEXTURE, id: tex.id });
+      this.wasm.upload_texture_rgba(
+        tex.id,
+        tex.width,
+        tex.height,
+        tex.colorSpace === 'srgb',
+        tex.generateMipmaps,
+        tex.data,
+      );
+    }
+    return tex.id;
+  }
+
   private syncGeometry(geo: Geometry): void {
     if (geo.disposed) {
       throw new GpuJsError('INVALID_HANDLE', `Geometry ${geo.id} has been disposed`);
@@ -205,25 +263,113 @@ export class WebGPURenderer {
     this.encoder.writeBytes(idxBytes);
   }
 
-  private syncMaterial(mat: BasicMaterial): void {
+  private syncMaterial(mat: Material): void {
     if (mat.disposed) {
       throw new GpuJsError('INVALID_HANDLE', `Material ${mat.id} has been disposed`);
     }
-    if (mat._uploadedSessions.has(this.sessionTag)) return;
-    mat._uploadedSessions.add(this.sessionTag);
-    mat._onDispose = (id) => {
-      this.encoder.beginCommand(Opcode.DESTROY_MATERIAL, 4);
-      this.encoder.writeU32(id);
-    };
-    this.finalizer?.register(mat, { opcode: Opcode.DESTROY_MATERIAL, id: mat.id });
 
-    this.encoder.beginCommand(Opcode.CREATE_BASIC_MATERIAL, 24);
-    this.encoder.writeU32(mat.id);
-    this.encoder.writeF32(mat.color[0]);
-    this.encoder.writeF32(mat.color[1]);
-    this.encoder.writeF32(mat.color[2]);
-    this.encoder.writeF32(mat.color[3]);
-    this.encoder.writeU32(mat._cullModeU32());
+    if (mat instanceof BasicMaterial) {
+      if (mat._uploadedSessions.has(this.sessionTag)) return;
+      mat._uploadedSessions.add(this.sessionTag);
+      mat._onDispose = (id) => {
+        this.encoder.beginCommand(Opcode.DESTROY_MATERIAL, 4);
+        this.encoder.writeU32(id);
+      };
+      this.finalizer?.register(mat, { opcode: Opcode.DESTROY_MATERIAL, id: mat.id });
+
+      this.encoder.beginCommand(Opcode.CREATE_BASIC_MATERIAL, 24);
+      this.encoder.writeU32(mat.id);
+      this.encoder.writeF32(mat.color[0]);
+      this.encoder.writeF32(mat.color[1]);
+      this.encoder.writeF32(mat.color[2]);
+      this.encoder.writeF32(mat.color[3]);
+      this.encoder.writeU32(mat._cullModeU32());
+      return;
+    }
+
+    if (mat instanceof PbrMaterial) {
+      const isNew = !mat._uploadedSessions.has(this.sessionTag);
+      if (!isNew && !mat._dirty) return;
+
+      if (isNew) {
+        mat._uploadedSessions.add(this.sessionTag);
+        mat._onDispose = (id) => {
+          this.encoder.beginCommand(Opcode.DESTROY_MATERIAL, 4);
+          this.encoder.writeU32(id);
+        };
+        this.finalizer?.register(mat, { opcode: Opcode.DESTROY_MATERIAL, id: mat.id });
+      }
+
+      const baseTexId = this.syncTexture(mat.baseColorMap);
+      const normTexId = this.syncTexture(mat.normalMap);
+      const mrTexId = this.syncTexture(mat.metallicRoughnessMap);
+      const aoTexId = this.syncTexture(mat.occlusionMap);
+      const emTexId = this.syncTexture(mat.emissiveMap);
+
+      // 20 * 4 = 80 bytes
+      this.encoder.beginCommand(
+        isNew ? Opcode.CREATE_PBR_MATERIAL : Opcode.UPDATE_PBR_MATERIAL,
+        80,
+      );
+      this.encoder.writeU32(mat.id);
+      this.encoder.writeF32(mat.baseColor[0]);
+      this.encoder.writeF32(mat.baseColor[1]);
+      this.encoder.writeF32(mat.baseColor[2]);
+      this.encoder.writeF32(mat.baseColor[3]);
+      this.encoder.writeF32(mat.metallic);
+      this.encoder.writeF32(mat.roughness);
+      this.encoder.writeF32(mat.normalScale);
+      this.encoder.writeF32(mat.occlusionStrength);
+      this.encoder.writeF32(mat.emissive[0]);
+      this.encoder.writeF32(mat.emissive[1]);
+      this.encoder.writeF32(mat.emissive[2]);
+      this.encoder.writeF32(mat.alphaCutoff);
+      this.encoder.writeU32(mat._alphaModeU32());
+      this.encoder.writeU32(mat._cullModeU32());
+      this.encoder.writeU32(baseTexId);
+      this.encoder.writeU32(normTexId);
+      this.encoder.writeU32(mrTexId);
+      this.encoder.writeU32(aoTexId);
+      this.encoder.writeU32(emTexId);
+      mat._dirty = false;
+    }
+  }
+
+  private syncLight(light: Light): void {
+    if (light.disposed) return;
+    const isNew = !light._createdSessions.has(this.sessionTag);
+    if (!isNew && !light._dirty) return;
+
+    if (isNew) {
+      light._createdSessions.add(this.sessionTag);
+      light._onDispose = (id) => {
+        this.encoder.beginCommand(Opcode.DESTROY_LIGHT, 4);
+        this.encoder.writeU32(id);
+      };
+      this.finalizer?.register(light, { opcode: Opcode.DESTROY_LIGHT, id: light.id });
+    }
+
+    const [cosInner, cosOuter] = light._coneCos();
+    // 17 * 4 = 68 bytes
+    this.encoder.beginCommand(isNew ? Opcode.CREATE_LIGHT : Opcode.UPDATE_LIGHT, 68);
+    this.encoder.writeU32(light.id);
+    this.encoder.writeU32(light._kindTag());
+    this.encoder.writeU32(light.enabled ? 1 : 0);
+    this.encoder.writeU32(light._castShadow() ? 1 : 0);
+    this.encoder.writeF32(light.position.x);
+    this.encoder.writeF32(light.position.y);
+    this.encoder.writeF32(light.position.z);
+    this.encoder.writeF32(light.direction.x);
+    this.encoder.writeF32(light.direction.y);
+    this.encoder.writeF32(light.direction.z);
+    this.encoder.writeF32(light.color[0]);
+    this.encoder.writeF32(light.color[1]);
+    this.encoder.writeF32(light.color[2]);
+    this.encoder.writeF32(light.intensity);
+    this.encoder.writeF32(light._range());
+    this.encoder.writeF32(cosInner);
+    this.encoder.writeF32(cosOuter);
+    light._dirty = false;
   }
 
   private syncNode(node: ObjectNode, sceneRoot: Scene): void {
@@ -280,16 +426,18 @@ export class WebGPURenderer {
       node._dirtyState = false;
     }
 
-    if (node instanceof Mesh && !node._meshAttachedSessions.has(this.sessionTag)) {
-      this.syncGeometry(node.geometry);
+    if (node instanceof Mesh) {
       this.syncMaterial(node.material);
-      node._meshAttachedSessions.add(this.sessionTag);
-      const flags = (node.castShadow ? 1 : 0) | (node.receiveShadow ? 2 : 0);
-      this.encoder.beginCommand(Opcode.ATTACH_MESH, 16);
-      this.encoder.writeU32(node.id);
-      this.encoder.writeU32(node.geometry.id);
-      this.encoder.writeU32(node.material.id);
-      this.encoder.writeU32(flags);
+      if (!node._meshAttachedSessions.has(this.sessionTag)) {
+        this.syncGeometry(node.geometry);
+        node._meshAttachedSessions.add(this.sessionTag);
+        const flags = (node.castShadow ? 1 : 0) | (node.receiveShadow ? 2 : 0);
+        this.encoder.beginCommand(Opcode.ATTACH_MESH, 16);
+        this.encoder.writeU32(node.id);
+        this.encoder.writeU32(node.geometry.id);
+        this.encoder.writeU32(node.material.id);
+        this.encoder.writeU32(flags);
+      }
     }
   }
 
@@ -327,10 +475,39 @@ export class WebGPURenderer {
     }
   }
 
-  /**
-   * Flushes all accumulated scene/camera/resource mutations in a single batched WASM call
-   * and renders the frame.
-   */
+  private syncBackground(scene: Scene): void {
+    if (!scene._dirtyBackground) return;
+    const bg = scene.background;
+    // tag(u32) + color(4xf32) + blur(f32) + intensity(f32) = 28 bytes
+    this.encoder.beginCommand(Opcode.SET_BACKGROUND_MODE, 28);
+    if (bg === 'transparent') {
+      this.encoder.writeU32(2);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(1);
+    } else if (Array.isArray(bg)) {
+      this.encoder.writeU32(0);
+      this.encoder.writeF32(bg[0]);
+      this.encoder.writeF32(bg[1]);
+      this.encoder.writeF32(bg[2]);
+      this.encoder.writeF32(bg[3] ?? 1.0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(1);
+    } else {
+      this.encoder.writeU32(1);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(0);
+      this.encoder.writeF32(1);
+      this.encoder.writeF32(bg.blur ?? 0.25);
+      this.encoder.writeF32(bg.intensity ?? 1.0);
+    }
+    scene._dirtyBackground = false;
+  }
+
   render(scene: Scene, camera: Camera): void {
     if (this.disposed) {
       throw new GpuJsError('INVALID_HANDLE', 'WebGPURenderer has been disposed');
@@ -343,12 +520,17 @@ export class WebGPURenderer {
       }
     }
 
-    if (scene._dirtyBackground) {
-      this.encoder.beginCommand(Opcode.SET_BACKGROUND_COLOR, 16);
-      for (let i = 0; i < 4; i++) this.encoder.writeF32(scene.background[i]);
-      scene._dirtyBackground = false;
+    this.syncBackground(scene);
+    if (scene._dirtyEnv) {
+      this.encoder.beginCommand(Opcode.SET_ENV_PARAMS, 8);
+      this.encoder.writeF32(scene.environmentIntensity);
+      this.encoder.writeF32(scene.environmentRotation);
+      scene._dirtyEnv = false;
     }
 
+    for (const light of scene.lights) {
+      this.syncLight(light);
+    }
     scene.traverse((node) => this.syncNode(node, scene));
     this.syncCamera(camera);
 
@@ -370,6 +552,7 @@ export class WebGPURenderer {
     this.setAnimationLoop(null);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    setActiveSceneAssetBridge(null);
     this.wasm.dispose();
   }
 }

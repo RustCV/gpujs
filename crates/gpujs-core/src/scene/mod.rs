@@ -1,9 +1,26 @@
+pub mod light;
+
 use glam::{Mat3, Mat4, Quat, Vec3};
 use slotmap::SlotMap;
 
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::math::{look_at_rh, orthographic_reverse_z_rh, perspective_reverse_z_rh};
 use crate::resource::{CameraKey, MeshAttachment, NodeKey};
+use crate::scene::light::LightPool;
+
+/// Scene background mode supporting Solid Color, Blurred HDR Skybox, or Transparent Canvas DOM compositing.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum BackgroundMode {
+    Solid([f32; 4]),
+    Skybox { blur: f32, intensity: f32 },
+    Transparent,
+}
+
+impl Default for BackgroundMode {
+    fn default() -> Self {
+        Self::Solid([0.06, 0.07, 0.1, 1.0])
+    }
+}
 
 /// Local TRS transform for a scene node.
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -138,6 +155,7 @@ impl CameraRecord {
 #[derive(Debug, Clone)]
 pub struct NodeRecord {
     pub client_id: u32,
+    pub name: Option<String>,
     pub transform: Transform,
     pub world_matrix: Mat4,
     pub normal_matrix: Mat4,
@@ -166,9 +184,12 @@ pub struct RenderableMesh {
 pub struct Scene {
     pub nodes: SlotMap<NodeKey, NodeRecord>,
     pub cameras: SlotMap<CameraKey, CameraRecord>,
+    pub lights: LightPool,
     topo_order: Vec<NodeKey>,
     topology_dirty: bool,
-    pub background_color: [f32; 4],
+    pub background: BackgroundMode,
+    pub environment_intensity: f32,
+    pub environment_rotation: f32,
 }
 
 impl Scene {
@@ -176,15 +197,19 @@ impl Scene {
         Self {
             nodes: SlotMap::with_key(),
             cameras: SlotMap::with_key(),
+            lights: LightPool::new(),
             topo_order: Vec::new(),
             topology_dirty: false,
-            background_color: [0.06, 0.07, 0.1, 1.0],
+            background: BackgroundMode::default(),
+            environment_intensity: 1.0,
+            environment_rotation: 0.0,
         }
     }
 
     pub fn create_node(&mut self, client_id: u32, layers: u32, visible: bool) -> NodeKey {
         let key = self.nodes.insert(NodeRecord {
             client_id,
+            name: None,
             transform: Transform::default(),
             world_matrix: Mat4::IDENTITY,
             normal_matrix: Mat4::IDENTITY,
@@ -201,6 +226,18 @@ impl Scene {
         key
     }
 
+    pub fn set_node_name(&mut self, key: NodeKey, name: Option<String>) {
+        if let Some(node) = self.nodes.get_mut(key) {
+            node.name = name;
+        }
+    }
+
+    pub fn find_by_name(&self, name: &str) -> Option<NodeKey> {
+        self.nodes
+            .iter()
+            .find_map(|(k, n)| (n.name.as_deref() == Some(name)).then_some(k))
+    }
+
     pub fn destroy_node(&mut self, key: NodeKey) -> bool {
         let Some(record) = self.nodes.remove(key) else {
             return false;
@@ -210,7 +247,6 @@ impl Scene {
         {
             parent.children.retain(|&c| c != key);
         }
-        // Detach orphaned children to root and recompute their subtree depths.
         for child_key in record.children {
             if let Some(child) = self.nodes.get_mut(child_key) {
                 child.parent = None;
@@ -242,7 +278,6 @@ impl Scene {
                 })?
                 .client_id;
 
-            // Walk upward from new_parent to detect self-parenting or cycles.
             let mut cursor = Some(parent_key);
             while let Some(curr) = cursor {
                 if curr == child {
@@ -255,7 +290,6 @@ impl Scene {
             }
         }
 
-        // Remove from old parent
         let old_parent = self.nodes[child].parent;
         if old_parent == new_parent {
             return Ok(());
@@ -266,7 +300,6 @@ impl Scene {
             old_p_rec.children.retain(|&c| c != child);
         }
 
-        // Attach to new parent
         self.nodes[child].parent = new_parent;
         self.nodes[child].dirty = true;
         let new_depth = if let Some(p) = new_parent {
@@ -461,7 +494,6 @@ mod tests {
 
         scene.update_world_matrices();
 
-        // +X rotated +90 deg around Y maps to -Z
         let grand_pos = scene.nodes[grand].world_matrix.transform_point3(Vec3::ZERO);
         assert!(
             (grand_pos - Vec3::new(10.0, 3.0, -2.0)).length() < 1e-4,
@@ -469,7 +501,6 @@ mod tests {
         );
         assert!(scene.nodes[grand].visible_world);
 
-        // Hide root -> grand must inherit hidden state
         scene.set_visible(root, false).unwrap();
         scene.update_world_matrices();
         assert!(!scene.nodes[child].visible_world);

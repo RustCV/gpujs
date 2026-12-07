@@ -12,3 +12,5 @@ bytemuck.workspace = true
 slotmap.workspace = true
 thiserror.workspace = true
 log.workspace = true
+gltf.workspace = true
+image.workspace = true

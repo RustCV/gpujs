@@ -1,5 +1,11 @@
+pub mod material;
+pub mod texture;
+
 use glam::Vec4;
 use slotmap::new_key_type;
+
+pub use material::{AlphaMode, MaterialRecord, PbrMaterialDesc, PbrMaterialUniformGpu};
+pub use texture::{TextureColorSpace, TextureManager, TextureRecord};
 
 new_key_type! {
     pub struct NodeKey;
@@ -36,7 +42,7 @@ impl CullMode {
     }
 }
 
-/// Week 1 baseline material record (extended with full PBR textures in spec 002).
+/// Week 1 baseline material record (kept alongside full PBR for backward compatibility).
 #[derive(Debug, Copy, Clone)]
 pub struct BasicMaterialData {
     pub base_color: Vec4,

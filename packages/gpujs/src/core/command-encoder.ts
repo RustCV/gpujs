@@ -9,6 +9,7 @@ export const Opcode = {
   SET_VISIBLE: 0x05,
   SET_LAYERS: 0x06,
   SET_BACKGROUND_COLOR: 0x07,
+  SET_BACKGROUND_MODE: 0x08,
 
   CREATE_CAMERA: 0x10,
   UPDATE_CAMERA: 0x11,
@@ -19,11 +20,20 @@ export const Opcode = {
   ATTACH_MESH: 0x22,
   DETACH_MESH: 0x23,
 
+  DESTROY_TEXTURE: 0x31,
   CREATE_BASIC_MATERIAL: 0x32,
+  CREATE_PBR_MATERIAL: 0x33,
+  UPDATE_PBR_MATERIAL: 0x34,
   DESTROY_MATERIAL: 0x36,
+
+  CREATE_LIGHT: 0x40,
+  UPDATE_LIGHT: 0x41,
+  DESTROY_LIGHT: 0x42,
+  SET_ENV_PARAMS: 0x43,
 } as const;
 
 export const NO_PARENT_ID = 0xffff_ffff;
+export const NO_TEXTURE_ID = 0xffff_ffff;
 
 /**
  * Growable 4-byte-aligned little-endian Binary Command Buffer writer.
@@ -82,7 +92,7 @@ export class CommandEncoder {
     this.offset += src.byteLength;
   }
 
-  /** Returns a view over accumulated bytes and resets the write cursor to 0. */
+  /** Returns a copy of accumulated bytes and resets the write cursor to 0. */
   takeBytes(): Uint8Array {
     if (this.offset === 0) {
       return new Uint8Array(0);

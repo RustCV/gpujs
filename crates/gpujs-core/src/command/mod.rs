@@ -4,10 +4,14 @@ use glam::{Quat, Vec3, Vec4};
 
 use crate::error::{GpuJsError, GpuJsResult};
 use crate::geometry::{GeometryData, VertexPbr};
-use crate::resource::{BasicMaterialData, CameraKey, CullMode, GeometryKey, MaterialKey, NodeKey};
-use crate::scene::{CameraKind, CameraRecord, Transform};
+use crate::resource::{
+    AlphaMode, BasicMaterialData, CameraKey, CullMode, GeometryKey, MaterialKey, NodeKey,
+    TextureKey,
+};
+use crate::scene::light::{LightKey, LightKind};
+use crate::scene::{BackgroundMode, CameraKind, CameraRecord, Transform};
 
-/// Binary Command Buffer opcodes allocated for spec 001 (4-byte aligned little-endian).
+/// Binary Command Buffer opcodes allocated across specs 001–002 (4-byte aligned little-endian).
 pub mod opcode {
     pub const CREATE_NODE: u32 = 0x01;
     pub const DESTROY_NODE: u32 = 0x02;
@@ -16,6 +20,7 @@ pub mod opcode {
     pub const SET_VISIBLE: u32 = 0x05;
     pub const SET_LAYERS: u32 = 0x06;
     pub const SET_BACKGROUND_COLOR: u32 = 0x07;
+    pub const SET_BACKGROUND_MODE: u32 = 0x08;
 
     pub const CREATE_CAMERA: u32 = 0x10;
     pub const UPDATE_CAMERA: u32 = 0x11;
@@ -26,9 +31,19 @@ pub mod opcode {
     pub const ATTACH_MESH: u32 = 0x22;
     pub const DETACH_MESH: u32 = 0x23;
 
+    pub const DESTROY_TEXTURE: u32 = 0x31;
     pub const CREATE_BASIC_MATERIAL: u32 = 0x32;
+    pub const CREATE_PBR_MATERIAL: u32 = 0x33;
+    pub const UPDATE_PBR_MATERIAL: u32 = 0x34;
     pub const DESTROY_MATERIAL: u32 = 0x36;
+
+    pub const CREATE_LIGHT: u32 = 0x40;
+    pub const UPDATE_LIGHT: u32 = 0x41;
+    pub const DESTROY_LIGHT: u32 = 0x42;
+    pub const SET_ENV_PARAMS: u32 = 0x43;
 }
+
+pub const NO_TEXTURE_ID: u32 = u32::MAX;
 
 /// Maps client-assigned monotonic `u32` IDs to internal generational `SlotMap` keys.
 #[derive(Debug, Default)]
@@ -37,6 +52,27 @@ pub struct ClientIdTable {
     pub cameras: HashMap<u32, CameraKey>,
     pub geometries: HashMap<u32, GeometryKey>,
     pub materials: HashMap<u32, MaterialKey>,
+    pub textures: HashMap<u32, TextureKey>,
+    pub lights: HashMap<u32, LightKey>,
+}
+
+/// Wire payload for PBR material creation / updates using client texture IDs.
+#[derive(Debug, Copy, Clone)]
+pub struct WirePbrMaterial {
+    pub base_color: Vec4,
+    pub metallic: f32,
+    pub roughness: f32,
+    pub normal_scale: f32,
+    pub occlusion_strength: f32,
+    pub emissive: Vec3,
+    pub alpha_cutoff: f32,
+    pub alpha_mode: AlphaMode,
+    pub cull_mode: CullMode,
+    pub base_color_tex_id: Option<u32>,
+    pub normal_tex_id: Option<u32>,
+    pub metallic_roughness_tex_id: Option<u32>,
+    pub occlusion_tex_id: Option<u32>,
+    pub emissive_tex_id: Option<u32>,
 }
 
 /// Decoded command enum emitted from a binary command stream.
@@ -66,8 +102,8 @@ pub enum DecodedCommand {
         node_id: u32,
         layers: u32,
     },
-    SetBackgroundColor {
-        color: [f32; 4],
+    SetBackground {
+        mode: BackgroundMode,
     },
     CreateCamera {
         cam_id: u32,
@@ -96,16 +132,43 @@ pub enum DecodedCommand {
     DetachMesh {
         node_id: u32,
     },
+    DestroyTexture {
+        tex_id: u32,
+    },
     CreateBasicMaterial {
         mat_id: u32,
         material: BasicMaterialData,
     },
+    CreatePbrMaterial {
+        mat_id: u32,
+        material: WirePbrMaterial,
+    },
+    UpdatePbrMaterial {
+        mat_id: u32,
+        material: WirePbrMaterial,
+    },
     DestroyMaterial {
         mat_id: u32,
     },
+    CreateLight {
+        light_id: u32,
+        enabled: bool,
+        kind: LightKind,
+    },
+    UpdateLight {
+        light_id: u32,
+        enabled: bool,
+        kind: LightKind,
+    },
+    DestroyLight {
+        light_id: u32,
+    },
+    SetEnvParams {
+        intensity: f32,
+        rotation_rad: f32,
+    },
 }
 
-/// Zero-copy little-endian cursor over a 4-byte aligned binary command buffer.
 struct Cursor<'a> {
     bytes: &'a [u8],
     offset: usize,
@@ -129,6 +192,11 @@ impl<'a> Cursor<'a> {
         let val = u32::from_le_bytes(self.bytes[self.offset..self.offset + 4].try_into().unwrap());
         self.offset += 4;
         Ok(val)
+    }
+
+    fn read_opt_id(&mut self) -> GpuJsResult<Option<u32>> {
+        let v = self.read_u32()?;
+        Ok((v != NO_TEXTURE_ID).then_some(v))
     }
 
     fn read_f32(&mut self) -> GpuJsResult<f32> {
@@ -163,6 +231,78 @@ impl<'a> Cursor<'a> {
         self.offset += len;
         Ok(slice)
     }
+}
+
+fn read_wire_pbr(p: &mut Cursor<'_>) -> GpuJsResult<WirePbrMaterial> {
+    let base_color = p.read_vec4()?;
+    let metallic = p.read_f32()?;
+    let roughness = p.read_f32()?;
+    let normal_scale = p.read_f32()?;
+    let occlusion_strength = p.read_f32()?;
+    let emissive = p.read_vec3()?;
+    let alpha_cutoff = p.read_f32()?;
+    let alpha_mode = AlphaMode::from_u32(p.read_u32()?);
+    let cull_mode = CullMode::from_u32(p.read_u32()?);
+    let base_color_tex_id = p.read_opt_id()?;
+    let normal_tex_id = p.read_opt_id()?;
+    let metallic_roughness_tex_id = p.read_opt_id()?;
+    let occlusion_tex_id = p.read_opt_id()?;
+    let emissive_tex_id = p.read_opt_id()?;
+    Ok(WirePbrMaterial {
+        base_color,
+        metallic,
+        roughness,
+        normal_scale,
+        occlusion_strength,
+        emissive,
+        alpha_cutoff,
+        alpha_mode,
+        cull_mode,
+        base_color_tex_id,
+        normal_tex_id,
+        metallic_roughness_tex_id,
+        occlusion_tex_id,
+        emissive_tex_id,
+    })
+}
+
+fn read_wire_light(p: &mut Cursor<'_>) -> GpuJsResult<(u32, bool, LightKind)> {
+    let light_id = p.read_u32()?;
+    let kind_tag = p.read_u32()?;
+    let enabled = p.read_u32()? != 0;
+    let cast_shadow = p.read_u32()? != 0;
+    let position = p.read_vec3()?;
+    let direction = p.read_vec3()?;
+    let color = p.read_vec3()?;
+    let intensity = p.read_f32()?;
+    let range = p.read_f32()?;
+    let inner_cone_cos = p.read_f32()?;
+    let outer_cone_cos = p.read_f32()?;
+
+    let kind = match kind_tag {
+        0 => LightKind::Directional {
+            direction,
+            color,
+            intensity,
+            cast_shadow,
+        },
+        1 => LightKind::Point {
+            position,
+            color,
+            intensity,
+            range,
+        },
+        _ => LightKind::Spot {
+            position,
+            direction,
+            color,
+            intensity,
+            range,
+            inner_cone_cos,
+            outer_cone_cos,
+        },
+    };
+    Ok((light_id, enabled, kind))
 }
 
 /// Decodes a complete binary command stream into a vector of validated `DecodedCommand`s.
@@ -231,9 +371,21 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
                 node_id: p.read_u32()?,
                 layers: p.read_u32()?,
             },
-            opcode::SET_BACKGROUND_COLOR => DecodedCommand::SetBackgroundColor {
-                color: p.read_vec4()?.to_array(),
+            opcode::SET_BACKGROUND_COLOR => DecodedCommand::SetBackground {
+                mode: BackgroundMode::Solid(p.read_vec4()?.to_array()),
             },
+            opcode::SET_BACKGROUND_MODE => {
+                let tag = p.read_u32()?;
+                let color = p.read_vec4()?.to_array();
+                let blur = p.read_f32()?;
+                let intensity = p.read_f32()?;
+                let mode = match tag {
+                    1 => BackgroundMode::Skybox { blur, intensity },
+                    2 => BackgroundMode::Transparent,
+                    _ => BackgroundMode::Solid(color),
+                };
+                DecodedCommand::SetBackground { mode }
+            }
             opcode::CREATE_CAMERA | opcode::UPDATE_CAMERA => {
                 let cam_id = p.read_u32()?;
                 let kind_tag = p.read_u32()?;
@@ -328,6 +480,9 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
             opcode::DETACH_MESH => DecodedCommand::DetachMesh {
                 node_id: p.read_u32()?,
             },
+            opcode::DESTROY_TEXTURE => DecodedCommand::DestroyTexture {
+                tex_id: p.read_u32()?,
+            },
             opcode::CREATE_BASIC_MATERIAL => {
                 let mat_id = p.read_u32()?;
                 let base_color = p.read_vec4()?;
@@ -340,8 +495,41 @@ pub fn decode_command_stream(bytes: &[u8]) -> GpuJsResult<Vec<DecodedCommand>> {
                     },
                 }
             }
+            opcode::CREATE_PBR_MATERIAL => {
+                let mat_id = p.read_u32()?;
+                let material = read_wire_pbr(&mut p)?;
+                DecodedCommand::CreatePbrMaterial { mat_id, material }
+            }
+            opcode::UPDATE_PBR_MATERIAL => {
+                let mat_id = p.read_u32()?;
+                let material = read_wire_pbr(&mut p)?;
+                DecodedCommand::UpdatePbrMaterial { mat_id, material }
+            }
             opcode::DESTROY_MATERIAL => DecodedCommand::DestroyMaterial {
                 mat_id: p.read_u32()?,
+            },
+            opcode::CREATE_LIGHT => {
+                let (light_id, enabled, kind) = read_wire_light(&mut p)?;
+                DecodedCommand::CreateLight {
+                    light_id,
+                    enabled,
+                    kind,
+                }
+            }
+            opcode::UPDATE_LIGHT => {
+                let (light_id, enabled, kind) = read_wire_light(&mut p)?;
+                DecodedCommand::UpdateLight {
+                    light_id,
+                    enabled,
+                    kind,
+                }
+            }
+            opcode::DESTROY_LIGHT => DecodedCommand::DestroyLight {
+                light_id: p.read_u32()?,
+            },
+            opcode::SET_ENV_PARAMS => DecodedCommand::SetEnvParams {
+                intensity: p.read_f32()?,
+                rotation_rad: p.read_f32()?,
             },
             unknown => {
                 return Err(GpuJsError::CommandDecodeError(format!(
@@ -400,7 +588,6 @@ mod tests {
             decode_command_stream(&[1, 2, 3]).unwrap_err().code(),
             "COMMAND_DECODE_ERROR"
         );
-        // Header says 16 bytes payload, but only 4 bytes follow
         let mut bad = Vec::new();
         bad.extend_from_slice(&opcode::CREATE_NODE.to_le_bytes());
         bad.extend_from_slice(&16u32.to_le_bytes());

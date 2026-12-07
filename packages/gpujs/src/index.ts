@@ -10,7 +10,25 @@ export {
   TorusGeometry,
   type GeometryAttributes,
 } from './geometry/index.js';
-export { BasicMaterial, type BasicMaterialOptions, type CullMode } from './material/index.js';
+export { Texture, type TextureColorSpace, type TextureOptions } from './texture/index.js';
+export {
+  BasicMaterial,
+  PbrMaterial,
+  type AlphaMode,
+  type BasicMaterialOptions,
+  type CullMode,
+  type Material,
+  type PbrMaterialOptions,
+} from './material/index.js';
+export {
+  DirectionalLight,
+  Light,
+  PointLight,
+  SpotLight,
+  type DirectionalLightOptions,
+  type PointLightOptions,
+  type SpotLightOptions,
+} from './lights/index.js';
 export {
   Camera,
   Mesh,
@@ -18,6 +36,7 @@ export {
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
+  type BackgroundOption,
 } from './scene/index.js';
 export {
   WebGPURenderer,
