@@ -88,7 +88,8 @@
 - **状态**：已锁定
 - **决策**：
   - **开源协议**：采用 Rust 生态标准双许可 **`MIT OR Apache-2.0`**。
-  - **测试门禁**：
+  - **测试门禁（严格 TDD 驱动）**：
+    0. **TDD 先行红线**：所有功能与原子任务在编写任何实现代码之前，必须先写清全部测试用例（正常路径、边界条件、错误语义、WGSL 布局断言与视觉回归测试）；只有当 100% 测试用例通过时，任务才视为达标。
     1. Rust 单元测试（数学库、Reverse-Z 矩阵、Frustum 平面提取、Command Buffer 编解码、BVH 求交）。
     2. **Native 无头离屏截图回归测试（Golden Image Test）**：在 CI / 本地通过 `gpujs-native` 无头模式渲染核心测试场景（PBR 球、阴影、10 万实例 Culling、Bloom），自动比对基线 PNG 像素误差，防止着色器或管线重构引入视觉退化。
-    3. WASM 编译与体积门禁检查（每次里程碑验证 `wasm-pack` 构建与 `.wasm` gzip 体积）。
+    3. WASM 编译与体积门禁检查（每次里程碑验证 `wasm-pack` 构建与 `.wasm` gzip 体积）及 Chrome WebGPU 零警告实测。

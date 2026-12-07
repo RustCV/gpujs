@@ -1,6 +1,6 @@
 # gpujs Project Constitution
 
-> **Status**: Active (v1.0)
+> **Status**: Active (v1.1 — TDD Mandate Added)
 > **Authority**: Highest engineering law in this repository. Every `spec.md`, `plan.md`, `tasks.md`, and code change MUST comply with this document.
 
 ---
@@ -11,6 +11,7 @@
 3. **Zero Historical Baggage**: Align mental models with Three.js for developer ergonomics, but never copy legacy WebGL/OOP constraints into Rust.
 4. **Dual-Target Parity**: All core rendering logic lives in platform-agnostic `gpujs-core` (`wgpu`) and must produce visually consistent output on both Native (Metal/Vulkan/DX12) and WebGPU/WASM.
 5. **Zero-Copy & Batched FFI**: Never perform per-object synchronous WASM FFI calls inside render loops. Routine updates MUST batch through the binary Command Buffer; massive dynamic updates MUST use zero-copy WASM linear memory views (`InstancedPool`).
+6. **Strict Test-Driven Development (TDD)**: Every feature and atomic task MUST follow **Red -> Green -> Refactor**. Write ALL unit tests, edge-case tests, and Golden Image test harnesses for a task BEFORE writing implementation code. A task is strictly incomplete until 100% of its test cases pass.
 
 ---
 
@@ -36,10 +37,11 @@
 ---
 
 ## 4. Quality Gates & Testing Mandates
-1. Every feature MUST pass Rust unit tests (`cargo test`) covering math, wire codecs, resource lifecycles, and algorithms.
-2. Every rendering feature MUST add or update at least one **Native Headless Golden Image Test** verifying visual output against a baseline image.
-3. Every milestone MUST verify clean `wasm-pack` compilation, WASM gzip size budget, and `npm`/`Vite` Playground startup.
-4. Every v0.1 milestone MUST ship an accompanying WebGPU/WGSL technical briefing in `docs/briefings/`.
+1. **Tests First (Mandatory TDD Gate)**: For every feature/task, author ALL required test cases (normal paths, edge cases, error semantics, GPU layout assertions, and visual regression harnesses) BEFORE implementing production code, and verify they fail for the expected reason (Red) prior to writing implementation code (Green).
+2. Every feature MUST pass 100% of its Rust unit tests (`cargo test`), TypeScript type/unit checks, and edge-case assertions covering math, wire codecs, resource lifecycles, and algorithms before its task checkbox can be marked `[x]`.
+3. Every rendering feature MUST add or update at least one **Native Headless Golden Image Test** verifying visual output against a baseline image.
+4. Every milestone MUST verify clean `wasm-pack` compilation, WASM gzip size budget, and `npm`/`Vite` Playground startup with zero Chrome WebGPU validation warnings.
+5. Every v0.1 milestone MUST ship an accompanying WebGPU/WGSL technical briefing in `docs/briefings/`.
 
 ---
 
@@ -49,6 +51,7 @@
 - **Banned**: OpenGL `[-1, 1]` NDC projection matrices.
 - **Banned**: Unchecked cached JS `Float32Array` views over WASM memory without detached-buffer rebinding protection.
 - **Banned**: Silent deviations from approved `spec.md` or `plan.md` during implementation.
+- **Banned**: Writing feature implementation code before authoring the complete test suite for that task, or marking a task complete with any failing/skipped/unverified test case.
 
 ---
 

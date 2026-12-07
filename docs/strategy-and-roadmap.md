@@ -68,3 +68,4 @@
 3. **包体积红线**：`Cargo.toml` 从 Day 1 开启 `lto = true`、`opt-level = "z"`、`codegen-units = 1` + `wasm-opt -Oz`，严格盯死核心 `.wasm` gzip 体积 `< 500KB`。
 4. **画质防回归红线**：利用 `gpujs-native` 的无头离屏渲染（Headless Rendering）建立 **Golden Image 截图回归测试**，每次修改 Shader 或 Render Graph 自动校验像素误差（PSNR/SSIM）。
 5. **macOS 高效调试闭环**：日常开发在 Native Metal 后端运行（1~2 秒编译），遇到黑屏或渲染异常直接使用 **Xcode Metal Frame Capture** 抓帧检查 Buffer 字节与着色器输出。
+6. **严格 TDD 测试驱动红线**：后续每个功能任务开工前必须先编写完备的测试用例（Red），再实现代码直至 100% 用例通过（Green），严禁跳过或弱化失败测试。

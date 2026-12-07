@@ -56,10 +56,14 @@ Execute phases strictly in order. **Do NOT cross a gate without explicit user ap
 - Decompose `plan.md` into small, ordered, independently verifiable atomic tasks (`T001`, `T002`, ...), explicitly mapping each task to its requirement IDs (`FR-xxx`) and verification command/test.
 - Obtain user sign-off before coding starts.
 
-### Gate 6: Implement & Converge
-- Execute `tasks.md` sequentially, updating `[ ]` -> `[x]` as each task passes its verification test.
+### Gate 6: Implement & Converge (Strict TDD Required)
+- Execute `tasks.md` sequentially using strict **Test-Driven Development (Red -> Green -> Refactor)**:
+  1. **Write All Tests First (Red)**: Before writing ANY implementation code for a task (`T00x`), write ALL unit tests, boundary/edge-case tests, error-handling tests, compile-time layout assertions, and (for rendering tasks) Native Headless Golden Image tests covering every requirement (`FR-xxx`, edge case, `AC-xxx`) mapped to that task. Run them to confirm the failing baseline (Red).
+  2. **Implement Minimal Passing Code (Green)**: Implement the feature cleanly until **100% of the authored test cases pass** (`cargo test`, TS typecheck/tests, Golden Image checks, WASM build). Never skip, weaken, or comment out a failing test.
+  3. **Refactor & Document**: Clean up code structure and add thorough Rustdoc/TSDoc/WGSL comments while keeping 100% of tests green.
+  4. Only after **all** test cases for the task pass may you update `[ ]` -> `[x]` in `tasks.md`.
 - Never silently deviate from `spec.md` or `plan.md`. If reality invalidates a spec assumption, **stop**, update the spec/plan with user approval, and then resume.
-- At feature completion, run a **Convergence Audit**: verify every `FR-xxx`, `NFR-xxx`, and Acceptance Criterion in `spec.md` is satisfied by passing tests and observable behavior.
+- At feature completion, run a **Convergence Audit**: verify every `FR-xxx`, `NFR-xxx`, and Acceptance Criterion in `spec.md` is satisfied by passing tests and observable behavior (including live Chrome WebGPU validation with zero warnings).
 
 ## Templates
 
