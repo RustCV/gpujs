@@ -1,4 +1,4 @@
-# 05 · 3D Interaction & Dual-Track Picking: Raycasting, SAH BVH & GPU ID-Buffer
+# 3D Interaction & Dual-Track Picking: Raycasting, SAH BVH & GPU ID-Buffer
 
 > **What you will unlock:** After this lesson, you will understand how clicking a 2D mouse pixel `(x, y)` shoots a 3D laser ray into the world (`screenPointToRay`), why brute-force triangle testing stalls on complex CAD models, how **SAH BVH** cuts 50,000 triangles down to `< 0.5 ms`, and why 100,000 dynamic instances require `gpujs`'s second track — **O(1) GPU `Rgba32Uint` ID-Buffer Picking**.
 
@@ -113,5 +113,5 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 | **ID-Buffer** | Offscreen integer texture storing object/instance IDs per pixel for O(1) GPU picking and marquee selection. |
 
 ## Next Steps Unlocked
-- Continue to **[06 · Inside the Creation of `gpujs`: Architecture, Trade-Offs & Evolution](/fundamentals/06-how-gpujs-was-built)**
+- Continue to **[Inside the Creation of `gpujs`: Architecture, Trade-Offs & Evolution](/fundamentals/06-how-gpujs-was-built)**
 - You can now comfortably read: [Dual-Track Picking (BVH + GPU)](/tutorials/dual-picking)

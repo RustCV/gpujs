@@ -1,4 +1,4 @@
-# 04 · 现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制
+# 现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制
 
 > **本课收获：** 读完后你将彻底搞懂传统 WebGL 为什么画 10 万个物体就会卡死、WebGPU 的 `Device`/`Queue`/`BindGroup`/`StorageBuffer`/`Compute Shader` 到底是什么、为什么文档反复强调 WGSL 16 字节对齐，以及 `gpujs` 如何用 **Compute 视锥剔除 + 单次 `draw_indexed_indirect`** 流畅渲染 10 万级动态 PBR 立方体。
 
@@ -124,5 +124,5 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 | **WGSL** | WebGPU 原生着色语言，强类型、安全且语法贴近 Rust。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[05 · 3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer](/zh/fundamentals/05-raycasting-bvh-and-picking)**
+- 下一课：**[3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer](/zh/fundamentals/05-raycasting-bvh-and-picking)**
 - 已解锁的进阶文档：[10 万级 GPU-Driven 实例化](/zh/tutorials/instancing-100k) · [自定义 WGSL 着色器](/zh/tutorials/custom-wgsl) · [技术简报 03](/zh/briefings/03-gpu-driven-culling-indirect)

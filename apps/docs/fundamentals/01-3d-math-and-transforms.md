@@ -1,4 +1,4 @@
-# 01 · 3D Space & Transforms: Coordinates, Vectors, Matrices & MVP
+# 3D Space & Transforms: Coordinates, Vectors, Matrices & MVP
 
 > **Zero prerequisites assumed.** If you have written HTML/CSS or TypeScript, you already know 2D coordinates `(x, y)`. This lesson expands that mental model into 3D space so you can effortlessly understand `ObjectNode`, `PerspectiveCamera`, `Vec3`, `Quat`, `Euler`, and why `gpujs` never asks you to call `updateMatrixWorld()`.
 
@@ -146,5 +146,5 @@ camera.lookAt([0, 0, 0]);
 | **Frustum** | The truncated 3D pyramid representing everything currently inside the camera's field of view. |
 
 ## Next Steps Unlocked
-- Continue to **[02 · How a Pixel Is Born: Meshes, Rasterization & Reverse-Z](/fundamentals/02-gpu-pipeline-and-depth)**
+- Continue to **[How a Pixel Is Born: Meshes, Rasterization & Reverse-Z](/fundamentals/02-gpu-pipeline-and-depth)**
 - You can now comfortably read: [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z) · [Scene Graph & Lifecycle](/concepts/scene-and-lifecycle) · [OrbitControls & Error Handling](/tutorials/controls-and-errors)

@@ -1,4 +1,4 @@
-# 01 · 3D 空间与变换直觉：坐标系、向量、矩阵与 MVP
+# 3D 空间与变换直觉：坐标系、向量、矩阵与 MVP
 
 > **零前置知识要求。** 只要你写过 HTML/CSS 的 `(x, y)` 坐标，就已经掌握了三分之二。本课用最直白的直觉帮你建立 3D 空间感，读完就能彻底看懂 `ObjectNode`、`PerspectiveCamera`、`Vec3`、`Quat`、`Euler`，以及为什么 `gpujs` 永远不需要手动调用 `updateMatrixWorld()`。
 
@@ -144,5 +144,5 @@ camera.lookAt([0, 0, 0]);
 | **视锥体（Frustum）** | 相机镜头能看到的空间范围，形状像一个切掉尖头的四棱锥。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[02 · 一个像素的诞生：网格、光栅化与 Reverse-Z](/zh/fundamentals/02-gpu-pipeline-and-depth)**
+- 下一课：**[一个像素的诞生：网格、光栅化与 Reverse-Z](/zh/fundamentals/02-gpu-pipeline-and-depth)**
 - 已解锁的进阶文档：[坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [场景图、渲染循环与资源释放](/zh/concepts/scene-and-lifecycle) · [OrbitControls 与错误处理](/zh/tutorials/controls-and-errors)

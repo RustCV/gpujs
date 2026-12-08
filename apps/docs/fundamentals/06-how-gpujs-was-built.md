@@ -1,4 +1,4 @@
-# 06 · Inside the Creation of `gpujs`: Architecture, Trade-Offs & 0→1 Evolution
+# Inside the Creation of `gpujs`: Architecture, Trade-Offs & 0→1 Evolution
 
 > **What you will unlock:** Lessons 01–05 gave you the 3D graphics building blocks. This final lesson pulls back the curtain on the **entire `gpujs` engineering journey** — explaining *why* the project combines Rust + `wgpu` + WASM + zero-dependency TypeScript, *how* the engine evolved milestone by milestone from an empty canvas to `v0.1.1`, and *where* every piece lives in the repository so you can read or contribute to the codebase with confidence.
 

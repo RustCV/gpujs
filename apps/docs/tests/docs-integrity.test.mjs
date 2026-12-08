@@ -207,6 +207,16 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
         content.includes('```text'),
         `Fundamentals lesson must include an ASCII visual diagram (\`\`\`text): ${localeRel}`,
       );
+      assert.doesNotMatch(
+        content,
+        /^#\s+0[1-6]\s*·/m,
+        `Fundamentals page H1 must omit leading sequence number (01 · .. 06 ·): ${localeRel}`,
+      );
+      assert.doesNotMatch(
+        content,
+        /\[0[1-6]\s*·/,
+        `Fundamentals internal links must omit leading sequence numbers (01 · .. 06 ·): ${localeRel}`,
+      );
     }
   }
 

@@ -1,4 +1,4 @@
-# 05 · 3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer
+# 3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer
 
 > **本课收获：** 读完后你将彻底理解“在 2D 屏幕上点一下鼠标，引擎是怎么知道点了哪个 3D 物体”的两种核心方案：为什么 5 万面模型必须靠 **SAH BVH 空间加速树** 做到 `< 0.5 ms`，以及为什么面对 10 万个动态实例与框选时，必须引入 `gpujs` 的第二轨道——**O(1) GPU `Rgba32Uint` ID-Buffer 拾取**。
 
@@ -113,5 +113,5 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 | **ID-Buffer** | 离屏整数纹理，每个像素直接存物体与实例 ID，实现 O(1) GPU 点击与框选。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[06 · 拆解 `gpujs` 从 0 到 1 的完整开发过程与架构取舍](/zh/fundamentals/06-how-gpujs-was-built)**
+- 下一课：**[拆解 `gpujs` 从 0 到 1 的完整开发过程与架构取舍](/zh/fundamentals/06-how-gpujs-was-built)**
 - 已解锁的进阶文档：[双轨拾取（SAH BVH + GPU）](/zh/tutorials/dual-picking) · [技术简报 05](/zh/briefings/05-dual-picking-and-custom-wgsl)

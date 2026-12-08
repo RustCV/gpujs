@@ -1,4 +1,4 @@
-# 02 · 一个像素的诞生：网格、光栅化与 Reverse-Z 深度系统
+# 一个像素的诞生：网格、光栅化与 Reverse-Z 深度系统
 
 > **本课收获：** 读完后你将彻底搞懂 48 字节交错顶点、索引缓冲区、背面剔除、GPU 如何把 `Mesh` 变成屏幕像素、为什么远处物体会闪烁穿模（**Z-Fighting**），以及为什么 `gpujs` 在架构宪法里强制规定使用 **Reverse-Z `[1, 0]`（`Depth32Float`）**。
 
@@ -133,5 +133,5 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 | **Reverse-Z `[1, 0]`** | 把近平面映射到 `1.0`、远平面映射到 `0.0` 的现代深度系统，彻底解决远景精度灾难。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[03 · 光影、物理材质与 HDR 后处理管线](/zh/fundamentals/03-lighting-pbr-and-hdr)**
+- 下一课：**[光影、物理材质与 HDR 后处理管线](/zh/fundamentals/03-lighting-pbr-and-hdr)**
 - 已解锁的进阶文档：[几何体、材质与纹理](/zh/concepts/geometry-materials-textures) · [坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [技术简报 01](/zh/briefings/01-wgpu-and-reverse-z)

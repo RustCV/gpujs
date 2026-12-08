@@ -1,4 +1,4 @@
-# 02 · How a Pixel Is Born: Meshes, Rasterization & Reverse-Z Depth
+# How a Pixel Is Born: Meshes, Rasterization & Reverse-Z Depth
 
 > **What you will unlock:** After this lesson, you will understand 48-byte interleaved vertices, index buffers, face culling, what the GPU actually does between your `Mesh` and your monitor, why distant surfaces flicker (**Z-Fighting**), and why `gpujs` insists on **Reverse-Z `[1, 0]` (`Depth32Float`)**.
 
@@ -139,5 +139,5 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 | **Reverse-Z `[1, 0]`** | Mapping `near → 1.0` and `far → 0.0` in `Depth32Float` for uniform floating-point precision across vast worlds. |
 
 ## Next Steps Unlocked
-- Continue to **[03 · Lighting, PBR Materials & HDR Post-Processing](/fundamentals/03-lighting-pbr-and-hdr)**
+- Continue to **[Lighting, PBR Materials & HDR Post-Processing](/fundamentals/03-lighting-pbr-and-hdr)**
 - You can now comfortably read: [Geometry, Materials & Textures](/concepts/geometry-materials-textures) · [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z)

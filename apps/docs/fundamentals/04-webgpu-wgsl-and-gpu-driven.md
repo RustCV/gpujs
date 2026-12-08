@@ -1,4 +1,4 @@
-# 04 · Modern GPU & The GPU-Driven Revolution: WebGPU, WGSL & Indirect Draw
+# Modern GPU & The GPU-Driven Revolution: WebGPU, WGSL & Indirect Draw
 
 > **What you will unlock:** After this lesson, you will understand why classic WebGL chokes on 100,000 objects, what WebGPU's `Device`, `Queue`, `BindGroup`, `StorageBuffer`, and `Compute Shader` actually are, why `gpujs` enforces 16-byte WGSL alignment, and how **Compute Frustum Culling + `draw_indexed_indirect`** renders 100,000+ dynamic PBR cubes in a single draw call.
 
@@ -124,5 +124,5 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 | **WGSL** | WebGPU Shading Language — modern, safe, Rust-like shader language compiled natively by browsers & `wgpu`. |
 
 ## Next Steps Unlocked
-- Continue to **[05 · 3D Interaction & Dual-Track Picking: Raycasting, SAH BVH & GPU ID-Buffer](/fundamentals/05-raycasting-bvh-and-picking)**
+- Continue to **[3D Interaction & Dual-Track Picking: Raycasting, SAH BVH & GPU ID-Buffer](/fundamentals/05-raycasting-bvh-and-picking)**
 - You can now comfortably read: [100k GPU-Driven Instancing](/tutorials/instancing-100k) · [Custom WGSL Shaders](/tutorials/custom-wgsl)

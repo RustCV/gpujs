@@ -1,4 +1,4 @@
-# 03 · 光影、物理材质（PBR）与 HDR 后处理管线
+# 光影、物理材质（PBR）与 HDR 后处理管线
 
 > **本课收获：** 读完后你将彻底理解为什么 `baseColorMap` 要设 `'srgb'` 而 `normalMap` 必须设 `'linear'`、为什么 PBR 仅凭 `metallic` 和 `roughness` 就能逼真还原金属/塑料/陶瓷、`.hdr` 与 Compute IBL 到底在算什么、阴影为何会闪烁锯齿，以及为什么 `gpujs` 要构建 **5-Pass HDR Render Graph**。
 
@@ -125,5 +125,5 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 | **色调映射（Tone Mapping）** | 将无上限 HDR 亮度优雅压进 `[0, 1]` 显示器范围的电影曲线（ACES / AgX）。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[04 · 现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制](/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
+- 下一课：**[现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制](/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
 - 已解锁的进阶文档：[光照、HDR IBL 与透明画布](/zh/concepts/lighting-ibl-transparency) · [Render Graph、阴影与后处理](/zh/concepts/render-graph-shadows-post) · [加载 glTF 2.0 与 HDR 环境](/zh/tutorials/gltf-and-hdr) · [技术简报 02](/zh/briefings/02-wgsl-pbr-and-ibl-compute) · [技术简报 04](/zh/briefings/04-render-graph-shadows-bloom)

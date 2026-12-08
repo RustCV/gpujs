@@ -1,4 +1,4 @@
-# 03 · Lighting, Physical Materials (PBR) & The HDR Render Graph
+# Lighting, Physical Materials (PBR) & The HDR Render Graph
 
 > **What you will unlock:** After this lesson, you will understand why `baseColorMap` uses `'srgb'` while `normalMap` uses `'linear'`, how Cook-Torrance PBR turns just two sliders (`metallic` & `roughness`) into realistic metal/plastic/ceramic, what `.hdr` + Compute IBL do, why shadows shimmer without texel snapping, and why `gpujs` runs a **5-Pass HDR Render Graph** with Bloom and ACES/AgX tone mapping.
 
@@ -125,5 +125,5 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 | **Tone Mapping** | Photographic curve (ACES / AgX) compressing unbounded HDR light gracefully into `[0, 1]` monitor colors. |
 
 ## Next Steps Unlocked
-- Continue to **[04 · Modern GPU & The GPU-Driven Revolution](/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
+- Continue to **[Modern GPU & The GPU-Driven Revolution](/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
 - You can now comfortably read: [Lighting, HDR IBL & Transparency](/concepts/lighting-ibl-transparency) · [Render Graph, Shadows & Post-FX](/concepts/render-graph-shadows-post) · [Loading glTF 2.0 & HDR](/tutorials/gltf-and-hdr)
