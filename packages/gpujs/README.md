@@ -1,36 +1,37 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/logo.svg" alt="gpujs logo" width="96" height="96" />
+<img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/logo.svg" alt="gpujs logo" width="96" height="96" />
 
 # gpujs
 
 **A Modern GPU-Driven 3D Rendering Engine Powered by Rust, `wgpu`, and WebGPU**
 
-[![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
+[![CI](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/gpujs-org/gpujs/blob/main/LICENSE-MIT)
+[![Rust Core: mojing](https://img.shields.io/crates/v/mojing.svg?label=mojing%20core)](https://crates.io/crates/mojing)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/mojing-org/gpujs/blob/main/LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu-orange.svg)](https://wgpu.rs/)
 [![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.3%20KB%20br-brightgreen.svg)](#footprint--packaging)
 [![WebGL2 Fallback](https://img.shields.io/badge/WebGL2%20Fallback-28.2%20KB%20gzip%20Lazy-7c3aed.svg)](#browser-support--isolated-webgl2-fallback)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
-**English** | [简体中文](https://github.com/gpujs-org/gpujs/blob/main/README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Developer Docs](https://gpujs.org/docs/) | [Live Playground](https://gpujs.org/playground/)
+**English** | [简体中文](https://github.com/mojing-org/gpujs/blob/main/README.zh-CN.md) | [Rust Core (`mojing`)](https://github.com/mojing-org/mojing) | [Website (`gpujs.org`)](https://gpujs.org) | [Developer Docs](https://gpujs.org/docs/) | [Live Playground](https://gpujs.org/playground/)
 
 </div>
 
 ---
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/pbr-gltf-helmet.png" alt="gpujs PBR, HDR IBL, PCF Soft Shadows, MSAA 4x, Bloom and glTF 2.0 DamagedHelmet" width="960" />
+  <img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/pbr-gltf-helmet.png" alt="gpujs PBR, HDR IBL, PCF Soft Shadows, MSAA 4x, Bloom and glTF 2.0 DamagedHelmet" width="960" />
   <br />
   <em>Khronos <code>DamagedHelmet.glb</code> decoded directly in Rust/WASM — Cook-Torrance PBR, Compute HDR IBL, Reverse-Z PCF Soft Shadows, 4× MSAA, 6-level Karis Bloom &amp; ACES Filmic at 60 FPS.</em>
 </p>
 
 ## Overview
 
-**gpujs** is a next-generation, general-purpose 3D rendering engine combining a familiar Three.js-style TypeScript API (`Scene`, `Camera`, `Mesh`, `Material`, `OrbitControls`) with a modern **GPU-Driven Rust/WebGPU core**.
+**gpujs** is a next-generation, general-purpose 3D rendering engine combining a familiar Three.js-style TypeScript API (`Scene`, `Camera`, `Mesh`, `Material`, `OrbitControls`) with the standalone [**Mojing (`《墨经》`)**](https://github.com/mojing-org/mojing) **GPU-Driven Rust + `wgpu` core** ([`crates.io/crates/mojing`](https://crates.io/crates/mojing)).
 
-Instead of carrying legacy WebGL state-machine abstractions, `gpujs` compiles a single `wgpu` engine to both **Browser WebGPU (WASM)** and **Native Desktop (Metal / Vulkan / DX12)**, featuring Reverse-Z depth precision, Compute Shader frustum culling with indirect drawing, zero-copy WASM linear-memory instancing, a declarative HDR Render Graph, dual-track CPU/GPU picking, and dual-mode custom WGSL shaders.
+Named after the 4th-century BCE Mohist classic ***Mojing*** (*Mozi*, *Jing Xia*)—humanity's earliest systematic treatise on geometric optics (pinhole projection, umbra/penumbra shadows, and planar/curved mirror reflection)—the `Mojing` core powers both **Native Desktop (Metal / Vulkan / DX12)** via `mojing-org/mojing` and **Browser WebGPU (WASM)** via `gpujs`, featuring Reverse-Z depth precision, Compute Shader frustum culling with indirect drawing, zero-copy WASM linear-memory instancing, a declarative HDR Render Graph, dual-track CPU/GPU picking, and dual-mode custom WGSL shaders.
 
 ---
 
@@ -66,13 +67,13 @@ Instead of carrying legacy WebGL state-machine abstractions, `gpujs` compiles a 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/gpu-culling-100k.png" alt="100k GPU Compute Frustum Culling with Freeze-Frustum inspector" />
+      <img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/gpu-culling-100k.png" alt="100k GPU Compute Frustum Culling with Freeze-Frustum inspector" />
       <br />
       <strong>100k GPU-Driven Frustum Culling</strong><br />
       <sub>Freeze-Frustum view showing the GPU-culled wedge, 1 indirect draw call, and live <code>reserve(200k)</code> expansion at 60 FPS.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/benchmark-arena-en.png" alt="Cross-Engine Benchmark Arena comparing gpujs, Three.js WebGL, and Three.js WebGPU" />
+      <img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/benchmark-arena-en.png" alt="Cross-Engine Benchmark Arena comparing gpujs, Three.js WebGL, and Three.js WebGPU" />
       <br />
       <strong>Fair Cross-Engine Benchmark Arena</strong><br />
       <sub>Side-by-side comparison of <code>gpujs</code>, Three.js WebGL, and Three.js WebGPU with persistent locked scoreboard and Markdown export.</sub>
@@ -80,13 +81,13 @@ Instead of carrying legacy WebGL state-machine abstractions, `gpujs` compiles a 
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/dual-picking-100k.png" alt="100k Cube GPU ID-Buffer Single & Marquee Picking + CPU BVH Raycasting" />
+      <img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/dual-picking-100k.png" alt="100k Cube GPU ID-Buffer Single & Marquee Picking + CPU BVH Raycasting" />
       <br />
       <strong>Dual-Track Picking (100k GPU + CPU BVH)</strong><br />
       <sub>O(1) click <code>pick()</code> (gold hit dot), Shift+Drag <code>pickRect()</code> marquee highlight, and <code>0.10 ms</code> CPU BVH surface normal raycasting.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/custom-wgsl-shaders.png" alt="Raw WGSL Fresnel Hologram and PBR-Hook Animated Wave with Displaced Shadow" />
+      <img src="https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/custom-wgsl-shaders.png" alt="Raw WGSL Fresnel Hologram and PBR-Hook Animated Wave with Displaced Shadow" />
       <br />
       <strong>Dual-Mode Custom WGSL Materials</strong><br />
       <sub>Raw WGSL Fresnel hologram (left) and PBR-Hook animated metallic wave casting a live displaced PCF soft shadow (right).</sub>
@@ -307,7 +308,7 @@ TypeScript SDK (packages/gpujs — 0 runtime deps)
  └── InstancedPool (Float32Array views)       ──► Zero-Copy WebAssembly.Memory Linear Views
                                                        │
                                                        ▼
-Rust Core Engine (crates/gpujs-core — wgpu + glam + SlotMap)
+Mojing Rust Core (crates.io/crates/mojing — wgpu + glam + SlotMap)
  ├── Scene Graph (Flat topology + Lazy SAH BVH cache)
  ├── Asset Pipeline (glTF 2.0, Radiance HDR, PNG/JPEG/WebP, Compute IBL & Mipmaps)
  └── Declarative Render Graph:
@@ -324,18 +325,18 @@ Rust Core Engine (crates/gpujs-core — wgpu + glam + SlotMap)
 ```text
 gpujs/
 ├── crates/
-│   ├── gpujs-core/        # Platform-agnostic Rust/wgpu rendering engine & WGSL shaders
-│   ├── gpujs-wasm/        # wasm-bindgen WebGPU bridge (target: wasm32-unknown-unknown)
-│   └── gpujs-native/      # Native Metal/Vulkan/DX12 runner & headless Golden Image tests
+│   └── gpujs-wasm/        # wasm-bindgen WebGPU bridge consuming `mojing` from crates.io
 ├── packages/
-│   └── gpujs/             # Zero-dependency TypeScript SDK & bundled WASM artifacts
+│   └── gpujs/             # Zero-dependency TypeScript SDK (@gpujs-org/core) & lazy WebGL2 fallback
 ├── apps/
-│   └── playground/        # Interactive 6-demo WebGPU Playground (English / Chinese UI)
+│   ├── playground/        # Interactive 6-demo WebGPU Playground (English / Chinese UI)
+│   ├── website/           # Landing page (https://gpujs.org/)
+│   └── docs/              # Bilingual VitePress developer documentation
 ├── docs/
 │   ├── architecture-adr.md
 │   ├── strategy-and-roadmap.md
 │   ├── assets/            # Verified Playground screenshots
-│   └── briefings/         # 6 deep-dive technical notes on WebGPU, PBR, Culling, Picking & WASM
+│   └── briefings/         # Historical milestone technical notes
 └── scripts/
     └── build-wasm.mjs     # wasm-pack + wasm-opt -Oz builder with gzip size budget check
 ```
@@ -368,14 +369,15 @@ npm run build:playground
 # 3. Launch the interactive WebGPU Playground (6 demos, EN/中文 UI)
 npm run dev
 
-# 4. Run the Native desktop demo (Metal / Vulkan / DX12)
-cargo run -p gpujs-native
+# 4. Run the Native desktop demo (Metal / Vulkan / DX12) in the standalone Mojing repo
+#    https://github.com/mojing-org/mojing
+#    cargo run -p mojing-native --example desktop_demo
 ```
 
 ### Test Suite & CI Quality Gates
 
 ```bash
-# 1. Rust core unit tests (52 tests) + Headless Native GPU & Golden Image tests
+# 1. WASM bridge Rust unit tests (resolving `mojing` directly from crates.io)
 cargo test --workspace --lib
 
 # 2. TypeScript strict type checking & ALL JS/tooling test suites (SDK, Playground, Website, Docs, CI/Budgets)
@@ -389,7 +391,7 @@ npm run check:budgets
 npm run publish:check
 ```
 
-> To update headless Golden Image reference baselines after intentional visual changes, run `UPDATE_GOLDEN=1 cargo test -p gpujs-native`.
+> Native Rust core unit tests (52 tests) and all 7 Headless Golden Image regression suites live in [`mojing-org/mojing`](https://github.com/mojing-org/mojing) (`cargo test --workspace`).
 
 ---
 
@@ -398,9 +400,9 @@ npm run publish:check
 - **Online Developer Documentation**: [English Docs (`gpujs.org/docs/`)](https://gpujs.org/docs/) · [简体中文文档 (`gpujs.org/docs/zh/`)](https://gpujs.org/docs/zh/)
 - **3D Fundamentals**: [English Track](https://gpujs.org/docs/fundamentals/3d-math-and-transforms.html) · [零基础 3D 必修](https://gpujs.org/docs/zh/fundamentals/3d-math-and-transforms.html)
 - **WebGL2 Compatibility & Mobile Guide**: [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html) · [简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html)
-- **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](https://github.com/gpujs-org/gpujs/blob/main/CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](https://github.com/gpujs-org/gpujs/blob/main/SECURITY.md) · [Changelog (`CHANGELOG.md`)](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/CHANGELOG.md)
-- [Architecture Decision Records (`docs/architecture-adr.md`)](https://github.com/gpujs-org/gpujs/blob/main/docs/architecture-adr.md)
-- [Strategy & Roadmap (`docs/strategy-and-roadmap.md`)](https://github.com/gpujs-org/gpujs/blob/main/docs/strategy-and-roadmap.md)
+- **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](https://github.com/mojing-org/gpujs/blob/main/CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](https://github.com/mojing-org/gpujs/blob/main/SECURITY.md) · [Changelog (`CHANGELOG.md`)](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/CHANGELOG.md)
+- [Architecture Decision Records (`docs/architecture-adr.md`)](https://github.com/mojing-org/gpujs/blob/main/docs/architecture-adr.md)
+- [Strategy & Roadmap (`docs/strategy-and-roadmap.md`)](https://github.com/mojing-org/gpujs/blob/main/docs/strategy-and-roadmap.md)
 - **WebGPU Deep-Dive Briefings** (Online: [English](https://gpujs.org/docs/reference/briefings.html) · [简体中文](https://gpujs.org/docs/zh/reference/briefings.html)):
   - [wgpu Resource Model & Reverse-Z](https://gpujs.org/docs/briefings/wgpu-and-reverse-z.html)
   - [WGSL PBR & Compute HDR IBL](https://gpujs.org/docs/briefings/wgsl-pbr-and-ibl-compute.html)
@@ -423,7 +425,7 @@ npm run publish:check
 
 Dual-licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/gpujs-org/gpujs/blob/main/LICENSE-APACHE))
-- MIT License ([LICENSE-MIT](https://github.com/gpujs-org/gpujs/blob/main/LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/mojing-org/gpujs/blob/main/LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](https://github.com/mojing-org/gpujs/blob/main/LICENSE-MIT))
 
 at your option.

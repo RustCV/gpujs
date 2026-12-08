@@ -116,7 +116,7 @@ function encodeRgbaF32ToF16(src: Float32Array): Uint16Array {
 
 /**
  * Isolated, zero-dependency pure-TypeScript WebGL2 compatibility backend (`ADR-011`).
- * Implements the full {@link RenderBackend} contract without touching `crates/gpujs-core`.
+ * Implements the full {@link RenderBackend} contract without touching `mojing-core`.
  */
 export class WebGl2Backend implements RenderBackend {
   public readonly kind = 'webgl2' as const;

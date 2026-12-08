@@ -1,17 +1,17 @@
 {
   "name": "@gpujs-org/core",
   "version": "0.1.1",
-  "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, built with Rust, wgpu, and a zero-dependency TypeScript SDK.",
-  "author": "gpujs-org Contributors",
+  "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, powered by the Mojing (Rust + wgpu) core and a zero-dependency TypeScript SDK.",
+  "author": "mojing-org Contributors",
   "license": "MIT OR Apache-2.0",
   "homepage": "https://gpujs.org",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gpujs-org/gpujs.git",
+    "url": "git+https://github.com/mojing-org/gpujs.git",
     "directory": "packages/gpujs"
   },
   "bugs": {
-    "url": "https://github.com/gpujs-org/gpujs/issues"
+    "url": "https://github.com/mojing-org/gpujs/issues"
   },
   "keywords": [
     "webgpu",

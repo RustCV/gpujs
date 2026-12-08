@@ -7,7 +7,7 @@
  *   `./LICENSE-MIT`, etc.) so GitHub renders them cleanly on any branch or fork.
  * - On `npmjs.com`, relative links outside the published tarball 404. This script rewrites every
  *   relative repository link to its canonical `https://raw.githubusercontent.com/...` (images) or
- *   `https://github.com/gpujs-org/gpujs/blob/main/...` (docs/policies) URL and copies both license
+ *   `https://github.com/mojing-org/gpujs/blob/main/...` (docs/policies) URL and copies both license
  *   files directly into `packages/gpujs/`.
  */
 import fs from 'node:fs';
@@ -20,17 +20,17 @@ const pkgDir = path.resolve(rootDir, 'packages/gpujs');
 
 /** Ordered list of relative-to-canonical URL rewrites applied to the npm README. */
 const NPM_README_LINK_REWRITES = [
-  ['./docs/assets/', 'https://raw.githubusercontent.com/gpujs-org/gpujs/main/docs/assets/'],
-  ['./docs/', 'https://github.com/gpujs-org/gpujs/blob/main/docs/'],
-  ['./README.zh-CN.md', 'https://github.com/gpujs-org/gpujs/blob/main/README.zh-CN.md'],
-  ['./CONTRIBUTING.md', 'https://github.com/gpujs-org/gpujs/blob/main/CONTRIBUTING.md'],
-  ['./SECURITY.md', 'https://github.com/gpujs-org/gpujs/blob/main/SECURITY.md'],
+  ['./docs/assets/', 'https://raw.githubusercontent.com/mojing-org/gpujs/main/docs/assets/'],
+  ['./docs/', 'https://github.com/mojing-org/gpujs/blob/main/docs/'],
+  ['./README.zh-CN.md', 'https://github.com/mojing-org/gpujs/blob/main/README.zh-CN.md'],
+  ['./CONTRIBUTING.md', 'https://github.com/mojing-org/gpujs/blob/main/CONTRIBUTING.md'],
+  ['./SECURITY.md', 'https://github.com/mojing-org/gpujs/blob/main/SECURITY.md'],
   [
     './packages/gpujs/CHANGELOG.md',
-    'https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/CHANGELOG.md',
+    'https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/CHANGELOG.md',
   ],
-  ['./LICENSE-MIT', 'https://github.com/gpujs-org/gpujs/blob/main/LICENSE-MIT'],
-  ['./LICENSE-APACHE', 'https://github.com/gpujs-org/gpujs/blob/main/LICENSE-APACHE'],
+  ['./LICENSE-MIT', 'https://github.com/mojing-org/gpujs/blob/main/LICENSE-MIT'],
+  ['./LICENSE-APACHE', 'https://github.com/mojing-org/gpujs/blob/main/LICENSE-APACHE'],
 ];
 
 // 1. Copy dual-license texts so both MIT and Apache-2.0 ship inside the npm tarball.

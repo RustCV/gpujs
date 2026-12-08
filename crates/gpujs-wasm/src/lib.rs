@@ -1,4 +1,4 @@
-//! WebAssembly (`wasm32`) WebGPU bridge exposing [`gpujs_core::Engine`] to the TypeScript SDK
+//! WebAssembly (`wasm32`) WebGPU bridge exposing [`mojing::Engine`] to the TypeScript SDK
 //! (`packages/gpujs`) via `wasm-bindgen`.
 //!
 //! # Architecture & Zero-Copy Instanced Memory Contract
@@ -18,26 +18,26 @@
 //!   WASM call that can allocate (especially `submit_commands`, `reserve`, `load_glb_bytes`, or
 //!   `upload_texture_rgba`).
 
-#![cfg(target_arch = "wasm32")]
-
+#[cfg(target_arch = "wasm32")]
+mod wasm_bridge {
 use glam::{Vec3, Vec4};
-use gpujs_core::math::Ray;
-use gpujs_core::renderer::picking::{
+use mojing::math::Ray;
+use mojing::renderer::picking::{
     PICK_BYTES_PER_PIXEL, clamp_pick_rect, extract_unique_ids_from_padded_rows,
     reconstruct_world_position,
 };
-use gpujs_core::resource::custom_material::{
+use mojing::resource::custom_material::{
     CustomMaterialMode, CustomShaderDesc, CustomUniformBlock,
 };
-use gpujs_core::resource::{AlphaMode, CullMode, PbrMaterialDesc, TextureColorSpace};
-use gpujs_core::scene::raycast::RaycastOptions;
-use gpujs_core::{Engine, GpuJsError};
+use mojing::resource::{AlphaMode, CullMode, PbrMaterialDesc, TextureColorSpace};
+use mojing::scene::raycast::RaycastOptions;
+use mojing::{Engine, MojingError};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-/// Converts a typed [`GpuJsError`] into a plain JS error object `{ code: string, message: string }`
+/// Converts a typed [`MojingError`] into a plain JS error object `{ code: string, message: string }`
 /// matching the TypeScript SDK's `GpuJsError` contract.
-fn to_js_error(err: GpuJsError) -> JsValue {
+fn to_js_error(err: MojingError) -> JsValue {
     let obj = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&obj, &"code".into(), &err.code().into());
     let _ = js_sys::Reflect::set(&obj, &"message".into(), &err.to_string().into());
@@ -108,7 +108,7 @@ struct JsPickId {
 }
 
 /// Maps a `wgpu::Buffer` asynchronously on WASM without requiring `futures-channel` or blocking.
-async fn map_buffer_read_async(buffer: &wgpu::Buffer) -> Result<(), GpuJsError> {
+async fn map_buffer_read_async(buffer: &wgpu::Buffer) -> Result<(), MojingError> {
     let slice = buffer.slice(..);
     let promise = js_sys::Promise::new(&mut |resolve, reject| {
         slice.map_async(wgpu::MapMode::Read, move |res| match res {
@@ -123,13 +123,13 @@ async fn map_buffer_read_async(buffer: &wgpu::Buffer) -> Result<(), GpuJsError> 
     wasm_bindgen_futures::JsFuture::from(promise)
         .await
         .map(|_| ())
-        .map_err(|e| GpuJsError::DeviceLost(format!("pick buffer map_async failed: {e:?}")))
+        .map_err(|e| MojingError::DeviceLost(format!("pick buffer map_async failed: {e:?}")))
 }
 
 /// WebAssembly engine wrapper exposed to the TypeScript SDK (`packages/gpujs`).
 ///
 /// Owns the browser WebGPU canvas surface (`wgpu::SurfaceTarget::Canvas`) and the platform-agnostic
-/// [`gpujs_core::Engine`]. Calling [`Self::dispose`] releases all GPU resources immediately and
+/// [`mojing::Engine`]. Calling [`Self::dispose`] releases all GPU resources immediately and
 /// marks the handle disposed so subsequent calls fail cleanly with `INVALID_HANDLE`.
 #[wasm_bindgen]
 pub struct WasmEngine {
@@ -160,12 +160,12 @@ impl WasmEngine {
         console_error_panic_hook::set_once();
 
         let window = web_sys::window().ok_or_else(|| {
-            to_js_error(GpuJsError::WebGpuUnavailable("window unavailable".into()))
+            to_js_error(MojingError::WebGpuUnavailable("window unavailable".into()))
         })?;
         let navigator = window.navigator();
         let gpu_prop = js_sys::Reflect::get(&navigator, &"gpu".into()).unwrap_or(JsValue::UNDEFINED);
         if gpu_prop.is_undefined() || gpu_prop.is_null() {
-            return Err(to_js_error(GpuJsError::WebGpuUnavailable(
+            return Err(to_js_error(MojingError::WebGpuUnavailable(
                 "navigator.gpu is not available in this browser".into(),
             )));
         }
@@ -177,7 +177,7 @@ impl WasmEngine {
 
         let surface = instance
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
-            .map_err(|e| to_js_error(GpuJsError::WebGpuUnavailable(e.to_string())))?;
+            .map_err(|e| to_js_error(MojingError::WebGpuUnavailable(e.to_string())))?;
 
         let adapter = match instance
             .request_adapter(&wgpu::RequestAdapterOptions {
@@ -197,7 +197,7 @@ impl WasmEngine {
                     ..Default::default()
                 })
                 .await
-                .map_err(|e| to_js_error(GpuJsError::AdapterNotFound(e.to_string())))?,
+                .map_err(|e| to_js_error(MojingError::AdapterNotFound(e.to_string())))?,
         };
 
         let (device, queue) = adapter
@@ -207,13 +207,13 @@ impl WasmEngine {
                 ..Default::default()
             })
             .await
-            .map_err(|e| to_js_error(GpuJsError::DeviceLost(e.to_string())))?;
+            .map_err(|e| to_js_error(MojingError::DeviceLost(e.to_string())))?;
 
         if let Some(cb) = on_device_lost {
             // Wrap non-Send JS Function for wgpu's Send+Sync callback bound (safe on single-threaded wasm32).
             let cb_holder = send_wrapper::SendClosure(cb);
             device.set_device_lost_callback(move |reason, message| {
-                let err = to_js_error(GpuJsError::DeviceLost(format!("{reason:?}: {message}")));
+                let err = to_js_error(MojingError::DeviceLost(format!("{reason:?}: {message}")));
                 let _ = cb_holder.0.call1(&JsValue::NULL, &err);
             });
         }
@@ -231,7 +231,7 @@ impl WasmEngine {
             })
             .or_else(|| caps.formats.first().copied())
             .ok_or_else(|| {
-                to_js_error(GpuJsError::AdapterNotFound(
+                to_js_error(MojingError::AdapterNotFound(
                     "WebGPU surface reported zero supported swapchain formats".into(),
                 ))
             })?;
@@ -282,7 +282,7 @@ impl WasmEngine {
     /// views into WASM linear memory.
     pub fn submit_commands(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
         if self.disposed {
-            return Err(to_js_error(GpuJsError::InvalidHandle {
+            return Err(to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             }));
@@ -305,7 +305,7 @@ impl WasmEngine {
         rgba: &[u8],
     ) -> Result<(), JsValue> {
         let Some(engine) = &mut self.engine else {
-            return Err(to_js_error(GpuJsError::InvalidHandle {
+            return Err(to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             }));
@@ -326,7 +326,7 @@ impl WasmEngine {
     /// Decodes a Radiance `.hdr` file and regenerates GPU Compute IBL cubemaps.
     pub fn load_hdr_environment(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
         let Some(engine) = &mut self.engine else {
-            return Err(to_js_error(GpuJsError::InvalidHandle {
+            return Err(to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             }));
@@ -339,7 +339,7 @@ impl WasmEngine {
     /// Parses a binary `.glb` slice in Rust, creates all PBR meshes/textures, and returns node metadata.
     pub fn load_glb_bytes(&mut self, bytes: &[u8], start_client_id: u32) -> Result<JsValue, JsValue> {
         let Some(engine) = &mut self.engine else {
-            return Err(to_js_error(GpuJsError::InvalidHandle {
+            return Err(to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             }));
@@ -362,7 +362,7 @@ impl WasmEngine {
                 .collect(),
         };
         serde_wasm_bindgen::to_value(&payload)
-            .map_err(|e| to_js_error(GpuJsError::AssetDecodeError(e.to_string())))
+            .map_err(|e| to_js_error(MojingError::AssetDecodeError(e.to_string())))
     }
 
     /// Resizes the engine's Reverse-Z depth target and reconfigures the WebGPU canvas surface.
@@ -392,7 +392,7 @@ impl WasmEngine {
     /// canvas dimensions are zero.
     pub fn render(&mut self, camera_client_id: u32, time_sec: f32) -> Result<(), JsValue> {
         if self.disposed {
-            return Err(to_js_error(GpuJsError::InvalidHandle {
+            return Err(to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             }));
@@ -492,8 +492,8 @@ impl WasmEngine {
         y: u32,
         time_sec: f32,
     ) -> js_sys::Promise {
-        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, glam::Mat4)>, GpuJsError> {
-            let engine = self.engine.as_mut().ok_or(GpuJsError::InvalidHandle {
+        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, glam::Mat4)>, MojingError> {
+            let engine = self.engine.as_mut().ok_or(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             })?;
@@ -506,7 +506,7 @@ impl WasmEngine {
                     .id_table
                     .cameras
                     .get(&camera_client_id)
-                    .ok_or(GpuJsError::InvalidHandle {
+                    .ok_or(MojingError::InvalidHandle {
                         kind: "camera",
                         id: camera_client_id,
                     })?;
@@ -522,7 +522,7 @@ impl WasmEngine {
             let slice = staging.slice(..);
             let data = slice
                 .get_mapped_range()
-                .map_err(|e| to_js_error(GpuJsError::DeviceLost(format!("{e:?}"))))?;
+                .map_err(|e| to_js_error(MojingError::DeviceLost(format!("{e:?}"))))?;
             let node_id = u32::from_le_bytes(data[0..4].try_into().unwrap());
             let instance_id = u32::from_le_bytes(data[4..8].try_into().unwrap());
             let depth_bits = u32::from_le_bytes(data[8..12].try_into().unwrap());
@@ -554,8 +554,8 @@ impl WasmEngine {
         h: u32,
         time_sec: f32,
     ) -> js_sys::Promise {
-        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, u32)>, GpuJsError> {
-            let engine = self.engine.as_mut().ok_or(GpuJsError::InvalidHandle {
+        let prep = (|| -> Result<Option<(wgpu::Buffer, u32, u32, u32)>, MojingError> {
+            let engine = self.engine.as_mut().ok_or(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             })?;
@@ -569,7 +569,7 @@ impl WasmEngine {
                     .id_table
                     .cameras
                     .get(&camera_client_id)
-                    .ok_or(GpuJsError::InvalidHandle {
+                    .ok_or(MojingError::InvalidHandle {
                         kind: "camera",
                         id: camera_client_id,
                     })?;
@@ -587,7 +587,7 @@ impl WasmEngine {
             let slice = staging.slice(..);
             let data = slice
                 .get_mapped_range()
-                .map_err(|e| to_js_error(GpuJsError::DeviceLost(format!("{e:?}"))))?;
+                .map_err(|e| to_js_error(MojingError::DeviceLost(format!("{e:?}"))))?;
             let ids: Vec<JsPickId> =
                 extract_unique_ids_from_padded_rows(&data, rw, rh, bpr, PICK_BYTES_PER_PIXEL)
                     .into_iter()
@@ -619,7 +619,7 @@ impl WasmEngine {
         uniforms_f32: Vec<f32>,
     ) -> Result<(), JsValue> {
         let engine = self.engine.as_mut().ok_or_else(|| {
-            to_js_error(GpuJsError::InvalidHandle {
+            to_js_error(MojingError::InvalidHandle {
                 kind: "renderer",
                 id: 0,
             })
@@ -767,4 +767,32 @@ mod send_wrapper {
     // SAFETY: wasm32 without atomics runs strictly on a single browser thread.
     unsafe impl Send for SendClosure {}
     unsafe impl Sync for SendClosure {}
+}
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use wasm_bridge::*;
+
+#[cfg(test)]
+mod tests {
+    use mojing::geometry::GeometryData;
+    use mojing::MojingError;
+
+    #[test]
+    fn mojing_registry_crate_exposes_stable_error_codes_and_geometry() {
+        assert_eq!(
+            MojingError::WebGpuUnavailable("unavailable".into()).code(),
+            "WEBGPU_UNAVAILABLE"
+        );
+        assert_eq!(
+            MojingError::ShaderCompilationError {
+                line: Some(7),
+                message: "bad wgsl".into(),
+            }
+            .code(),
+            "SHADER_COMPILATION_ERROR"
+        );
+        let cube = GeometryData::box_mesh(1.0, 1.0, 1.0);
+        assert_eq!(cube.indices.len(), 36);
+    }
 }

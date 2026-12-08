@@ -1,15 +1,16 @@
 [package]
 name = "gpujs-wasm"
 version = "0.1.1"
-edition = "2024"
-license = "MIT OR Apache-2.0"
-repository = "https://github.com/gpujs-org/gpujs"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gpujs-core = { path = "../gpujs-core" }
+mojing = "0.1.0"
 wgpu = { workspace = true, features = ["webgpu"] }
 glam.workspace = true
 wasm-bindgen.workspace = true

@@ -1,6 +1,6 @@
 /**
  * Machine-readable error codes emitted by the `gpujs` TypeScript SDK and its
- * underlying Rust/WASM WebGPU core (`gpujs-core` / `gpujs-wasm`).
+ * underlying Rust/WASM WebGPU core (`mojing-core` / `gpujs-wasm`).
  *
  * - `WEBGPU_UNAVAILABLE`: `navigator.gpu` is missing or disabled in the current environment.
  * - `ADAPTER_NOT_FOUND`: WebGPU is present, but no suitable GPU adapter could be acquired.

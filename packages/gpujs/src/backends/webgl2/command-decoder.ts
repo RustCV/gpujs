@@ -1,7 +1,7 @@
 /**
  * Pure-TypeScript Binary Command Decoder & Scene State Store for the Isolated WebGL2 Backend.
  *
- * Mirrors `crates/gpujs-core/src/command/decoder.rs` byte-for-byte: consumes the exact same
+ * Mirrors `mojing-core/src/command/decoder.rs` byte-for-byte: consumes the exact same
  * 4-byte-aligned little-endian binary Command Buffer produced by {@link CommandEncoder} so
  * scene mutations (`CREATE_*`, `SET_*`, `UPDATE_*`, `DESTROY_*`) stay 100% consistent across
  * WebGPU and WebGL2 without duplicating high-level SDK state logic.

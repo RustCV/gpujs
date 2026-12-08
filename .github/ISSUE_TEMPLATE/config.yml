@@ -7,5 +7,5 @@ contact_links:
     url: https://gpujs.org/playground/
     about: Test PBR, 100k GPU culling, dual-track picking, and custom WGSL live in your browser.
   - name: Security Vulnerability Disclosure
-    url: https://github.com/gpujs-org/gpujs/security/advisories/new
+    url: https://github.com/mojing-org/gpujs/security/advisories/new
     about: Privately report security vulnerabilities without opening a public issue.

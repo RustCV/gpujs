@@ -87,7 +87,7 @@ export type BackgroundOption =
  * Base hierarchical scene graph node with reactive TRS transforms (`position`, `quaternion`,
  * `rotation`, `scale`), visibility toggle, and 32-bit layer bitmask filtering.
  *
- * World matrix composition happens inside the Rust core (`gpujs-core`); JS only transmits
+ * World matrix composition happens inside the Rust core (`mojing-core`); JS only transmits
  * compact local TRS updates when a node's dirty flag is raised.
  */
 export class ObjectNode {

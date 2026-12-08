@@ -111,7 +111,36 @@ test('SECURITY.md defines supported versions and private vulnerability reporting
   assert.match(security, /Supported Versions/i);
   assert.match(security, /0\.1\.x/);
   assert.match(security, /Reporting a Vulnerability/i);
-  assert.ok(security.includes('https://github.com/gpujs-org/gpujs/security/advisories'));
+  assert.ok(security.includes('https://github.com/mojing-org/gpujs/security/advisories'));
+});
+
+test('gpujs workspace consumes mojing purely from crates.io (no local sibling paths) and points package metadata to mojing-org/gpujs', () => {
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, 'crates/gpujs-core')),
+    false,
+    'crates/gpujs-core must be removed now that Mojing lives in mojing-org/mojing',
+  );
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, 'crates/gpujs-native')),
+    false,
+    'crates/gpujs-native must be removed now that Mojing lives in mojing-org/mojing',
+  );
+
+  const wasmToml = readRepoFile('crates/gpujs-wasm/Cargo.toml');
+  assert.match(wasmToml, /^mojing\s*=\s*"\d+\.\d+\.\d+"/m, 'gpujs-wasm must depend on published mojing crate from crates.io');
+  assert.equal(wasmToml.includes('path = "../'), false, 'gpujs-wasm must not depend on local relative paths');
+  assert.equal(wasmToml.includes('git = "'), false, 'gpujs-wasm must not depend on temporary git URLs');
+  const rootCargo = readRepoFile('Cargo.toml');
+  assert.ok(rootCargo.includes('https://github.com/mojing-org/gpujs'), 'Root Cargo.toml repository must point to mojing-org/gpujs');
+  assert.ok(
+    wasmToml.includes('repository.workspace = true') || wasmToml.includes('https://github.com/mojing-org/gpujs'),
+    'gpujs-wasm repository must point to or inherit mojing-org/gpujs',
+  );
+
+  const sdkPkg = JSON.parse(readRepoFile('packages/gpujs/package.json'));
+  assert.equal(sdkPkg.name, '@gpujs-org/core', 'npm package name must remain @gpujs-org/core');
+  assert.equal(sdkPkg.repository?.url, 'git+https://github.com/mojing-org/gpujs.git');
+  assert.equal(sdkPkg.bugs?.url, 'https://github.com/mojing-org/gpujs/issues');
 });
 
 test('GitHub Issue and Pull Request templates exist and capture WebGPU/WebGL2 diagnostics', () => {

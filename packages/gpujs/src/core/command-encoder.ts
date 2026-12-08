@@ -1,5 +1,5 @@
 /**
- * Binary Command Buffer opcode table synchronized 1:1 with `crates/gpujs-core/src/command/mod.rs`.
+ * Binary Command Buffer opcode table synchronized 1:1 with `mojing-core/src/command/mod.rs`.
  *
  * ## Wire Format
  * Every command in the stream is strictly **4-byte aligned** and **little-endian**:

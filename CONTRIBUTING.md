@@ -28,13 +28,13 @@ Every feature or architectural change in this repository strictly follows three 
 
 Before coding, keep these non-negotiable invariants in mind:
 
-- **Rust Core Purity**: `crates/gpujs-core`, `crates/gpujs-wasm`, and `crates/gpujs-native` target WebGPU & Native (`wgpu`) exclusively — **never add WebGL2 code or dependencies to Rust crates**.
+- **Rust Core Purity (`Mojing`)**: Core rendering logic lives in the standalone [`mojing-org/mojing`](https://github.com/mojing-org/mojing) Rust workspace (`mojing`, `mojing-core`, `mojing-native`) published on `crates.io`. In this repository, `crates/gpujs-wasm` consumes `mojing` from `crates.io` and targets WebGPU exclusively — **never add WebGL2 code or dependencies to Rust crates**.
 - **Isolated Lazy WebGL2 Compatibility Backend**: Compatibility code lives strictly in `packages/gpujs/src/backends/webgl2/` and must remain dynamically imported (`0 KB` downloaded on WebGPU-capable browsers, `< 60 KB` gzip).
 - **Zero Runtime npm Dependencies**: `packages/gpujs/package.json` must have **zero** entries in `dependencies`.
 - **Bundle Size Ceilings**:
   - Core `.wasm` (`packages/gpujs/wasm/gpujs_wasm_bg.wasm`): **`< 500 KB` gzip-9**
   - Lazy WebGL2 chunk (`packages/gpujs/dist/webgl2-*.js`): **`< 60 KB` gzip-9**
-- **Coordinate System & Depth**: Right-Handed Y-up (`+X` right, `+Y` up, `-Z` forward) with **Reverse-Z `[1, 0]`** (`Depth32Float`) in `gpujs-core`.
+- **Coordinate System & Depth**: Right-Handed Y-up (`+X` right, `+Y` up, `-Z` forward) with **Reverse-Z `[1, 0]`** (`Depth32Float`) in `mojing-core`.
 - **Thorough Code Comments**: Public APIs require complete TSDoc / Rustdoc comments; non-obvious math, GPU buffer layouts, binary command opcodes, and fallback invariants must include inline rationale comments.
 
 ---

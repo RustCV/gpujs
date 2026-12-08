@@ -111,7 +111,7 @@ interface FinalizerToken {
 }
 
 /**
- * High-performance WebGPU renderer backed by the Rust/WASM `gpujs-core` engine.
+ * High-performance WebGPU renderer backed by the Rust/WASM `mojing-core` engine.
  *
  * ## Architecture Overview
  * - **Batched Binary Command Buffer**: All scene graph, material, light, camera, and pool

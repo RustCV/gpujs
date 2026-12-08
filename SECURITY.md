@@ -17,7 +17,7 @@ Security fixes are released for the latest minor release line of `@gpujs-org/cor
 
 Instead, please disclose potential vulnerabilities privately via GitHub Security Advisories:
 
-- **Private Advisory Portal**: <https://github.com/gpujs-org/gpujs/security/advisories/new>
+- **Private Advisory Portal**: <https://github.com/mojing-org/gpujs/security/advisories/new>
 
 When reporting an issue, please include as much of the following as possible so we can reproduce and patch it quickly:
 
