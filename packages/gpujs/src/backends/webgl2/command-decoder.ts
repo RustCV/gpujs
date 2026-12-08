@@ -1,3 +1,14 @@
+/**
+ * Pure-TypeScript Binary Command Decoder & Scene State Store for the Isolated WebGL2 Backend.
+ *
+ * Mirrors `crates/gpujs-core/src/command/decoder.rs` byte-for-byte: consumes the exact same
+ * 4-byte-aligned little-endian binary Command Buffer produced by {@link CommandEncoder} so
+ * scene mutations (`CREATE_*`, `SET_*`, `UPDATE_*`, `DESTROY_*`) stay 100% consistent across
+ * WebGPU and WebGL2 without duplicating high-level SDK state logic.
+ *
+ * All resource tables use dense `Map<clientId, Record>` registries with topological parent-child
+ * world matrix propagation and lazy bounding-sphere calculation for CPU frustum culling.
+ */
 import { NO_PARENT_ID, NO_TEXTURE_ID, Opcode } from '../../core/command-encoder.js';
 import { GpuJsError } from '../../errors.js';
 import type { ToneMappingMode } from '../../renderer/webgpu-renderer.js';

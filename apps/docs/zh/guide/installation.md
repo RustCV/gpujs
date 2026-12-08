@@ -16,8 +16,8 @@ bun add @gpujs-org/core
 ```
 :::
 
-::: info Node.js 版本要求
-构建与开发工具链需要 **Node.js >= 18.0.0**。运行时面向支持 WebGPU（`navigator.gpu`）的现代浏览器。
+::: info 环境与浏览器要求
+构建与开发工具链需要 **Node.js >= 18.0.0**。运行时优先使用现代浏览器 **WebGPU（`navigator.gpu`）**，并在不支持 WebGPU 的移动端/旧版浏览器上自动懒加载隔离式 **WebGL2 兼容后端**（详见 [WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)）。
 :::
 
 ## Vite 工程配置
@@ -42,7 +42,7 @@ export default defineConfig({
 });
 ```
 
-在执行 `vite build` 生产构建时，Vite 会自动将 `gpujs_wasm_bg.wasm` 作为静态资源拷贝并加上内容哈希输出至 `dist/assets/`，无需任何额外插件。
+在执行 `vite build` 生产构建时，Vite 会自动将 `gpujs_wasm_bg.wasm` 以及动态分包的 `webgl2-*.js` 兼容模块加上内容哈希输出至 `dist/assets/`，无需任何额外插件，并自动保持 WebGPU 首包 `0 KB` WebGL2 开销。
 
 ## TypeScript 配置建议
 
@@ -89,8 +89,9 @@ const renderer = await WebGPURenderer.create(canvas, { wasmUrl });
 ::: warning 服务端 MIME 类型与压缩头配置
 自托管 `.wasm` 文件时，请确保 HTTP 服务器返回：
 - `Content-Type: application/wasm`（允许浏览器启用流式编译 `WebAssembly.instantiateStreaming`）
-- `Content-Encoding: br`（Brotli-11 仅 `328.6 KB`）或 `Content-Encoding: gzip`（gzip-9 仅 `418.3 KB`）
+- `Content-Encoding: br`（Brotli-11 仅 `328.7 KB`）或 `Content-Encoding: gzip`（gzip-9 仅 `418.7 KB`）
 - 跨域托管时配置 `Access-Control-Allow-Origin` 响应头
+- 降级到 WebGL2 的设备不会请求 `.wasm`，仅按需拉取 `28.2 KB` gzip（`23.8 KB` Brotli）的兼容 JS 分包
 :::
 
 ## HTML 预加载（Preload）加速首屏

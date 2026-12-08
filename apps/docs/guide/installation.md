@@ -22,7 +22,7 @@ bun add @gpujs-org/core
 
 Requirements:
 - **Node.js `>= 18.0.0`** for local tooling and bundlers.
-- A **WebGPU-capable browser** over HTTPS or `http://localhost` (WebGPU requires a secure context).
+- Any modern browser with **WebGPU** (over HTTPS or `http://localhost`) or **WebGL2** (automatic `28.2 KB` gzip lazy fallback on mobile & non-WebGPU browsers; see [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility)).
 
 ## Vite Configuration
 
@@ -40,7 +40,7 @@ export default defineConfig({
 });
 ```
 
-With `optimizeDeps.exclude` in place, both `vite dev` and `vite build` resolve and emit the `.wasm` binary automatically with zero extra plugins.
+With `optimizeDeps.exclude` in place, both `vite dev` and `vite build` resolve and emit both the `.wasm` core and the lazy-loaded WebGL2 compatibility chunk automatically with zero extra plugins (keeping WebGL2 code out of the initial WebGPU download).
 
 ## TypeScript Configuration
 
@@ -109,7 +109,7 @@ To start downloading the `328.6 KB` Brotli-compressed WASM binary in parallel wi
 ```
 
 ::: tip Server MIME Type & Compression
-Ensure your static host or CDN serves `.wasm` files with `Content-Type: application/wasm` (required for streaming compilation via `WebAssembly.instantiateStreaming`) and enables **Brotli (`br`)** or **gzip** compression (`328.6 KB` Brotli-11 / `418.3 KB` gzip-9 vs `1,053.2 KB` uncompressed).
+Ensure your static host or CDN serves `.wasm` files with `Content-Type: application/wasm` (required for streaming compilation via `WebAssembly.instantiateStreaming`) and enables **Brotli (`br`)** or **gzip** compression (`328.7 KB` Brotli-11 / `418.7 KB` gzip-9 vs `1,053.7 KB` uncompressed). On devices that fall back to WebGL2, `.wasm` is never requested—only the `28.2 KB` gzip (`23.8 KB` Brotli) compatibility JS chunk is downloaded.
 :::
 
 ## Next Step

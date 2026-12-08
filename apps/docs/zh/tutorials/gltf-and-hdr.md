@@ -2,7 +2,7 @@
 
 `gpujs` 在 Rust 核心内原生内置了 **glTF 2.0 二进制（`.glb`）** 与 **Radiance HDR（`.hdr`）** 解码管线，无需安装任何第三方 Loader 插件，即可实现高速解析、低 JS 内存占用与 GPU Compute IBL 环境光照预计算。
 
-你也可以先在 [PBR 展台在线演示](https://gpujs.org/playground/?demo=&lang=zh) 中体验真实的 `.glb` 模型与 HDR 环境光渲染效果。
+你也可以先在 [PBR 展台在线演示](https://gpujs.org/playground/?demo=pbr&lang=zh) 中体验真实的 `.glb` 模型与 HDR 环境光渲染效果。
 
 ## 为什么推荐在 Rust/WASM 侧解析 `.glb` 与 `.hdr`？
 

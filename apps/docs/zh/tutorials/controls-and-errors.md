@@ -15,6 +15,10 @@
 | **鼠标滚轮** | 以对数倍率平滑拉近/拉远 |
 | **双指捏合 / 双指滑动** | 同步缩放与屏幕平面平移 |
 
+::: tip 移动端手势防冲突配置
+在移动端页面中，请务必为 `<canvas>` 设置 CSS 样式 `touch-action: none;`，防止单指旋转或双指缩放触发浏览器的下拉刷新或页面滚动。
+:::
+
 ### 配置参数与常用方法
 
 ```ts
@@ -74,7 +78,11 @@ controls.dispose();
 | `'SHADER_COMPILATION_ERROR'` | `CustomShaderMaterial` 的 WGSL 存在语法、类型或一致性控制流校验错误 | 向开发者展示 `err.message` 中的具体 WGSL 行号，保留原有正常材质 |
 | `'COMMAND_DECODE_ERROR'` | Rust 侧二进制命令解码器收到非法指令流（通常为不匹配的包版本） | 检查 `@gpujs-org/core` JS 与 WASM 产物版本是否一致 |
 
-## 生产级 `WEBGPU_UNAVAILABLE` 降级与 `onDeviceLost()` 恢复模板
+## 生产级初始化降级、严格模式与 `onDeviceLost()` 恢复模板
+
+默认情况下（`fallback: 'webgl2'`），当浏览器不支持 WebGPU 或无法获取 GPU 适配器时，`WebGPURenderer.create()` 会跳过 `.wasm` 下载并自动懒加载 `28.2 KB` gzip 的隔离式 WebGL2 兼容后端（详见 [WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)）。
+
+如果你的业务需要**严格仅限 WebGPU**（或需处理 WebGPU 与 WebGL2 均不可用的极端环境），可通过 `fallback: 'none'` 与 `GpuJsError` 编写确定性容错逻辑：
 
 ```ts
 import { GpuJsError, WebGPURenderer } from '@gpujs-org/core';
@@ -83,12 +91,17 @@ export async function createResilientRenderer(
   canvas: HTMLCanvasElement,
   onFallbackBanner: (reason: string) => void,
   onRecoverRequested: () => void,
+  strictWebGpuOnly = false,
 ): Promise<WebGPURenderer | null> {
   try {
     const renderer = await WebGPURenderer.create(canvas, {
       msaa: 4,
       toneMapping: 'aces',
+      // 传入 fallback: 'none' 时禁止降级至 WebGL2，不可用则直接抛出结构化 GpuJsError
+      fallback: strictWebGpuOnly ? 'none' : 'webgl2',
     });
+
+    console.info(`[gpujs] 已就绪，当前渲染后端: ${renderer.backend}`);
 
     // 订阅异步 GPU 设备丢失事件（返回取消订阅函数）
     const unsubscribe = renderer.onDeviceLost((err) => {
@@ -104,10 +117,10 @@ export async function createResilientRenderer(
 
     switch (err.code) {
       case 'WEBGPU_UNAVAILABLE':
-        onFallbackBanner('您的浏览器暂不支持 WebGPU，请使用新版 Chrome / Edge / Safari 并在 HTTPS 环境下访问。');
+        onFallbackBanner('您的浏览器暂不支持所需的图形后端，请使用新版 Chrome / Edge / Safari 并在 HTTPS 环境下访问。');
         return null;
       case 'ADAPTER_NOT_FOUND':
-        onFallbackBanner('未检测到可用的 WebGPU 显卡适配器，请确认浏览器已开启硬件加速。');
+        onFallbackBanner('未检测到可用的 GPU 适配器，请确认浏览器已开启硬件加速。');
         return null;
       default:
         onFallbackBanner(`3D 引擎初始化失败 (${err.code})：${err.message}`);

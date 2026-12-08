@@ -19,4 +19,4 @@
 
 - [底层架构总览](/zh/reference/architecture) — 双层 JS↔WASM 桥接、Rust Workspace 模块划分与 5-Pass Render Graph 概览。
 - [核心 API 速查表](/zh/reference/api) — `@gpujs-org/core` 全部公开 TypeScript API 参考。
-- [在线交互演示台](https://gpujs.org/playground/?demo=&lang=zh) — 直接在浏览器中体验 PBR、10 万级 GPU 实例化、双轨拾取与自定义 WGSL。
+- [在线交互演示台](https://gpujs.org/playground/?demo=pbr&lang=zh) — 直接在浏览器中体验 PBR、10 万级 GPU 实例化、双轨拾取与自定义 WGSL。

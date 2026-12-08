@@ -10,30 +10,39 @@
 │  Scene / ObjectNode / Mesh / PbrMaterial / CustomShaderMaterial /       │
 │  InstancedPool / OrbitControls / GpuJsError    (0 运行时 npm 依赖)       │
 └──────────────────┬───────────────────────────────────┬──────────────────┘
-                   │ 1× 批量二进制命令缓冲区             │ 零拷贝 TypedArray 视图
-                   │ (4 字节对齐，每帧 1 次 FFI)         │ (WebAssembly.Memory.buffer)
-                   ▼                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                       gpujs-wasm (wasm-bindgen)                         │
-│     SIMD128 WASM (328.6 KB Brotli-11 / 418.3 KB gzip-9 / 1,053.2 KB)    │
-└──────────────────────────────────┬──────────────────────────────────────┘
-                                   │
-                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         gpujs-core (Rust + wgpu)                        │
-│  • 二进制命令解码器 & SlotMap 资源 Arena                                 │
-│  • 拓扑排序场景图 & SAH BVH 射线检测 (< 0.5 ms / 5 万三角形)             │
-│  • glTF 2.0 (.glb) 与 Radiance (.hdr) 原生 Rust 解码器                   │
-│  • Compute IBL 预过滤生成器 & Compute Mipmap 生成器                      │
-│  • 声明式 5-Pass HDR Render Graph (Shadow -> Cull -> HDR ->             │
-│    6 级 Karis Bloom -> ACES/AgX 色调映射)                                │
-│  • 按需 GPU ID-Buffer 拾取器 & 双模式自定义 WGSL 编译器                  │
-└──────────────┬───────────────────────────────────────┬──────────────────┘
-               │ WebGPU (浏览器)                        │ Vulkan / Metal / DX12
-               ▼                                       ▼
-      Browser <canvas>                       gpujs-native (桌面端 &
-                                            无头 Golden Image 自动化回归)
+                   │ Pre-WASM 能力预探测               │
+                   ▼ (selectAndCreateBackend)          │ (WebGPU 不可用且
+            [WebGPU 可用]                              │  fallback: 'webgl2')
+   1× 批量二进制命令缓冲区                              ▼
+   + 零拷贝 WebAssembly.Memory                动态 import('./webgl2-*.js')
+                   │                          28.2 KB gzip / 23.8 KB Brotli
+                   ▼                          (完全跳过 .wasm 下载！)
+┌──────────────────────────────────────┐    ┌─────────────────────────────┐
+│     gpujs-wasm (wasm-bindgen)        │    │ 物理隔离 WebGL2 兼容后端     │
+│  328.7 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
+└──────────────────┬───────────────────┘    │  backends/webgl2/)          │
+                   ▼                        │ • 复用同一套二进制命令解码   │
+┌──────────────────────────────────────┐    │ • 纯 TS GLSL ES 3.00 PBR    │
+│      gpujs-core (Rust + wgpu)        │    │ • 纯 TS glTF / HDR / BVH    │
+│ • SlotMap 资源池与拓扑场景图          │    │ • CPU 视锥剔除 + 硬件实例化  │
+│ • 原生 glTF / HDR 与 SAH BVH         │    └─────────────────────────────┘
+│ • Compute IBL 与 Compute Mipmaps     │
+│ • 声明式 5-Pass HDR Render Graph     │
+│ • GPU ID-Buffer 拾取与自定义 WGSL     │
+└──────────┬───────────────────┬───────┘
+           │ WebGPU (浏览器)    │ Vulkan / Metal / DX12
+           ▼                   ▼
+   Browser <canvas>     gpujs-native (桌面端 & 无头 Golden Image 回归)
 ```
+
+## 物理隔离的懒加载 WebGL2 兼容后端（`ADR-011`）
+
+为了在不向 Rust 内核（`crates/`）引入任何 OpenGL/GLES 历史包袱的前提下全面支持移动端 WebView 与旧浏览器，`gpujs` 在架构层实施了严格的双轨物理隔离（**ADR-011**，Constitution v1.2）：
+
+- **Pre-WASM 能力预探测**：`selectAndCreateBackend()` 在拉取 `gpujs_wasm_bg.wasm` *之前*即完成 `navigator.gpu` 与 `requestAdapter()` 探测（含 `high-performance` -> 默认适配器自动二次重试）。
+- **WebGPU 路径 `0 KB` 额外开销**：在支持 WebGPU 的浏览器上，动态分支 `import('./backends/webgl2/index.js')` 永不触发（CI 中的 `npm run check:budgets` 自动检测并拦截任何泄漏进 `dist/index.js` 的 WebGL2 符号）。
+- **降级路径跳过 `.wasm` 下载**：在不支持 WebGPU 的移动端设备上，引擎完全跳过 ~1 MB `.wasm` 拉取，仅按需加载 `28.2 KB` gzip（`23.8 KB` Brotli）纯 TypeScript WebGL2 分包。
+- **共用二进制命令契约**：双后端消费完全一致的 4 字节对齐二进制 Command Buffer，保证上层 SDK API 100% 一致。详见 [WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)。
 
 ## 双层 JS ↔ WASM 零开销桥接
 
@@ -77,8 +86,7 @@
 - **Cargo Release 配置**：`opt-level = "z"`、全量 LTO、`codegen-units = 1`、`panic = "abort"`。
 - **WASM SIMD128 + `wasm-opt`**：启用 `simd128` 向量化指令，并使用 Binaryen `wasm-opt -Oz --enable-simd --converge --strip-debug --strip-producers` 做深度后处理优化。
 - **编译期 WGSL 压缩**：构建脚本（`build.rs`）在编译期剥离内嵌 WGSL 着色器的注释与多余空白，在保持 100% 语义等价的前提下进一步减小二进制体积。
-- **v0.1.0 实测产物体积**：
-  - 原始 `.wasm`：**`1,053.2 KB`**
-  - gzip-9：**`418.3 KB`**
-  - Brotli-11：**`328.6 KB`**
+- **v0.1.1 实测产物体积**（由 CI 中的 `npm run check:budgets` 自动门禁校验）：
+  - 核心 `.wasm`（原始 / gzip-9 / Brotli-11）：**`1,053.7 KB`** / **`418.7 KB`**（`< 500 KB` 上限） / **`328.7 KB`**
+  - 懒加载 WebGL2 分包（原始 / gzip-9 / Brotli-11）：**`125.4 KB`** / **`28.2 KB`**（`< 60 KB` 上限） / **`23.8 KB`**（WebGPU 浏览器 `0 KB` 下载）
   - 运行时 npm 依赖数：**`0`**

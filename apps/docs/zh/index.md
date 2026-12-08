@@ -4,7 +4,7 @@ layout: home
 hero:
   name: gpujs
   text: 现代 WebGPU 驱动的 3D 渲染引擎
-  tagline: Rust + wgpu 高性能核心，零运行时依赖 TypeScript SDK，开箱即享 10 万级 GPU-Driven 实例化、Reverse-Z 深度、HDR 物理后处理与双轨拾取。
+  tagline: Rust + wgpu 高性能核心，零运行时依赖 TypeScript SDK，开箱即享 10 万级 GPU-Driven 实例化、Reverse-Z 深度、HDR 物理后处理、双轨拾取，以及面向移动端的隔离式 28 KB 懒加载 WebGL2 兼容后端。
   image:
     src: /favicon.svg
     alt: gpujs logo
@@ -17,7 +17,7 @@ hero:
       link: /zh/reference/api
     - theme: alt
       text: 在线演示台
-      link: https://gpujs.org/playground/?demo=&lang=zh
+      link: https://gpujs.org/playground/?demo=pbr&lang=zh
 
 features:
   - icon: ⚡
@@ -36,8 +36,8 @@ features:
     title: 双模式自定义 WGSL 着色器
     details: 支持 Raw WGSL 全管线编写与 PBR-Hook 轻量扩展双模式；顶点位移钩子自动同步注入阴影深度管线，内置非破坏性编译错误隔离与精确行号定位。
   - icon: 📦
-    title: 零外部依赖与极致 WASM 体积
-    details: TypeScript SDK 0 外部运行时依赖；经 LTO、SIMD128 与 WGSL 压缩优化后，完整引擎核心仅 328.6 KB Brotli-11（418.3 KB gzip-9 / 1,053.2 KB 原始 WASM）。
+    title: 零依赖 WASM 核心 + 隔离式 WebGL2 兼容
+    details: 0 外部运行时依赖；完整 WebGPU 核心仅 328.7 KB Brotli-11（418.7 KB gzip-9）。不支持 WebGPU 的移动端自动跳过 .wasm 下载，按需懒加载 28.2 KB gzip 纯 TS WebGL2 后端（WebGPU 浏览器 0 KB 开销）。
 ---
 
 ## 极速安装
@@ -87,5 +87,5 @@ renderer.setAnimationLoop((dt) => {
 ```
 
 - 前往 [5 分钟快速上手](/zh/guide/quick-start) 构建包含地面软阴影与相机交互的完整项目。
-- 直接打开 [在线演示台（PBR 展台）](https://gpujs.org/playground/?demo=&lang=zh) 或 [10 万实例压测](https://gpujs.org/playground/?demo=&lang=zh) 体验实时帧率。
-- 深入阅读 [核心概念](/zh/concepts/coordinates-reverse-z) 与 [底层架构总览](/zh/reference/architecture)。
+- 直接打开 [在线演示台（PBR 展台）](https://gpujs.org/playground/?demo=pbr&lang=zh) 或 [10 万实例压测](https://gpujs.org/playground/?demo=benchmark&lang=zh) 体验实时帧率。
+- 深入阅读 [核心概念](/zh/concepts/coordinates-reverse-z)、[WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility) 与 [底层架构总览](/zh/reference/architecture)。

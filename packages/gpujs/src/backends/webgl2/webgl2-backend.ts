@@ -1,3 +1,16 @@
+/**
+ * Isolated Pure-TypeScript WebGL2 Compatibility Backend (`ADR-011`, Constitution v1.2).
+ *
+ * Implements {@link RenderBackend} using standard browser WebGL2 + GLSL ES 3.00 with zero
+ * third-party dependencies and zero coupling to Rust crates (`crates/`). Highlights:
+ * - Consumes the shared 4-byte-aligned binary Command Buffer via {@link decodeWebGl2Commands}.
+ * - Supports Cook-Torrance PBR, HDR equirectangular IBL (float16-packed `RGBA16F`), directional
+ *   PCF shadows, ACES/AgX/Linear tone mapping, Bloom, MSAA renderbuffers, and skybox backgrounds.
+ * - Executes CPU 6-plane frustum culling + hardware `drawElementsInstanced` for `InstancedPool`.
+ * - Provides pure-TS `.glb` / `.hdr` decoders, CPU SAH BVH raycasting (`raycastWebGl2Scene`),
+ *   offscreen RGBA/ID GPU picking (`pickAsync` / `pickRectAsync`), and optional GLSL ES 3.00
+ *   `CustomShaderMaterial` overrides with safe PBR fallback when only WGSL is supplied.
+ */
 import { NO_PARENT_ID } from '../../core/command-encoder.js';
 import { GpuJsError } from '../../errors.js';
 import type {

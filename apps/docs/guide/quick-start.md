@@ -53,7 +53,7 @@ import {
 async function main() {
   const canvas = document.querySelector<HTMLCanvasElement>('#app')!;
 
-  // 1. Initialize WebGPU + WASM engine (4x MSAA, ACES tone mapping, Bloom enabled by default)
+  // 1. Initialize renderer (uses WebGPU when available; lazy-loads 28 KB WebGL2 fallback on mobile/legacy browsers)
   const renderer = await WebGPURenderer.create(canvas, {
     autoResize: true,
     maxDevicePixelRatio: 2,
@@ -61,7 +61,9 @@ async function main() {
     toneMapping: 'aces',
     exposure: 1.0,
     bloom: { enabled: true, threshold: 1.0, intensity: 0.3 },
+    // Default: backend: 'auto', fallback: 'webgl2' (set fallback: 'none' for strict WebGPU-only)
   });
+  console.log(`Initialized gpujs on ${renderer.backend} backend`);
 
   // 2. Create the scene and set a linear RGB background color
   const scene = new Scene();
@@ -156,5 +158,6 @@ main().catch((err) => {
 ## Where to Go Next
 
 - Understand `gpujs`'s coordinate system and Reverse-Z depth precision in [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z).
+- Learn how automatic mobile fallback works in [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility).
 - Load PBR `.glb` models and Radiance `.hdr` lighting in [Loading glTF 2.0 & HDR](/tutorials/gltf-and-hdr).
 - Scale to 100,000+ GPU-culled instances in [100k GPU-Driven Instancing](/tutorials/instancing-100k).

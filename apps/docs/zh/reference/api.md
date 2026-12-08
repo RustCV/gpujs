@@ -1,4 +1,4 @@
-# 核心 API 速查表（`@gpujs-org/core` v0.1.0）
+# 核心 API 速查表（`@gpujs-org/core` v0.1.1）
 
 `@gpujs-org/core` 全部公开 TypeScript API 按模块归类速查。所有符号均从根入口统一导出：
 
@@ -16,7 +16,8 @@ import { WebGPURenderer, Scene, PerspectiveCamera, ... } from '@gpujs-org/core';
 
 | 静态方法 / 属性 / 方法 | 类型签名 | 说明 |
 | --- | --- | --- |
-| `WebGPURenderer.create` | `(canvas: HTMLCanvasElement, options?: WebGPURendererOptions) => Promise<WebGPURenderer>` | 加载 WASM、请求 WebGPU 适配器与设备、配置交换链并绑定场景桥接器。 |
+| `WebGPURenderer.create` | `(canvas: HTMLCanvasElement, options?: WebGPURendererOptions) => Promise<WebGPURenderer>` | 执行 Pre-WASM WebGPU 预探测，初始化 Rust/WASM WebGPU（或按需懒加载隔离式 WebGL2 兼容后端）、配置交换链并绑定场景桥接器。 |
+| `backend` | `readonly RendererBackendKind` | 当前生效的渲染后端（`'webgpu'` 或 `'webgl2'`）。可通过 `renderer.backend` 动态调整 UI 提示或画质档位。 |
 | `pixelWidth` | `readonly number` | 当前交换链物理像素宽度（`cssWidth * clampedDpr`）。 |
 | `pixelHeight` | `readonly number` | 当前交换链物理像素高度（`cssHeight * clampedDpr`）。 |
 | `render` | `(scene: Scene, camera: Camera) => void` | 在单次 FFI 调用内刷新全部脏命令，并从 `camera` 视角渲染 `scene`。 |
@@ -39,6 +40,9 @@ import { WebGPURenderer, Scene, PerspectiveCamera, ... } from '@gpujs-org/core';
 
 ```ts
 export type ToneMappingMode = 'aces' | 'agx' | 'none';
+export type RendererBackendKind = 'webgpu' | 'webgl2';
+export type RendererBackendPreference = 'auto' | 'webgpu' | 'webgl2';
+export type RendererFallbackMode = 'webgl2' | 'none';
 
 export interface BloomOptions {
   enabled?: boolean;   // 默认: true
@@ -49,13 +53,15 @@ export interface BloomOptions {
 }
 
 export interface WebGPURendererOptions {
-  autoResize?: boolean;          // 默认: true
-  maxDevicePixelRatio?: number;  // 默认: 2
-  wasmUrl?: string | URL;        // 可选自定义 .wasm 二进制地址
-  msaa?: 1 | 4;                  // 默认: 4
-  toneMapping?: ToneMappingMode; // 默认: 'aces'
-  exposure?: number;             // 默认: 1.0
+  autoResize?: boolean;                // 默认: true
+  maxDevicePixelRatio?: number;        // 默认: 2
+  wasmUrl?: string | URL;              // 可选自定义 .wasm 二进制地址
+  msaa?: 1 | 4;                        // 默认: 4
+  toneMapping?: ToneMappingMode;       // 默认: 'aces'
+  exposure?: number;                   // 默认: 1.0
   bloom?: BloomOptions;
+  fallback?: RendererFallbackMode;     // 默认: 'webgl2'（传入 'none' 禁用降级）
+  backend?: RendererBackendPreference; // 默认: 'auto'（可强制 'webgpu' | 'webgl2'）
 }
 
 export interface RenderConfigSnapshot {
@@ -293,6 +299,8 @@ export interface CustomShaderMaterialOptions {
   mode: CustomShaderMode;
   vertexWgsl?: string;
   fragmentWgsl?: string;
+  vertexGlsl?: string;       // 可选：WebGL2 兼容后端使用的 GLSL ES 3.00 顶点着色器
+  fragmentGlsl?: string;     // 可选：WebGL2 兼容后端使用的 GLSL ES 3.00 片元着色器
   vertexHookWgsl?: string;
   fragmentHookWgsl?: string;
   uniforms?: Record<string, CustomUniformValue>;
@@ -305,7 +313,7 @@ export interface CustomShaderMaterialOptions {
 ```
 
 - 方法：`setUniform(nameOrSlot: string | number, value: CustomUniformValue): this`、`dispose()`。
-- 属性：`id`、`mode`、`vertexWgsl`、`fragmentWgsl`、`baseColor`、`metallic`、`roughness`、`alphaMode`、`cullMode`、`disposed`。
+- 属性：`id`、`mode`、`vertexWgsl`、`fragmentWgsl`、`vertexGlsl`、`fragmentGlsl`、`baseColor`、`metallic`、`roughness`、`alphaMode`、`cullMode`、`disposed`。
 
 ---
 

@@ -2,7 +2,7 @@
 
 在实际 3D 交互应用中，很难用单一拾取算法通吃所有需求：CAD 建模与贴花需要**毫秒级同步的精确三角面、插值法线与 UV**，而十万级动态实例化和矩形框选则需要**与几何复杂度无关的 $O(1)$ 像素级拾取**。
 
-因此 `gpujs` 原生内置了**双轨拾取系统**，你可以在同一个场景中按需自由组合。直接体验可前往 [双轨拾取在线演示](https://gpujs.org/playground/?demo=&lang=zh)。
+因此 `gpujs` 原生内置了**双轨拾取系统**，你可以在同一个场景中按需自由组合。直接体验可前往 [双轨拾取在线演示](https://gpujs.org/playground/?demo=picking&lang=zh)。
 
 ## 选型对照：CPU SAH BVH vs GPU ID-Buffer
 

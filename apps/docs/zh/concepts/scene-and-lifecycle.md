@@ -35,7 +35,7 @@ scene.traverse((node) => {
 调用 `parent.add(child)` 时，引擎会自动沿祖先链检查是否构成自环或循环引用；如果检测到非法成环，会立即抛出错误码为 `'CYCLE_DETECTED'` 的 `GpuJsError`。另外，若 `child` 原本挂载在其他父节点下，`add()` 会自动将其从旧父节点安全剥离再挂载。
 :::
 
-你也可以在 [层级动画在线示例](https://gpujs.org/playground/?demo=&lang=zh) 中直观体验父子变换级联效果。
+你也可以在 [层级动画在线示例](https://gpujs.org/playground/?demo=hierarchy&lang=zh) 中直观体验父子变换级联效果。
 
 ## 响应式数学基元：`Vec3`、`Quat`、`Euler`
 

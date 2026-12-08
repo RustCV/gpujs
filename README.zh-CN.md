@@ -6,13 +6,15 @@
 
 **基于 Rust、`wgpu` 与 WebGPU 的下一代 GPU-Driven 现代 3D 渲染引擎**
 
+[![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.3%20KB%20gzip%20%7C%20328.6%20KB%20br-brightgreen.svg)](#体积与分发指标)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.7%20KB%20br-brightgreen.svg)](#体积与分发指标)
+[![WebGL2 兼容](https://img.shields.io/badge/WebGL2%20兼容-28.2%20KB%20gzip%20按需懒加载-7c3aed.svg)](#浏览器支持与隔离式-webgl2-兼容后端)
 [![TypeScript](https://img.shields.io/badge/TypeScript-零运行时依赖-3178c6.svg)](#安装方式)
 
-[English](./README.md) | **简体中文** | [官方网站（`gpujs.org`）](https://gpujs.org) | [在线演示台](https://gpujs.org/playground/)
+[English](./README.md) | **简体中文** | [官方网站（`gpujs.org`）](https://gpujs.org) | [中文开发文档](https://gpujs.org/docs/zh/) | [在线演示台](https://gpujs.org/playground/?lang=zh)
 
 </div>
 
@@ -51,6 +53,9 @@
   - **Raw WGSL 模式（`mode: 'raw'`）**：编写完整自定义顶点/片元 WGSL 着色器，自动注入相机、物体变换、时间与动态 Uniform 绑定。
   - **PBR 钩子模式（`mode: 'pbr-hook'`）**：仅需数行 `hook_vertex` / `hook_fragment` 即可实现顶点形变或材质覆写，自动继承完整 PBR 光照、HDR IBL、Bloom 以及**同步形变的 PCF 软阴影**。
   - 在 `push_error_scope(Validation)` 内编译校验，语法错误直接转化为带行号的结构化 `GpuJsError('SHADER_COMPILATION_ERROR')`，绝不破坏或中断现有渲染管线。
+- **物理隔离的懒加载 WebGL2 兼容后端（`ADR-011`）**
+  - 在下载 `.wasm` 前执行轻量 **Pre-WASM 能力预探测**：当移动端 WebView、Android/HarmonyOS 设备或旧浏览器无 WebGPU 适配器时，完全跳过 `~1 MB` `.wasm` 下载，仅按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 纯 TypeScript WebGL2 兼容后端。
+  - WebGPU 浏览器下载量为 **`0 KB`**，Rust 内核保持 100% 纯 WebGPU/Native；完整支持 `fallback: 'webgl2' | 'none'`、`backend: 'auto' | 'webgpu' | 'webgl2'`、`renderer.backend` 以及 `CustomShaderMaterial` 可选 `vertexGlsl` / `fragmentGlsl`。
 - **零外部运行时依赖的 TypeScript SDK**
   - 二进制批处理 Command Buffer（每帧仅 1 次 JS→WASM 跨界提交）、阻尼 `OrbitControls`、结构化 `GpuJsError` 错误码与 `FinalizationRegistry` 兜底回收。
 
@@ -113,22 +118,24 @@
 
 | 指标 | 实测数据 | 说明 |
 | :--- | :--- | :--- |
-| **核心 `.wasm`（原始）** | `1,053.2 KB` | 开启 `lto = true`、`opt-level = "z"`、`simd128`、编译期 WGSL 压缩与 `wasm-opt -Oz --converge` |
-| **核心 `.wasm`（`gzip -9`）** | **`418.3 KB`** | 完整包含 PBR、Compute IBL、glTF 2.0、HDR/PNG/JPEG/WebP、阴影、Bloom、BVH、拾取与自定义 WGSL |
-| **核心 `.wasm`（`Brotli -11`）** | **`328.6 KB`** | 现代 CDN（GitHub Pages / Cloudflare / Vercel）实际网络传输体积 |
-| **TypeScript SDK（`packages/gpujs`）** | `132.5 KB` ESM / `81.8 KB` DTS | **零运行时 npm 依赖**；已通过 `npm`、`pnpm`、`bun` + Vite 6 三端消费矩阵验证 |
+| **核心 `.wasm`（原始）** | `1,053.7 KB` | 开启 `lto = true`、`opt-level = "z"`、`simd128`、编译期 WGSL 压缩与 `wasm-opt -Oz --converge` |
+| **核心 `.wasm`（`gzip -9`）** | **`418.7 KB`** | 宪法上限 `< 500 KB`；完整包含 PBR、Compute IBL、glTF 2.0、HDR/PNG/JPEG/WebP、阴影、Bloom、BVH、拾取与自定义 WGSL |
+| **核心 `.wasm`（`Brotli -11`）** | **`328.7 KB`** | 现代 CDN（GitHub Pages / Cloudflare / Vercel）实际网络传输体积 |
+| **懒加载 WebGL2 分包（`gzip -9` / `Brotli -11`）** | **`28.2 KB` / `23.8 KB`** | 宪法上限 `< 60 KB`；**WebGPU 浏览器 `0 KB` 下载**；移动端降级时直接跳过 `.wasm` 下载 |
+| **TypeScript SDK（`packages/gpujs`）** | `130.0 KB` ESM（`29.4 KB` gzip） | **零运行时 npm 依赖**；由 CI `npm run check:budgets` 与 `npm run publish:check` 自动把关 |
 | **CPU SAH BVH 光线求交** | `< 0.5 ms`（51,200 三角面） | Playground 圆环模型实测平均 `0.10 ms` |
 
 ---
 
 ## 快速上手
 
-### 浏览器要求
+### 浏览器支持与隔离式 WebGL2 兼容后端
 
-`gpujs` 原生面向现代 WebGPU（不提供 WebGL 回退）：
-- Chrome / Edge 113+
-- Safari 26+（或开启 WebGPU 开关的 Safari Technology Preview）
-- Firefox Nightly（开启 `dom.webgpu.enabled`）
+`gpujs` 在支持 WebGPU 的环境默认运行完整 **Rust/WASM WebGPU 核心**，并在不支持 WebGPU 或无法获取适配器的移动端设备、内置 WebView 与旧浏览器上自动懒加载隔离式 **`28.2 KB` gzip WebGL2 兼容后端**（详见 [WebGL2 兼容与移动端适配指南](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html)）：
+
+- **WebGPU 主路径（WebGL2 下载量 `0 KB`）**：Chrome / Edge 113+、Safari 18+ / 26+（macOS / iOS / visionOS）、Firefox 141+ / Nightly。
+- **自动懒加载 WebGL2 降级（默认 `fallback: 'webgl2'`）**：未开放 WebGPU 适配器的 Android / HarmonyOS 浏览器、旧版 iOS / Safari、Firefox 及 App 内置 WebView，降级时完全跳过 `.wasm` 下载。
+- **严格纯 WebGPU 模式与调试**：传入 `fallback: 'none'` 可禁止降级并抛出结构化 `GpuJsError('WEBGPU_UNAVAILABLE' | 'ADAPTER_NOT_FOUND')`；传入 `backend: 'webgl2'`（或在演示台 URL 追加 `?backend=webgl2`）可在桌面端直接强制测试兼容后端。
 
 ### 安装方式
 
@@ -365,26 +372,32 @@ npm run dev
 cargo run -p gpujs-native
 ```
 
-### 运行测试套件
+### 运行测试套件与 CI 质量门禁
 
 ```bash
-# Rust 核心单元测试（51 个）+ 无头 Native GPU 与 Golden Image 视觉回归测试（7 个）
-cargo test --workspace
+# 1. Rust 核心单元测试（52 个）
+cargo test --workspace --lib
 
-# Rustdoc 零警告文档校验
-cargo doc --no-deps -p gpujs-core -p gpujs-native
-
-# TypeScript 严格类型检查与 Playground 单元测试（9 个）
+# 2. TypeScript 严格类型检查与全部 JS / 文档 / 工程工具测试套件
 npm run typecheck
-npm --workspace apps/playground test
+npm run test:all
+
+# 3. 宪法体积预算（WASM < 500 KB gzip、WebGL2 < 60 KB gzip）、0 KB 隔离性与版本一致校验
+npm run check:budgets
+
+# 4. 真实 npm 压缩包打包 + 隔离消费端 TypeScript & Vite 6 冒烟验证
+npm run publish:check
 ```
 
 > 如需在有意调整画质后刷新无头 Golden Image 基准截图，请运行 `UPDATE_GOLDEN=1 cargo test -p gpujs-native`。
 
 ---
 
-## 技术文档与深度简报
+## 技术文档、社区与深度简报
 
+- **在线开发者文档**：[简体中文文档（`gpujs.org/docs/zh/`）](https://gpujs.org/docs/zh/) · [English Docs（`gpujs.org/docs/`）](https://gpujs.org/docs/)
+- **WebGL2 兼容与移动端指南**：[简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html) · [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html)
+- **开源协作与安全**：[贡献指南（`CONTRIBUTING.md`）](./CONTRIBUTING.md) · [安全策略（`SECURITY.md`）](./SECURITY.md) · [更新日志（`CHANGELOG.md`）](./packages/gpujs/CHANGELOG.md)
 - [架构决策记录（`docs/architecture-adr.md`）](./docs/architecture-adr.md)
 - [产品战略与路线图（`docs/strategy-and-roadmap.md`）](./docs/strategy-and-roadmap.md)
 - **WebGPU 与现代图形学技术简报**：

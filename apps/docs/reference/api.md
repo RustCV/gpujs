@@ -1,4 +1,4 @@
-# API Reference (`@gpujs-org/core` v0.1.0)
+# API Reference (`@gpujs-org/core` v0.1.1)
 
 Complete public API reference for `@gpujs-org/core`, organized by module. All symbols are exported from the root entry point:
 
@@ -16,7 +16,8 @@ High-performance WebGPU renderer backed by the Rust/WASM `gpujs-core` engine.
 
 | Static / Property / Method | Signature | Description |
 | --- | --- | --- |
-| `WebGPURenderer.create` | `(canvas: HTMLCanvasElement, options?: WebGPURendererOptions) => Promise<WebGPURenderer>` | Loads WASM, acquires WebGPU adapter/device, configures the swapchain, and binds the scene bridge. |
+| `WebGPURenderer.create` | `(canvas: HTMLCanvasElement, options?: WebGPURendererOptions) => Promise<WebGPURenderer>` | Runs pre-WASM WebGPU probe, initializes Rust/WASM WebGPU (or lazy-loads isolated WebGL2 fallback), configures swapchain, and binds the scene bridge. |
+| `backend` | `readonly RendererBackendKind` | Active rendering backend (`'webgpu'` or `'webgl2'`). Inspect `renderer.backend` to adapt UI badges or quality presets. |
 | `pixelWidth` | `readonly number` | Current swapchain width in physical pixels (`cssWidth * clampedDpr`). |
 | `pixelHeight` | `readonly number` | Current swapchain height in physical pixels (`cssHeight * clampedDpr`). |
 | `render` | `(scene: Scene, camera: Camera) => void` | Flushes all dirty commands in one FFI call and renders `scene` from `camera`. |
@@ -39,6 +40,9 @@ High-performance WebGPU renderer backed by the Rust/WASM `gpujs-core` engine.
 
 ```ts
 export type ToneMappingMode = 'aces' | 'agx' | 'none';
+export type RendererBackendKind = 'webgpu' | 'webgl2';
+export type RendererBackendPreference = 'auto' | 'webgpu' | 'webgl2';
+export type RendererFallbackMode = 'webgl2' | 'none';
 
 export interface BloomOptions {
   enabled?: boolean;   // default: true
@@ -49,13 +53,15 @@ export interface BloomOptions {
 }
 
 export interface WebGPURendererOptions {
-  autoResize?: boolean;          // default: true
-  maxDevicePixelRatio?: number;  // default: 2
-  wasmUrl?: string | URL;        // optional custom .wasm binary URL
-  msaa?: 1 | 4;                  // default: 4
-  toneMapping?: ToneMappingMode; // default: 'aces'
-  exposure?: number;             // default: 1.0
+  autoResize?: boolean;                // default: true
+  maxDevicePixelRatio?: number;        // default: 2
+  wasmUrl?: string | URL;              // optional custom .wasm binary URL
+  msaa?: 1 | 4;                        // default: 4
+  toneMapping?: ToneMappingMode;       // default: 'aces'
+  exposure?: number;                   // default: 1.0
   bloom?: BloomOptions;
+  fallback?: RendererFallbackMode;     // default: 'webgl2' ('none' for strict WebGPU-only)
+  backend?: RendererBackendPreference; // default: 'auto' ('webgpu' | 'webgl2' override)
 }
 
 export interface RenderConfigSnapshot {
@@ -293,6 +299,8 @@ export interface CustomShaderMaterialOptions {
   mode: CustomShaderMode;
   vertexWgsl?: string;
   fragmentWgsl?: string;
+  vertexGlsl?: string;       // optional GLSL ES 3.00 vertex shader for WebGL2 backend
+  fragmentGlsl?: string;     // optional GLSL ES 3.00 fragment shader for WebGL2 backend
   vertexHookWgsl?: string;
   fragmentHookWgsl?: string;
   uniforms?: Record<string, CustomUniformValue>;
@@ -305,7 +313,7 @@ export interface CustomShaderMaterialOptions {
 ```
 
 - Methods: `setUniform(nameOrSlot: string | number, value: CustomUniformValue): this`, `dispose()`.
-- Properties: `id`, `mode`, `vertexWgsl`, `fragmentWgsl`, `baseColor`, `metallic`, `roughness`, `alphaMode`, `cullMode`, `disposed`.
+- Properties: `id`, `mode`, `vertexWgsl`, `fragmentWgsl`, `vertexGlsl`, `fragmentGlsl`, `baseColor`, `metallic`, `roughness`, `alphaMode`, `cullMode`, `disposed`.
 
 ---
 

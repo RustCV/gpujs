@@ -5,7 +5,7 @@
 - **`mode: 'pbr-hook'`（推荐）**：只需编写极短的顶点位移函数或片元属性修改钩子，即可无缝继承引擎完整的 **Cook-Torrance PBR、HDR IBL、多光源、Reverse-Z PCF 软阴影（含同步形变阴影！）、MSAA、Bloom 与 ACES/AgX 后处理**。
 - **`mode: 'raw'`**：完全接管 `@vertex fn vs_main` 与 `@fragment fn fs_main`，同时自动获赠引擎注入的帧相机、光照、实例化对象与动态自定义 Uniform 绑定，适合全息能量罩、扫描特效、体积效果等非写实着色器。
 
-你可以前往 [自定义 WGSL 在线演示](https://gpujs.org/playground/?demo=&lang=zh) 直接在线编辑并实时编译 WGSL 代码。
+你可以前往 [自定义 WGSL 在线演示](https://gpujs.org/playground/?demo=custom-wgsl&lang=zh) 直接在线编辑并实时编译 WGSL 代码。
 
 ## 引擎内置绑定规范（`@group(0) / (1) / (2)`）
 
@@ -197,3 +197,12 @@ async function tryCompileUserShader(vertexWgsl: string, fragmentWgsl: string) {
 ```
 
 即使传入完全语法错误的 WGSL，`compileCustomMaterial()` 也只会拒绝该 Promise 并返回结构化的 `SHADER_COMPILATION_ERROR`，**不会产生未捕获的浏览器 WebGPU 控制台告警，也不会中断现有场景的 60 FPS 渲染循环**。
+
+## WebGL2 兼容后端着色器覆盖（`vertexGlsl` / `fragmentGlsl`）
+
+当应用在不支持 WebGPU 的移动端或旧浏览器上自动运行在隔离式 WebGL2 兼容后端（`renderer.backend === 'webgl2'`）时，浏览器无法直接执行 WGSL。`CustomShaderMaterial` 提供两个可选的 **GLSL ES 3.00** 覆盖字段，让同一份材质代码透明兼容双后端：
+
+- **`vertexGlsl?: string`** 与 **`fragmentGlsl?: string`**：同时提供时，WebGL2 后端会自动将其编译为 GLSL ES 3.00 着色程序，并注入内置 Uniform（`u_viewProj`、`u_model`、`u_cameraPos`、`u_time` 以及 `u_custom[16]`）；若存在语法错误，同样通过结构化 `GpuJsError('SHADER_COMPILATION_ERROR')` 上报。
+- **省略时自动安全兜底**：如果你仅编写了 WGSL（`vertexWgsl` / `fragmentWgsl` 或 `vertexHookWgsl` / `fragmentHookWgsl`），WebGL2 后端不会报错崩溃，而是自动回退为内置 PBR 近似着色并保留 `baseColor`、`metallic` 与 `roughness`。
+
+完整 GLSL ES 3.00 写法示例请参阅 [WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)。

@@ -1,3 +1,10 @@
+/**
+ * Bilingual Developer Documentation Integrity Tests (`apps/docs/tests/docs-integrity.test.mjs`).
+ *
+ * Guards English (`/`) and Simplified Chinese (`/zh/`) VitePress documentation parity,
+ * sidebar wiring, package naming consistency, and coverage of critical `v0.1.1` features
+ * including the isolated lazy-loaded WebGL2 compatibility backend (`ADR-011`).
+ */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const docsRoot = path.resolve(__dirname, '..');
 
+/** Pages that MUST exist in both English (`apps/docs/`) and Simplified Chinese (`apps/docs/zh/`). */
 const REQUIRED_PAGES = [
   'index.md',
   'guide/introduction.md',
@@ -17,6 +25,7 @@ const REQUIRED_PAGES = [
   'concepts/geometry-materials-textures.md',
   'concepts/lighting-ibl-transparency.md',
   'concepts/render-graph-shadows-post.md',
+  'concepts/webgl2-compatibility.md',
   'tutorials/gltf-and-hdr.md',
   'tutorials/instancing-100k.md',
   'tutorials/dual-picking.md',
@@ -27,6 +36,7 @@ const REQUIRED_PAGES = [
   'reference/briefings.md',
 ];
 
+/** Deep-dive WebGPU/WGSL engineering briefings integrated under `/zh/briefings/`. */
 const BRIEFING_PAGES = [
   'zh/briefings/01-wgpu-and-reverse-z.md',
   'zh/briefings/02-wgsl-pbr-and-ibl-compute.md',
@@ -68,5 +78,87 @@ test('documentation uses @gpujs-org/core package name and gpujs-org GitHub links
     const text = fs.readFileSync(f, 'utf8');
     assert.equal(text.includes("from 'gpujs'"), false, `Stale import "from 'gpujs'" in ${f}`);
     assert.equal(text.includes('RustCV/gpujs'), false, `Stale RustCV/gpujs link in ${f}`);
+  }
+});
+
+test('WebGL2 compatibility guides are wired in both sidebars and document core dual-backend APIs', () => {
+  const vitepressConfig = fs.readFileSync(path.join(docsRoot, '.vitepress/config.mts'), 'utf8');
+  assert.ok(
+    vitepressConfig.includes('/concepts/webgl2-compatibility'),
+    'English sidebar must link /concepts/webgl2-compatibility',
+  );
+  assert.ok(
+    vitepressConfig.includes('/zh/concepts/webgl2-compatibility'),
+    'Chinese sidebar must link /zh/concepts/webgl2-compatibility',
+  );
+
+  for (const rel of ['concepts/webgl2-compatibility.md', 'zh/concepts/webgl2-compatibility.md']) {
+    const full = path.join(docsRoot, rel);
+    assert.ok(fs.existsSync(full), `Missing WebGL2 compatibility guide: ${rel}`);
+    const content = fs.readFileSync(full, 'utf8');
+    assert.ok(content.length >= 2000, `WebGL2 compatibility guide should be deeply detailed: ${rel}`);
+    for (const token of [
+      'fallback',
+      'backend',
+      'renderer.backend',
+      'vertexGlsl',
+      'fragmentGlsl',
+      '?backend=webgl2',
+      'ADR-011',
+    ]) {
+      assert.ok(content.includes(token), `${rel} must document "${token}"`);
+    }
+  }
+});
+
+test('all docs pages have zero empty ?demo= query links and complete v0.1.1 dual-backend coverage', () => {
+  const allDocs = [
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
+  ];
+  for (const file of allDocs) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      text.includes('?demo=&'),
+      false,
+      `Broken empty "?demo=&" playground query link found in ${file}`,
+    );
+  }
+
+  for (const rel of ['reference/api.md', 'zh/reference/api.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    for (const sym of [
+      'RendererBackendKind',
+      'RendererBackendPreference',
+      'RendererFallbackMode',
+      'renderer.backend',
+      'vertexGlsl',
+      'fragmentGlsl',
+    ]) {
+      assert.ok(content.includes(sym), `${rel} must document v0.1.1 API symbol "${sym}"`);
+    }
+  }
+
+  for (const rel of ['reference/architecture.md', 'zh/reference/architecture.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    assert.ok(content.includes('ADR-011'), `${rel} must reference ADR-011 dual-backend isolation`);
+    assert.ok(content.includes('WebGL2'), `${rel} must document isolated WebGL2 architecture`);
+  }
+
+  for (const rel of ['tutorials/custom-wgsl.md', 'zh/tutorials/custom-wgsl.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    assert.ok(content.includes('vertexGlsl'), `${rel} must document optional vertexGlsl override`);
+    assert.ok(content.includes('fragmentGlsl'), `${rel} must document optional fragmentGlsl override`);
+  }
+
+  for (const rel of ['tutorials/controls-and-errors.md', 'zh/tutorials/controls-and-errors.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    assert.ok(content.includes("fallback: 'none'"), `${rel} must document strict fallback: 'none' mode`);
+    assert.ok(content.includes('touch-action'), `${rel} must document mobile touch-action guidance`);
+  }
+
+  for (const rel of ['guide/quick-start.md', 'zh/guide/quick-start.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    assert.ok(content.includes('renderer.backend'), `${rel} must show inspecting renderer.backend`);
   }
 });

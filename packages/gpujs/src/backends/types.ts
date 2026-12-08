@@ -1,3 +1,16 @@
+/**
+ * Shared Dual-Backend Contract (`ADR-011`, Constitution v1.2).
+ *
+ * Defines the strict architectural boundary separating the user-facing TypeScript SDK
+ * (`WebGPURenderer`, `Scene`, `InstancedPool`, etc.) from the two physically isolated
+ * concrete rendering engines:
+ * - {@link WasmWebGpuBackend}: Primary Rust + `wgpu` WebGPU engine (`gpujs-wasm`).
+ * - `WebGl2Backend`: Dynamically lazy-loaded pure-TypeScript WebGL2 compatibility backend
+ *   (`packages/gpujs/src/backends/webgl2/`), never fetched on WebGPU-capable browsers.
+ *
+ * Both implementations decode the exact same 4-byte-aligned little-endian binary Command
+ * Buffer emitted by {@link CommandEncoder}, preserving 100% SDK API parity.
+ */
 import type {
   JsFrameStats,
   JsGltfImportResult,
@@ -6,28 +19,48 @@ import type {
   JsRaycastHit,
 } from '../wasm-loader.js';
 
-/** Active rendering backend selected by {@link WebGPURenderer.create}. */
+/** Active rendering backend selected by {@link WebGPURenderer.create} (`renderer.backend`). */
 export type RendererBackendKind = 'webgpu' | 'webgl2';
 
-/** Fallback behavior when WebGPU is unavailable or cannot acquire an adapter. */
+/** Fallback behavior when WebGPU is unavailable or cannot acquire an adapter (`'webgl2'` default). */
 export type RendererFallbackMode = 'webgl2' | 'none';
 
-/** Explicit backend selection preference for {@link WebGPURendererOptions.backend}. */
+/** Explicit backend selection preference for {@link WebGPURendererOptions.backend} (`'auto'` default). */
 export type RendererBackendPreference = 'auto' | 'webgpu' | 'webgl2';
 
-/** Parameters passed to {@link RenderBackend.createCustomMaterialAsync}. */
+/**
+ * Normalized shader compilation payload passed from {@link WebGPURenderer.compileCustomMaterial}
+ * to {@link RenderBackend.createCustomMaterialAsync}.
+ *
+ * - On WebGPU (`WasmWebGpuBackend`): compiles `vertexWgsl` / `fragmentWgsl` inside a
+ *   non-destructive validation error scope (`push_error_scope`).
+ * - On WebGL2 (`WebGl2Backend`): compiles optional GLSL ES 3.00 `vertexGlsl` / `fragmentGlsl`
+ *   overrides when both are provided, or gracefully falls back to built-in PBR shading.
+ */
 export interface CustomMaterialCompileInput {
+  /** Monotonic client material ID assigned by {@link CustomShaderMaterial}. */
   readonly matId: number;
+  /** Numeric authoring mode (`0 = 'raw'`, `1 = 'pbr-hook'`). */
   readonly mode: number;
+  /** Vertex WGSL source (full `@vertex` in raw mode, `hook_vertex` in pbr-hook mode). */
   readonly vertexWgsl: string;
+  /** Fragment WGSL source (full `@fragment` in raw mode, `hook_fragment` in pbr-hook mode). */
   readonly fragmentWgsl: string;
+  /** Optional GLSL ES 3.00 vertex shader override used exclusively on the WebGL2 backend. */
   readonly vertexGlsl?: string;
+  /** Optional GLSL ES 3.00 fragment shader override used exclusively on the WebGL2 backend. */
   readonly fragmentGlsl?: string;
+  /** Base linear RGBA color (`length === 4`) used in `'pbr-hook'` mode and WebGL2 fallback. */
   readonly baseColor: Float32Array;
+  /** Base metallic factor in `[0, 1]`. */
   readonly metallic: number;
+  /** Base roughness factor in `[0.04, 1]`. */
   readonly roughness: number;
+  /** Encoded alpha mode (`0 = opaque`, `1 = mask`, `2 = blend`). */
   readonly alphaMode: number;
+  /** Encoded face culling mode (`0 = back`, `1 = front`, `2 = none`). */
   readonly cullMode: number;
+  /** Contiguous 64-float (`16 × vec4<f32>`) initial custom uniform staging buffer. */
   readonly uniforms: Float32Array;
 }
 

@@ -8,7 +8,7 @@
 - 主方向光 + 暖色补光点光源
 - 支持阻尼惯性的 **`OrbitControls`** 相机交互与规范的资源清理
 
-你也可以随时打开 [在线演示台（PBR 展台）](https://gpujs.org/playground/?demo=&lang=zh) 查看实际渲染效果。
+你也可以随时打开 [在线演示台（PBR 展台）](https://gpujs.org/playground/?demo=pbr&lang=zh) 查看实际渲染效果。
 
 ## 1. 准备画布容器
 
@@ -63,7 +63,7 @@ import {
 async function main() {
   const canvas = document.querySelector<HTMLCanvasElement>('#viewport')!;
 
-  // 1. 异步初始化 WebGPU 渲染器（默认自动监听 ResizeObserver 与 DPR 适配）
+  // 1. 异步初始化渲染器（支持 WebGPU 时启动 Rust/WASM 核心；移动端无 WebGPU 时自动懒加载 28 KB WebGL2 后端）
   let renderer: WebGPURenderer;
   try {
     renderer = await WebGPURenderer.create(canvas, {
@@ -77,11 +77,13 @@ async function main() {
         threshold: 1.0,
         intensity: 0.35,
       },
+      // 默认 backend: 'auto', fallback: 'webgl2'（如需强制纯 WebGPU 可传 fallback: 'none'）
     });
+    console.log(`gpujs 已就绪，当前后端：${renderer.backend}`);
   } catch (err) {
-    if (err instanceof GpuJsError && err.code === 'WEBGPU_UNAVAILABLE') {
+    if (err instanceof GpuJsError && (err.code === 'WEBGPU_UNAVAILABLE' || err.code === 'ADAPTER_NOT_FOUND')) {
       document.body.innerHTML =
-        '<p style="color:#fff;padding:24px;">当前浏览器暂不支持 WebGPU，请升级至 Chrome 113+ / Edge 113+ / Safari 26+。</p>';
+        '<p style="color:#fff;padding:24px;">当前设备暂不支持 WebGPU 或 WebGL2，请升级浏览器或开启硬件加速。</p>';
       return;
     }
     throw err;
@@ -180,7 +182,7 @@ main();
 
 ## 接下来探索什么？
 
-- 理解核心原理：[坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z)
+- 理解核心原理：[坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)
 - 加载外部资产：[加载 glTF 2.0 与 HDR 环境](/zh/tutorials/gltf-and-hdr)
 - 挑战海量物体：[10 万级 GPU-Driven 实例化](/zh/tutorials/instancing-100k)
-- 体验全部在线示例：[PBR 展台](https://gpujs.org/playground/?demo=&lang=zh) · [层级动画](https://gpujs.org/playground/?demo=&lang=zh) · [10 万实例化](https://gpujs.org/playground/?demo=&lang=zh) · [双轨拾取](https://gpujs.org/playground/?demo=&lang=zh) · [自定义 WGSL](https://gpujs.org/playground/?demo=&lang=zh)
+- 体验全部在线示例：[PBR 展台](https://gpujs.org/playground/?demo=pbr&lang=zh) · [层级动画](https://gpujs.org/playground/?demo=hierarchy&lang=zh) · [10 万实例化](https://gpujs.org/playground/?demo=instancing&lang=zh) · [双轨拾取](https://gpujs.org/playground/?demo=picking&lang=zh) · [自定义 WGSL](https://gpujs.org/playground/?demo=custom-wgsl&lang=zh)

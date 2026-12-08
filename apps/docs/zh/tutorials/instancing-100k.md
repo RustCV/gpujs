@@ -4,7 +4,7 @@
 
 `gpujs` 提供的 **`InstancedPool`** 结合了 **WASM 线性内存零拷贝写入**、**48 字节紧凑 TRS 布局**、**增量脏区间上传** 与 **GPU Compute 视锥剔除 + Indirect Draw**，可在单次 DrawCall 内稳定以 60 FPS 驱动 10 万动态 PBR 实例。
 
-你可以直接访问 [10 万实例演示](https://gpujs.org/playground/?demo=&lang=zh) 或 [10 万立方体压测](https://gpujs.org/playground/?demo=&lang=zh) 亲自检验浏览器中的实时剔除效果。
+你可以直接访问 [10 万实例演示](https://gpujs.org/playground/?demo=instancing&lang=zh) 或 [10 万立方体压测](https://gpujs.org/playground/?demo=benchmark&lang=zh) 亲自检验浏览器中的实时剔除效果。
 
 ## 核心架构优势与实测数据
 

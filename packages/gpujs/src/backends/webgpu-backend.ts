@@ -24,6 +24,16 @@ export class WasmWebGpuBackend implements RenderBackend {
     this.wasmMemory = wasmMemory;
   }
 
+  /**
+   * Loads the compiled `gpujs-wasm` module, creates the underlying Rust `WasmEngine` bound to
+   * `canvas`, and wires asynchronous `DEVICE_LOST` forwarding into structured {@link GpuJsError}.
+   *
+   * @param canvas - Target HTML `<canvas>` element whose WebGPU context will be configured.
+   * @param width - Initial physical swapchain width in device pixels.
+   * @param height - Initial physical swapchain height in device pixels.
+   * @param wasmUrl - Optional custom URL for self-hosted `gpujs_wasm_bg.wasm`.
+   * @param onDeviceLost - Callback invoked if the WebGPU device resets or is lost.
+   */
   static async create(
     canvas: HTMLCanvasElement,
     width: number,
@@ -38,6 +48,14 @@ export class WasmWebGpuBackend implements RenderBackend {
     return new WasmWebGpuBackend(handle, wasmMemory);
   }
 
+  /**
+   * Returns a live `Float32Array` view directly over Rust's `WebAssembly.Memory.buffer`.
+   *
+   * Constitutional safety invariant (`specs/constitution.md` §5):
+   * Whenever Rust allocates or calls `pool.reserve()`, `WebAssembly.Memory.grow()` detaches
+   * the previous `ArrayBuffer` OR reallocates the underlying `Vec` pointer. Checking BOTH
+   * `cached.buffer === memBuf` AND `(byteOffset, len)` guarantees zero stale/detached views.
+   */
   private getF32View(cached: Float32Array | null, byteOffset: number, len: number): Float32Array {
     const memBuf = this.wasmMemory.buffer;
     if (
@@ -51,6 +69,10 @@ export class WasmWebGpuBackend implements RenderBackend {
     return new Float32Array(memBuf, byteOffset, len);
   }
 
+  /**
+   * Returns a live `Uint32Array` view over `WebAssembly.Memory.buffer` with detached-buffer
+   * and pointer-reallocation protection identical to {@link getF32View}.
+   */
   private getU32View(cached: Uint32Array | null, byteOffset: number, len: number): Uint32Array {
     const memBuf = this.wasmMemory.buffer;
     if (

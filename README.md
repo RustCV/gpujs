@@ -6,13 +6,15 @@
 
 **A Modern GPU-Driven 3D Rendering Engine Powered by Rust, `wgpu`, and WebGPU**
 
+[![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.3%20KB%20gzip%20%7C%20328.6%20KB%20br-brightgreen.svg)](#footprint--packaging)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.7%20KB%20br-brightgreen.svg)](#footprint--packaging)
+[![WebGL2 Fallback](https://img.shields.io/badge/WebGL2%20Fallback-28.2%20KB%20gzip%20Lazy-7c3aed.svg)](#browser-support--isolated-webgl2-fallback)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
-**English** | [简体中文](./README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Live Playground](https://gpujs.org/playground/)
+**English** | [简体中文](./README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Developer Docs](https://gpujs.org/docs/) | [Live Playground](https://gpujs.org/playground/)
 
 </div>
 
@@ -51,6 +53,9 @@ Instead of carrying legacy WebGL state-machine abstractions, `gpujs` compiles a 
   - **Raw WGSL (`mode: 'raw'`)**: Full custom vertex/fragment WGSL shaders with automatic camera, object, time, and dynamic uniform bindings.
   - **PBR Hook (`mode: 'pbr-hook'`)**: Inject concise `hook_vertex` / `hook_fragment` functions to displace geometry or override surface attributes while automatically inheriting full PBR lighting, IBL, Bloom, and **matching displaced PCF shadows**.
   - Compiled inside `push_error_scope(Validation)` so malformed user WGSL surfaces structured `GpuJsError('SHADER_COMPILATION_ERROR')` with line numbers without crashing or tainting active pipelines.
+- **Isolated Lazy WebGL2 Compatibility Backend (`ADR-011`)**
+  - Runs a lightweight **pre-WASM WebGPU probe** before downloading `.wasm`: when WebGPU is unavailable or `requestAdapter()` returns `null` (common on mobile WebViews & older browsers), `gpujs` skips the `~1 MB` `.wasm` download completely and lazy-loads a **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 compatibility backend.
+  - WebGPU browsers download **`0 KB`** of WebGL2 code; Rust crates remain 100% WebGPU/Native-only. Supports `fallback: 'webgl2' | 'none'`, `backend: 'auto' | 'webgpu' | 'webgl2'`, `renderer.backend`, and optional `vertexGlsl` / `fragmentGlsl` overrides on `CustomShaderMaterial`.
 - **Zero-Dependency TypeScript SDK**
   - Batched binary Command Buffer (1 JS→WASM crossing per frame), damped `OrbitControls`, structured `GpuJsError` error codes, and `FinalizationRegistry` leak protection.
 
@@ -113,22 +118,24 @@ Measured in Chrome WebGPU on Apple Silicon (`1675×1072px`, 60 Hz VSync, fair re
 
 | Metric | Measured Value | Notes |
 | :--- | :--- | :--- |
-| **Core `.wasm` (raw)** | `1,053.2 KB` | Built with `lto = true`, `opt-level = "z"`, `simd128`, compile-time WGSL minifier & `wasm-opt -Oz --converge` |
-| **Core `.wasm` (`gzip -9`)** | **`418.3 KB`** | Includes PBR, Compute IBL, glTF 2.0, HDR/PNG/JPEG/WebP, Shadows, Bloom, BVH, Picking & Custom WGSL |
-| **Core `.wasm` (`Brotli -11`)** | **`328.6 KB`** | Actual wire transfer over modern CDNs (GitHub Pages / Cloudflare / Vercel) |
-| **TypeScript SDK (`packages/gpujs`)** | `132.5 KB` ESM / `81.8 KB` DTS | **0 runtime npm dependencies**; verified with `npm`, `pnpm`, and `bun` + Vite 6 |
+| **Core `.wasm` (raw)** | `1,053.7 KB` | Built with `lto = true`, `opt-level = "z"`, `simd128`, compile-time WGSL minifier & `wasm-opt -Oz --converge` |
+| **Core `.wasm` (`gzip -9`)** | **`418.7 KB`** | Ceiling `< 500 KB`; includes PBR, Compute IBL, glTF 2.0, HDR/PNG/JPEG/WebP, Shadows, Bloom, BVH, Picking & Custom WGSL |
+| **Core `.wasm` (`Brotli -11`)** | **`328.7 KB`** | Actual wire transfer over modern CDNs (GitHub Pages / Cloudflare / Vercel) |
+| **Lazy WebGL2 Chunk (`gzip -9` / `Brotli -11`)** | **`28.2 KB` / `23.8 KB`** | Ceiling `< 60 KB`; **`0 KB` downloaded on WebGPU browsers**; skips `.wasm` download on mobile fallback |
+| **TypeScript SDK (`packages/gpujs`)** | `130.0 KB` ESM (`29.4 KB` gzip) | **0 runtime npm dependencies**; verified in CI via `npm run check:budgets` & `npm run publish:check` |
 | **CPU SAH BVH Raycast** | `< 0.5 ms` (51,200 tris) | `0.10 ms` average on Playground hero torus |
 
 ---
 
 ## Quick Start
 
-### Browser Requirements
+### Browser Support & Isolated WebGL2 Fallback
 
-`gpujs` targets native WebGPU (no WebGL fallback):
-- Chrome / Edge 113+
-- Safari 26+ (or Safari Technology Preview with WebGPU enabled)
-- Firefox Nightly (with `dom.webgpu.enabled`)
+`gpujs` runs natively on **WebGPU** wherever available and automatically falls back to its isolated **`28.2 KB` gzip lazy WebGL2 compatibility backend** on mobile devices, embedded WebViews, and browsers without a WebGPU adapter (see the [WebGL2 Compatibility & Mobile Guide](https://gpujs.org/docs/concepts/webgl2-compatibility.html)):
+
+- **WebGPU Primary Path (`0 KB` WebGL2 loaded)**: Chrome / Edge 113+, Safari 18+ / 26+ (macOS/iOS/visionOS), Firefox 141+ / Nightly.
+- **Automatic Lazy WebGL2 Fallback (`fallback: 'webgl2'` default)**: Android/HarmonyOS browsers without a WebGPU adapter, older iOS/Safari, Firefox, and in-app WebViews — skips `.wasm` download completely.
+- **Strict WebGPU-Only Mode**: Pass `fallback: 'none'` to `WebGPURenderer.create()` to throw structured `GpuJsError('WEBGPU_UNAVAILABLE' | 'ADAPTER_NOT_FOUND')` instead of falling back, or pass `backend: 'webgl2'` (or `?backend=webgl2` in the Playground) to test compatibility mode on desktop.
 
 ### Installation
 
@@ -365,26 +372,32 @@ npm run dev
 cargo run -p gpujs-native
 ```
 
-### Test Suite
+### Test Suite & CI Quality Gates
 
 ```bash
-# Rust core unit tests (51 tests) + Headless Native GPU & Golden Image tests (7 tests)
-cargo test --workspace
+# 1. Rust core unit tests (52 tests) + Headless Native GPU & Golden Image tests
+cargo test --workspace --lib
 
-# Rustdoc zero-warning check
-cargo doc --no-deps -p gpujs-core -p gpujs-native
-
-# TypeScript strict type checking & Playground unit tests (9 tests)
+# 2. TypeScript strict type checking & ALL JS/tooling test suites (SDK, Playground, Website, Docs, CI/Budgets)
 npm run typecheck
-npm --workspace apps/playground test
+npm run test:all
+
+# 3. Constitutional bundle size (< 500 KB WASM gzip, < 60 KB WebGL2 gzip), 0 KB isolation & version parity check
+npm run check:budgets
+
+# 4. Real npm tarball pack + isolated TypeScript & Vite 6 consumer smoke build
+npm run publish:check
 ```
 
 > To update headless Golden Image reference baselines after intentional visual changes, run `UPDATE_GOLDEN=1 cargo test -p gpujs-native`.
 
 ---
 
-## Documentation
+## Documentation & Community
 
+- **Online Developer Documentation**: [English Docs (`gpujs.org/docs/`)](https://gpujs.org/docs/) · [简体中文文档 (`gpujs.org/docs/zh/`)](https://gpujs.org/docs/zh/)
+- **WebGL2 Compatibility & Mobile Guide**: [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html) · [简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html)
+- **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](./CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](./SECURITY.md) · [Changelog (`CHANGELOG.md`)](./packages/gpujs/CHANGELOG.md)
 - [Architecture Decision Records (`docs/architecture-adr.md`)](./docs/architecture-adr.md)
 - [Strategy & Roadmap (`docs/strategy-and-roadmap.md`)](./docs/strategy-and-roadmap.md)
 - **Technical Briefings**:

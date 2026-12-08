@@ -10,30 +10,39 @@
 │  Scene / ObjectNode / Mesh / PbrMaterial / CustomShaderMaterial /       │
 │  InstancedPool / OrbitControls / GpuJsError   (0 runtime npm deps)      │
 └──────────────────┬───────────────────────────────────┬──────────────────┘
-                   │ 1x Batched Binary Command Buffer  │ Zero-Copy TypedArray Views
-                   │ (4-byte aligned, 1 FFI / frame)   │ (WebAssembly.Memory.buffer)
-                   ▼                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                       gpujs-wasm (wasm-bindgen)                         │
-│     SIMD128 WASM (328.6 KB Brotli-11 / 418.3 KB gzip-9 / 1,053.2 KB)    │
-└──────────────────────────────────┬──────────────────────────────────────┘
-                                   │
-                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         gpujs-core (Rust + wgpu)                        │
-│  • Command Decoder & SlotMap Resource Arenas                            │
-│  • Topological Scene Graph & SAH BVH Raycaster (< 0.5 ms / 50k tris)   │
-│  • glTF 2.0 (.glb) & Radiance (.hdr) Native Decoders                    │
-│  • Compute IBL Generator & Compute Mipmap Generator                     │
-│  • Declarative 5-Pass HDR Render Graph (Shadow -> Cull -> HDR ->        │
-│    6-Level Karis Bloom -> ACES/AgX ToneMap)                             │
-│  • On-Demand GPU ID-Buffer Picker & Dual-Mode WGSL Shader Compiler      │
-└──────────────┬───────────────────────────────────────┬──────────────────┘
-               │ WebGPU (Browser)                      │ Vulkan / Metal / DX12
-               ▼                                       ▼
-      Browser <canvas>                       gpujs-native (Desktop &
-                                            Headless Golden Image CI)
+                   │ Pre-WASM Probe (selectAndCreateBackend)
+                   ▼                                   │ (WebGPU unavailable &
+        [WebGPU Available]                             │  fallback: 'webgl2')
+   1x Batched Binary Command Buffer                    ▼
+   + Zero-Copy WebAssembly.Memory             Dynamic import('./webgl2-*.js')
+                   │                          28.2 KB gzip / 23.8 KB Brotli
+                   ▼                          (Skips .wasm download completely!)
+┌──────────────────────────────────────┐    ┌─────────────────────────────┐
+│     gpujs-wasm (wasm-bindgen)        │    │ Isolated WebGL2 Backend     │
+│  328.7 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
+└──────────────────┬───────────────────┘    │  backends/webgl2/)          │
+                   ▼                        │ • Same binary cmd decoder   │
+┌──────────────────────────────────────┐    │ • Pure-TS GLSL ES 3.00 PBR  │
+│      gpujs-core (Rust + wgpu)        │    │ • Pure-TS glTF / HDR / BVH  │
+│ • SlotMap Arenas & Topological Scene │    │ • CPU culling + instancing  │
+│ • Native glTF/HDR & SAH BVH          │    └─────────────────────────────┘
+│ • Compute IBL & Compute Mipmaps      │
+│ • 5-Pass HDR Render Graph            │
+│ • GPU ID-Buffer Picker & Custom WGSL │
+└──────────┬───────────────────┬───────┘
+           │ WebGPU (Browser)  │ Vulkan / Metal / DX12
+           ▼                   ▼
+   Browser <canvas>     gpujs-native (Desktop & Headless Golden Image CI)
 ```
+
+## Isolated Lazy WebGL2 Compatibility Backend (`ADR-011`)
+
+To support mobile WebViews and browsers without a WebGPU adapter **without** adding a single line of OpenGL/GLES code to Rust (`crates/`), `gpujs` enforces physical dual-backend isolation (`ADR-011`, Constitution v1.2):
+
+- **Pre-WASM Capability Probe**: `selectAndCreateBackend()` checks `navigator.gpu` and `requestAdapter()` (with automatic `high-performance` -> default retry) *before* fetching `gpujs_wasm_bg.wasm`.
+- **`0 KB` WebGPU Overhead**: On WebGPU-capable browsers, the dynamic `import('./backends/webgl2/index.js')` branch is never executed (`npm run check:budgets` enforces zero leaked WebGL2 symbols in `dist/index.js`).
+- **Skip `.wasm` on Fallback**: On non-WebGPU browsers, the engine bypasses the ~1 MB `.wasm` binary completely and loads only the `28.2 KB` gzip (`23.8 KB` Brotli) pure-TypeScript WebGL2 chunk.
+- **Shared Binary Command Contract**: Both backends consume the exact same 4-byte-aligned binary Command Buffer produced by `CommandEncoder`, preserving 100% SDK API compatibility. See [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility).
 
 ## Two-Tier JS ↔ WASM Bridge
 
@@ -76,8 +85,7 @@ Release builds of `gpujs-wasm` are tuned for fast web startup without sacrificin
 - **Cargo release profile**: `opt-level = "z"`, full LTO, `codegen-units = 1`, `panic = "abort"`.
 - **WASM SIMD128 + `wasm-opt`**: Compiled with `simd128` vectorization and post-processed with Binaryen `wasm-opt -Oz --enable-simd`.
 - **Build-time WGSL minification**: Comments and redundant whitespace are stripped from embedded WGSL shaders at compile time (`build.rs`) while preserving exact shader semantics.
-- **Verified v0.1.0 artifact sizes**:
-  - Raw `.wasm`: **`1,053.2 KB`**
-  - gzip-9: **`418.3 KB`**
-  - Brotli-11: **`328.6 KB`**
+- **Verified v0.1.1 artifact sizes** (enforced automatically in CI via `npm run check:budgets`):
+  - Core `.wasm` (raw / gzip-9 / Brotli-11): **`1,053.7 KB`** / **`418.7 KB`** (`< 500 KB` ceiling) / **`328.7 KB`**
+  - Lazy WebGL2 chunk (raw / gzip-9 / Brotli-11): **`125.4 KB`** / **`28.2 KB`** (`< 60 KB` ceiling) / **`23.8 KB`** (`0 KB` on WebGPU browsers)
   - Runtime npm dependencies: **`0`**

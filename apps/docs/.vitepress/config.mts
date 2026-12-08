@@ -52,6 +52,7 @@ export default defineConfig({
               { text: 'Geometry, Materials & Textures', link: '/concepts/geometry-materials-textures' },
               { text: 'Lighting, HDR IBL & Transparency', link: '/concepts/lighting-ibl-transparency' },
               { text: 'Render Graph, Shadows & Post-FX', link: '/concepts/render-graph-shadows-post' },
+              { text: 'WebGL2 Compatibility & Mobile', link: '/concepts/webgl2-compatibility' },
             ],
           },
           {
@@ -115,6 +116,7 @@ export default defineConfig({
               { text: '几何体、材质与纹理', link: '/zh/concepts/geometry-materials-textures' },
               { text: '光照、HDR IBL 与透明画布', link: '/zh/concepts/lighting-ibl-transparency' },
               { text: 'Render Graph、阴影与后处理', link: '/zh/concepts/render-graph-shadows-post' },
+              { text: 'WebGL2 兼容与移动端适配', link: '/zh/concepts/webgl2-compatibility' },
             ],
           },
           {

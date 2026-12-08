@@ -6,7 +6,8 @@ Instead of porting legacy WebGL state machines forward, `gpujs` is designed from
 
 ## Key Capabilities
 
-- **Compact, Zero-Dependency Distribution**: The entire engine ships as a single `@gpujs-org/core` package with **`0` runtime npm dependencies** and a **`328.6 KB` Brotli-11** (`418.3 KB` gzip-9 / `1,053.2 KB` raw) SIMD128 WASM binary with minified WGSL shaders.
+- **Compact, Zero-Dependency Distribution**: The entire engine ships as a single `@gpujs-org/core` package with **`0` runtime npm dependencies** and a **`328.7 KB` Brotli-11** (`418.7 KB` gzip-9 / `1,053.7 KB` raw) SIMD128 WASM binary with minified WGSL shaders.
+- **Isolated Lazy WebGL2 Compatibility Backend (`ADR-011`)**: On mobile WebViews, Android devices without a WebGPU adapter, or older browsers, `WebGPURenderer.create()` detects WebGPU availability **before** downloading `.wasm`, skips the ~1 MB WASM download entirely, and lazy-loads a **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 compatibility backend. WebGPU-capable browsers download **`0 KB`** of WebGL2 code.
 - **Batched Binary Command Buffer**: Reactive scene mutations (`position`, `rotation`, `scale`, materials, lights, cameras) are encoded into a 4-byte-aligned binary stream and flushed in **one JS→WASM FFI call per frame**.
 - **Zero-Copy 100k+ Instancing**: `InstancedPool` writes transforms, linear RGBA colors, custom `userData`, and flags directly into `WebAssembly.Memory` without per-frame copies. Compact **48-byte TRS** packing reduces bandwidth to `4.8 MB/frame` (compared to `6.4 MB/frame` for 64-byte `Mat4`), while GPU compute culling trims off-screen instances before rasterization (`70%` culled on 100k cubes — `30,012` drawn vs `100,000`).
 - **Physically-Based HDR Pipeline**: Full glTF 2.0 Metallic-Roughness PBR, GPU Compute HDR IBL (irradiance, GGX prefiltered specular, BRDF LUT), Reverse-Z PCF soft shadows, runtime `4×` / `1×` MSAA switching, 6-level Karis Mipmap Bloom, and ACES / AgX tone mapping.
@@ -31,17 +32,18 @@ If you already know Three.js, `gpujs` keeps the ergonomic scene-graph mental mod
 | `ShaderMaterial` / `onBeforeCompile` | `CustomShaderMaterial` (`'raw'` / `'pbr-hook'`) | First-class WGSL API with typed hook structs, displaced shadow casting, and non-destructive `SHADER_COMPILATION_ERROR` handling. |
 | `EffectComposer` | Built-in Render Graph (`setMsaa`, `setBloom`, `setToneMapping`, `setExposure`) | Zero-copy declarative 5-pass HDR Render Graph configured directly on `WebGPURenderer`. |
 
-## Browser & WebGPU Support
+## Browser, WebGPU & Mobile Support
 
-`gpujs` targets browsers with WebGPU (`navigator.gpu`) enabled:
+`gpujs` runs natively on **WebGPU (`gpujs-wasm`)** wherever available and automatically falls back to its isolated **`28.2 KB` gzip lazy WebGL2 backend** on devices without a WebGPU adapter (`fallback: 'webgl2'` by default):
 
-| Browser | Minimum Version | Notes |
+| Browser / Platform | Active Backend (Default) | Notes |
 | --- | --- | --- |
-| **Chrome / Edge** | 113+ | Full WebGPU + WASM SIMD128 support on Windows (DX12), macOS (Metal), and ChromeOS. |
-| **Safari** | 18+ (macOS / iOS) | WebGPU supported on Apple Silicon and modern iOS devices. |
-| **Firefox** | 141+ (Windows) / Nightly (macOS & Linux) | Rolling out across desktop platforms. |
+| **Chrome / Edge 113+** (macOS / Windows / ChromeOS) | **WebGPU (`gpujs-wasm`)** | Full Metal / Direct3D 12 / Vulkan performance; `0 KB` WebGL2 code downloaded. |
+| **Safari 18+ / 26+** (macOS / iOS / visionOS) | **WebGPU** (or automatic **WebGL2** on older iOS) | Native Metal WebGPU on modern Apple Silicon/iOS; seamless WebGL2 fallback on older OS builds. |
+| **Android / HarmonyOS Mobile Browsers & WebViews** | **WebGPU** (Vulkan 1.1+) or automatic **WebGL2** | Pre-WASM adapter probe skips `.wasm` download when `requestAdapter()` returns `null`. |
+| **Firefox** (Desktop & Mobile) | **WebGPU** (141+ / Nightly) or automatic **WebGL2** | Works out of the box everywhere; upgrades to WebGPU automatically as Firefox enables it. |
 
-When `navigator.gpu` is unavailable (for example, in older browsers or insecure non-HTTPS origins other than `localhost`), `WebGPURenderer.create()` throws a structured `GpuJsError` with code `'WEBGPU_UNAVAILABLE'` so your application can display a clean fallback UI. See [OrbitControls & Error Handling](/tutorials/controls-and-errors) for details.
+Prefer strict WebGPU-only mode without fallback? Pass `{ fallback: 'none' }` to `WebGPURenderer.create()` to receive a structured `GpuJsError` (`'WEBGPU_UNAVAILABLE'` or `'ADAPTER_NOT_FOUND'`). See [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility) and [OrbitControls & Error Handling](/tutorials/controls-and-errors) for full details.
 
 ## Next Steps
 

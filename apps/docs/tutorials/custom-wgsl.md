@@ -186,3 +186,12 @@ async function tryApplyShader(fragmentHookWgsl: string) {
   }
 }
 ```
+
+## WebGL2 Compatibility Overrides (`vertexGlsl` / `fragmentGlsl`)
+
+When your application runs on a mobile or non-WebGPU browser using the isolated WebGL2 compatibility backend (`renderer.backend === 'webgl2'`), WebGL2 cannot compile WGSL directly. `CustomShaderMaterial` supports two optional GLSL ES 3.00 fields so your custom materials remain portable without branching scene logic:
+
+- **`vertexGlsl?: string`** and **`fragmentGlsl?: string`**: When both are supplied, the WebGL2 backend compiles them as a GLSL ES 3.00 program with built-in uniforms (`u_viewProj`, `u_model`, `u_cameraPos`, `u_time`, and `u_custom[16]`) and reports syntax errors via the same `GpuJsError('SHADER_COMPILATION_ERROR')`.
+- **Safe fallback when omitted**: If you only supply WGSL (`vertexWgsl` / `fragmentWgsl` or `vertexHookWgsl` / `fragmentHookWgsl`), the WebGL2 backend gracefully renders the mesh with a built-in PBR approximation using `baseColor`, `metallic`, and `roughness` instead of crashing.
+
+See [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility#custom-shaders-on-webgl2-vertexglsl-fragmentglsl) for a complete GLSL ES 3.00 example.

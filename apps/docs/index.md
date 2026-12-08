@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: gpujs
-  text: GPU-Driven 3D Engine for WebGPU
-  tagline: Rust + wgpu performance with a zero-dependency TypeScript SDK. Built for Reverse-Z precision, 100k+ GPU-culled instancing, HDR PBR, and native/web isomorphism.
+  text: GPU-Driven 3D Engine for WebGPU & Mobile
+  tagline: Rust + wgpu performance with a zero-dependency TypeScript SDK, Reverse-Z precision, 100k+ GPU-culled instancing, HDR PBR, and an isolated 28 KB lazy WebGL2 fallback for mobile devices.
   image:
     src: /favicon.svg
     alt: gpujs logo
@@ -24,8 +24,8 @@ features:
     title: 100k+ GPU-Driven Instancing
     details: Zero-copy WASM linear memory views with compact 48-byte TRS layout (4.8 MB/frame vs 6.4 MB/frame for Mat4), compute frustum culling (70% culled in real workloads), and indirect draws.
   - icon: 🦀
-    title: Rust + wgpu Core (328.6 KB Brotli)
-    details: Built on a shared Rust engine compiled to WASM SIMD128 (328.6 KB Brotli-11, 418.3 KB gzip-9) with zero runtime npm dependencies and a single batched FFI submission per frame.
+    title: Rust + wgpu Core + Isolated WebGL2 Fallback
+    details: Shared Rust SIMD128 WASM core (328.7 KB Brotli-11 / 418.7 KB gzip-9) with zero runtime deps, plus an isolated 28.2 KB gzip lazy WebGL2 backend (0 KB downloaded on WebGPU browsers; skips .wasm on mobile fallback).
   - icon: 🎨
     title: HDR Render Graph, PBR & Post-FX
     details: Declarative 5-pass HDR pipeline featuring glTF 2.0 Metallic-Roughness PBR, Compute IBL, Reverse-Z PCF soft shadows, dynamic 4× MSAA, 6-level Karis Bloom, and ACES / AgX tone mapping.
@@ -91,4 +91,4 @@ renderer.setAnimationLoop((dt) => {
 
 - Follow the [5-Minute Quick Start](/guide/quick-start) to build a full PBR scene with Reverse-Z soft shadows and interactive camera controls.
 - Launch the [Live Playground (PBR Showcase)](https://gpujs.org/playground/?demo=pbr) or [100k Instancing Benchmark](https://gpujs.org/playground/?demo=benchmark) right in your browser.
-- Dive into [Core Concepts](/concepts/coordinates-reverse-z) and [Engine Architecture](/reference/architecture).
+- Dive into [Core Concepts](/concepts/coordinates-reverse-z), [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility), and [Engine Architecture](/reference/architecture).

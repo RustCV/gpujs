@@ -11,6 +11,10 @@ This guide covers interactive camera navigation with `OrbitControls` and product
 - **Mouse wheel**: Exponential zoom toward `target`
 - **Touch**: Single-finger orbit; two-finger pinch-zoom and pan simultaneously
 
+::: tip Mobile Touch Ergonomics
+Set `touch-action: none;` on your `<canvas>` element in CSS so mobile browsers hand single-finger drags and two-finger pinches directly to `OrbitControls` instead of scrolling or zooming the page.
+:::
+
 ```ts
 import { OrbitControls } from '@gpujs-org/core';
 
@@ -68,23 +72,30 @@ Every synchronous and asynchronous failure across both the TypeScript SDK and Ru
 | `'SHADER_COMPILATION_ERROR'` | WGSL syntax, type, or pipeline validation error inside `compileCustomMaterial()`. | Show WGSL diagnostics to the author; existing materials remain unaffected. |
 | `'COMMAND_DECODE_ERROR'` | Malformed binary command stream rejected by the Rust decoder. | Report as an SDK/WASM version mismatch bug. |
 
-## Graceful `WEBGPU_UNAVAILABLE` Fallback
+## Graceful Fallback & Strict WebGPU Mode
 
-Handle initialization errors cleanly at app startup:
+By default (`fallback: 'webgl2'`), `WebGPURenderer.create()` automatically lazy-loads the isolated **`28.2 KB` gzip WebGL2 compatibility backend** when WebGPU is unavailable or no WebGPU adapter exists (see [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility)).
+
+If your application requires WebGPU exclusively (for example, Compute Shaders or custom WGSL) and should display a custom upgrade prompt instead of falling back, pass `fallback: 'none'`:
 
 ```ts
 import { GpuJsError, WebGPURenderer } from '@gpujs-org/core';
 
 async function initViewport(canvas: HTMLCanvasElement, fallbackEl: HTMLElement) {
   try {
-    return await WebGPURenderer.create(canvas);
+    const renderer = await WebGPURenderer.create(canvas, {
+      // Remove fallback: 'none' to allow automatic WebGL2 fallback on mobile & legacy browsers
+      fallback: 'none',
+    });
+    console.log('Active backend:', renderer.backend);
+    return renderer;
   } catch (err) {
     if (err instanceof GpuJsError) {
       if (err.code === 'WEBGPU_UNAVAILABLE' || err.code === 'ADAPTER_NOT_FOUND') {
         canvas.hidden = true;
         fallbackEl.hidden = false;
         fallbackEl.textContent =
-          'This experience requires WebGPU (Chrome 113+, Edge 113+, Safari 18+, or Firefox Nightly).';
+          'This experience requires WebGPU (Chrome 113+, Edge 113+, Safari 18+, or Firefox 141+).';
         return null;
       }
     }
