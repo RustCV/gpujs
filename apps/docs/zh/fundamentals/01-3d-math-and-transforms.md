@@ -12,8 +12,6 @@
 
 这四步接力——**局部 → 世界 → 相机 → 裁剪（MVP 流水线）**——就是所有现代 3D 引擎的核心骨架。
 
----
-
 ## 1. 右手 Y-up 坐标系（Right-Handed Y-Up）
 
 在 2D CSS 里，`+X` 向右、`+Y` 向下；进入 3D 后多了一条深度轴 `Z`。不同软件对朝向的约定不同，而 `gpujs` 采用与 **Three.js**、**glTF 2.0** 完全一致的 **右手 Y-up 坐标系**：
@@ -45,8 +43,6 @@
 Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右手 Y-up。保持完全一致意味着你加载 `DamagedHelmet.glb` 或迁移 Three.js 业务时，永远不需要手动翻转坐标轴或反转面朝向。
 :::
 
----
-
 ## 2. 向量（`Vec3`）：位置与方向的通用语言
 
 一个三维向量 `(x, y, z)` 在 3D 开发中扮演两种角色：
@@ -56,8 +52,6 @@ Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右
 全篇文档里最常出现的两个向量运算其实非常直观：
 - **点积（Dot Product，`dot(A, B)`）**：衡量两个单位方向的“贴合程度”——同向为 `1.0`，垂直（`90°`）为 `0.0`，反向为 `-1.0`。光照计算的核心就是 `max(dot(法线, 光源方向), 0.0)`：表面正对太阳时最亮，侧着变暗，背光为 0！
 - **叉积（Cross Product，`cross(A, B)`）**：给出同时垂直于 `A` 和 `B` 的第三根方向向量。相机的 `lookAt()` 就是用“前方向”和“上方向”做叉积算出相机的“右方向”。
-
----
 
 ## 3. 旋转为什么同时有欧拉角（`Euler`）和四元数（`Quat`）？
 
@@ -69,8 +63,6 @@ Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右
 在 `gpujs` 中，每个 `ObjectNode` 同时提供 `rotation`（欧拉角）和 `quaternion`（四元数）并自动双向同步：
 - 写业务代码时，安心用直观的 `cube.rotateY(dt)` 或 `floor.rotation.x = -Math.PI / 2`；
 - 引擎底层则统一打包成紧凑的 **TRS**（平移 `T` + 四元数 `R` + 缩放 `S`）提交给 Rust 与 GPU。
-
----
 
 ## 4. 矩阵（`Mat4`）与 MVP 变换流水线
 
@@ -91,8 +83,6 @@ Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右
   地球一动，月球就自动跟着公转！
 - **法线矩阵（`normal_matrix`）**：如果对一个球体做非等比缩放（比如 `scale(2, 0.5, 1)` 压成椭球），直接拿 `Model` 矩阵去乘表面法线会让法线歪斜、不再垂直于表面，导致高光错乱。因此着色器里必须用 `Model` 左上角 `3×3` 的**逆转置矩阵**来变换法线。
 
----
-
 ## 5. 为什么 `gpujs` 要这样设计场景变换？
 
 | 传统 WebGL / JS 引擎痛点 | `gpujs` 的架构解法 | 带来的真实收益 |
@@ -100,8 +90,6 @@ Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右
 | 用对象引用树（如 JS `children` 或 Rust `Rc<RefCell>`）递归遍历，且常需手动调用 `updateMatrixWorld()` | **Rust 端扁平拓扑有序数组 + `SlotMap` 代数句柄**（`crates/gpujs-core/src/scene/`） | 保证父节点永远排在子节点前面，单次连续内存线性循环即可算完所有世界矩阵，CPU 缓存命中率拉满。 |
 | 每次修改 `position` 立刻在 JS 主线程重算矩阵 | 响应式 `Vec3`/`Quat`/`Euler` 修改时仅置位 1 个**脏标记**，`renderer.render()` 时合批打包为二进制命令流 | 一帧改 10 次坐标也只提交最终值，且**每帧仅跨越 1 次 JS→WASM 边界**。 |
 | 每实例上传 64 字节 `Mat4`（10 万实例需 `6.4 MB/帧`） | 仅上传 **48 字节紧凑 TRS**（位移+四元数+缩放），交给 GPU Compute 并行展开 | CPU→GPU 传输带宽直接降低 **25%**（`4.8 MB` vs `6.4 MB`）。 |
-
----
 
 ## 6. 最小示例与仓库源码落点
 
@@ -130,8 +118,6 @@ camera.lookAt([0, 0, 0]);
   - TypeScript 响应式数学基元：`packages/gpujs/src/math/index.ts`
   - Rust SIMD 矩阵与相机投影：`crates/gpujs-core/src/math/mod.rs`
   - 扁平拓扑场景图求值：`crates/gpujs-core/src/scene/mod.rs`
-
----
 
 ## 本节速查词汇表
 

@@ -7,8 +7,6 @@
 为什么所有 3D 模型（人物、头盔、地形）最终都拆成**三角形**？
 因为 3D 空间中任意 3 个点**永远共面**，绝不会像四边形那样扭曲成“薯片”，GPU 硬件因此能用极其高效的并行电路把三角形填满像素。
 
----
-
 ## 1. 拆解一个几何体（`Geometry`）
 
 在 `gpujs` 中，每个 `Geometry` 上传到显存里都有两张表：
@@ -32,8 +30,6 @@
 ::: tip 为什么要“交错打包（Interleaved）”而不是拆成 4 个数组？
 当顶点着色器读取第 1024 号顶点时，GPU 只需读取**连续的一条 64 字节缓存行**即可一次拿到 position/normal/uv/tangent，避免在显存里跳来跳去导致缓存未命中。
 :::
-
----
 
 ## 2. 硬件图形渲染管线（从三角形到屏幕像素）
 
@@ -64,8 +60,6 @@
 ### 背面剔除（`cullMode`）
 对于封闭的立方体或头盔，你永远看不到它的“内壁”。在屏幕上按**逆时针（CCW）**顺序排列的三角形视为正面，顺时针视为背面。默认 `cullMode: 'back'` 会直接丢弃所有背面三角形，白白省下约 50% 的片元计算！只有薄片/树叶/地面等双面可见物体才需要设 `cullMode: 'none'`。
 
----
-
 ## 3. 深度缓冲、Z-Fighting 与为什么 `gpujs` 强制使用 Reverse-Z `[1, 0]`
 
 当水杯挡在墙壁前面时，即便代码先画了水杯、后画了墙壁，GPU 怎么保证墙壁不会盖住水杯？
@@ -95,8 +89,6 @@
 传统 WebGL2 默认裁剪空间深度是 OpenGL 的 `[-1, 1]`，`0.0` 卡在中间而不是远平面。因此 `gpujs` 在宪法第 5 条严格规定：`gpujs-core` 永远保持纯净的 WebGPU Reverse-Z `[1, 0]`，只把 OpenGL `[-1, 1]` 投影矩阵完全隔离在 `packages/gpujs/src/backends/webgl2/math.ts` 中。
 :::
 
----
-
 ## 4. 最小示例与仓库源码落点
 
 ```ts
@@ -119,8 +111,6 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
   - 48 字节交错几何构造器：`packages/gpujs/src/geometry/index.ts` 与 `crates/gpujs-core/src/geometry/mod.rs`
   - Reverse-Z 投影矩阵：`crates/gpujs-core/src/math/mod.rs`
   - 隔离的 WebGL2 `[-1, 1]` 投影：`packages/gpujs/src/backends/webgl2/math.ts`
-
----
 
 ## 本节速查词汇表
 

@@ -10,8 +10,6 @@ A modern 3D engine works like a digital cinema camera:
 2. Add realistic **lens glow (Bloom)** only on truly bright surfaces (`> 1.0`).
 3. Finally, apply a photographic film curve (**Tone Mapping**: ACES Filmic or AgX) and **sRGB Gamma** to fit HDR beautifully onto your display!
 
----
-
 ## 1. Color Spaces: sRGB vs Linear (and the Double-Gamma Trap)
 
 Human eyes notice subtle differences in dark shadows much better than in bright highlights. Therefore, PNG/JPEG photos and CSS colors are stored **gamma-encoded (`sRGB`)** — roughly `stored = linear^(1/2.2)`.
@@ -20,8 +18,6 @@ However, light physics is **linear** (`1 lamp + 1 lamp = 2× light`, NOT `2^(1/2
 - **Color textures** (`baseColorMap`, `emissiveMap`): Authoring tools save them in sRGB → load with `colorSpace: 'srgb'` so the GPU automatically decodes them to linear during sampling.
 - **Data textures** (`normalMap`, `metallicRoughnessMap`, `occlusionMap`): Store raw math numbers (angles/roughness), NOT visual colors → MUST load with `colorSpace: 'linear'`.
 - **Avoiding Double-Gamma**: Modern WebGPU swapchains use an `sRGB` surface format that encodes linear → sRGB automatically on output. If a shader *also* applied `pow(color, 1/2.2)` manually, images would look washed-out! `gpujs` detects the swapchain format automatically to guarantee zero double-gamma errors.
-
----
 
 ## 2. Physically-Based Rendering (Cook-Torrance GGX PBR)
 
@@ -36,8 +32,6 @@ Under the hood, every PBR pixel evaluates the **Cook-Torrance Microfacet BRDF**:
 - **`F` (Fresnel-Schlick)**: Almost every material becomes mirror-like at grazing angles (look at a wooden table almost edge-on!).
 - **`G` (Smith Geometry)**: Microscopic bumps shadowing each other so rough surfaces don't glow unnaturally.
 
----
-
 ## 3. HDR Image-Based Lighting (IBL) via GPU Compute
 
 Point and directional lights alone make shiny metals look pitch-black everywhere except one tiny highlight — because in real life, metals reflect the **entire surrounding room or sky**.
@@ -48,8 +42,6 @@ When you call `await scene.setEnvironmentHDR('/studio.hdr')`, `gpujs` decodes th
 3. **BRDF LUT (2D Lookup Table)**: Pre-integrated Fresnel/roughness response curve sampled in 1 texture fetch per pixel.
 
 Result: Realistic studio reflections at **60 FPS** with just 3 texture lookups per pixel!
-
----
 
 ## 4. Shadows, Anti-Aliasing (MSAA), Bloom & Tone Mapping (5-Pass Render Graph)
 
@@ -82,8 +74,6 @@ How do shadows, PBR, anti-aliasing, glow, and color grading all fit together cle
 - **Karis-Averaged Bloom**: A single tiny HDR specular spark (`value = 50.0`) on a thin edge can flash wildly from frame to frame ("fireflies"). Weighting downsample taps inversely by luminance (`Karis Average`) eliminates Bloom flickering cleanly.
 - **ACES Filmic vs AgX Tone Mapping**: Clamping HDR values `> 1.0` brutally creates ugly flat white patches. **ACES** adds cinematic contrast; **AgX** (used in modern Blender) smoothly desaturates intense reds/blues toward white without hue shifts.
 
----
-
 ## 5. Minimal Code Example & Source Map
 
 ```ts
@@ -110,8 +100,6 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 - **Where this lives in the repo**:
   - PBR & IBL WGSL shaders: `crates/gpujs-core/src/shader/pbr.wgsl`, `ibl.wgsl`
   - 5-Pass Render Graph, Shadows & Post-FX: `crates/gpujs-core/src/renderer/{graph,shadow,postprocess}.rs`
-
----
 
 ## Key Terms Glossary
 

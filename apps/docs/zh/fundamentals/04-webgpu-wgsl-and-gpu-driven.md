@@ -8,8 +8,6 @@
 - **传统 CPU 驱动（WebGL）**：单线程 JS 经理挨个给工人打电话——“把 1 号箱刷红并搬过去！把 2 号箱刷蓝并搬过去！……”工人干活很快，但经理光拨号就用光了整整 16.6 毫秒（**Draw Call 瓶颈**）。
 - **现代 GPU-Driven（`gpujs` + WebGPU）**：经理直接把一张**二进制总货单（`StorageBuffer`）**扔到工厂门口，按一次电铃（**Compute Shader + 1 次 `draw_indexed_indirect`**）。几千个 GPU 线程瞬间并行检查全部 10 万个箱子，把相机背后看不见的 70% 直接划掉，把剩下的 3 万个紧凑打包，一口气全部画完！
 
----
-
 ## 1. WebGPU 核心资源模型（`wgpu`）
 
 WebGPU 彻底抛弃了 WebGL 容易出错的全局状态机（`gl.bindTexture`、`gl.enable`），改用贴近现代 Metal / Vulkan / DX12 硬件的显式不可变对象：
@@ -22,8 +20,6 @@ WebGPU 彻底抛弃了 WebGL 容易出错的全局状态机（`gl.bindTexture`�
 | **`Buffer`（`Uniform` vs `Storage`）** | 显存字节数组。`UniformBuffer` 小而只读（`<= 64 KB`，存相机/帧参数）；`StorageBuffer` 极大且可读写（上百 MB，装 10 万实例数据！）。 |
 | **`BindGroup`** | 提前校验好的一组 Buffer + 贴图 + 采样器打包袋，1 次绑定到位（`@group(0)` 帧/灯光/IBL、`@group(1)` 材质、`@group(2)` 物体/实例）。 |
 | **`RenderPipeline` / `ComputePipeline`** | 提前编译好的不可变硬件状态 + WGSL 机器码（渲染时零重编译卡顿）。 |
-
----
 
 ## 2. 着色器与 WGSL（顶点、片元与计算着色器）
 
@@ -39,8 +35,6 @@ WebGPU 彻底抛弃了 WebGL 容易出错的全局状态机（`gl.bindTexture`�
 ### 为什么文档反复警告 16 字节对齐（`vec3` 陷阱）？
 在 WGSL 的 `uniform` 和 `storage` 结构体里，**`vec3<f32>` 虽然只有 12 字节，却要求 16 字节对齐**！如果 Rust 端随意排列字段，后面所有变量都会读成乱码。
 所以 `gpujs` 在宪法第 5 条强制规定：**所有 GPU 结构体统一采用经过编译期字节偏移断言校验的 16 字节对齐 `[f32; 4]` 布局**，从根源消灭静默显存错位 Bug。
-
----
 
 ## 3. `gpujs` 如何用 1 次 Indirect Draw 画出 10 万个动态立方体？
 
@@ -75,8 +69,6 @@ WebGPU 彻底抛弃了 WebGL 容易出错的全局状态机（`gl.bindTexture`�
 2. **顶点计算量直降 3.3 倍**：约 70% 视锥外实例在进入顶点着色器前就被 Compute Shader 精准剔除（实绘 `30,012` vs `100,000`）。
 3. **零 CPU 等待停顿**：`draw_indexed_indirect` 全程在显存闭环，CPU 无需回读剔除结果，彻底消除管线气泡。
 
----
-
 ## 4. 最小示例与仓库源码落点
 
 ```ts
@@ -109,8 +101,6 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
   - GPU 视锥剔除计算着色器：`crates/gpujs-core/src/shader/cull.wgsl`
   - TS 零拷贝视图安全重绑定：`packages/gpujs/src/scene/instanced-pool.ts`
   - Rust 脏区间合并与扩容：`crates/gpujs-core/src/scene/instanced_pool.rs`
-
----
 
 ## 本节速查词汇表
 

@@ -10,8 +10,6 @@
 2. 只让真正超过高亮阈值的区域（`> 1.0`）产生柔和的镜头泛光（**Bloom**）；
 3. 最后通过电影胶片曲线（**色调映射 Tone Mapping**：ACES / AgX）与 **sRGB Gamma** 优雅压缩到显示器上！
 
----
-
 ## 1. 色彩空间：sRGB 与线性空间（避开“双倍 Gamma”大坑）
 
 人眼对暗部层次极其敏感、对亮部相对迟钝。所以 PNG/JPEG 图片和 CSS 颜色都做了 **Gamma 编码（`sRGB`）**，近似为 `存储值 = 线性亮度^(1/2.2)`。
@@ -20,8 +18,6 @@
 - **颜色类贴图**（`baseColorMap`、`emissiveMap`）：美术软件按 sRGB 导出 → 必须用 `colorSpace: 'srgb'` 加载，GPU 采样时自动解码回线性值。
 - **数据类贴图**（`normalMap`、`metallicRoughnessMap`、`occlusionMap`）：里面存的是法线角度和粗糙度数值，不是肉眼颜色 → **必须**用 `colorSpace: 'linear'` 加载，绝不能做 Gamma 解码！
 - **零双倍 Gamma 保护**：现代 WebGPU 交换链使用 `sRGB` 格式，输出时硬件会自动执行线性→sRGB 编码；如果着色器里又手写一次 `pow(color, 1/2.2)`，画面就会惨白发灰。`gpujs` 会自动探测交换链格式并防止双倍 Gamma。
-
----
 
 ## 2. 物理渲染：Cook-Torrance GGX PBR
 
@@ -36,8 +32,6 @@
 - **`F`（菲涅尔效应 Fresnel）**：几乎所有物体在极斜的掠射角下都会像镜子一样反光（试试斜着贴近桌面看木桌！）；
 - **`G`（几何遮蔽 Smith）**：微观凹凸彼此遮挡，防止粗糙表面边缘异常发亮。
 
----
-
 ## 3. HDR 环境光照（IBL）与 GPU Compute 预计算
 
 如果场景里只有一盏方向光，金属球除了那一个高光点以外全都是死黑——因为现实中金属反射的是**四周整个房间和天空**。
@@ -48,8 +42,6 @@
 3. **BRDF LUT 二维查找表**：把复杂的菲涅尔与粗糙度积分提前烘成一张 2D 小图，运行时每像素仅需 1 次采样！
 
 最终效果：每像素仅 3 次纹理采样，即可在 **60 FPS** 下获得电影级金属环境反射。
-
----
 
 ## 4. 阴影、抗锯齿、Bloom 与色调映射（5-Pass HDR Render Graph）
 
@@ -82,8 +74,6 @@
 - **Karis Average 防闪烁 Bloom**：如果细边上出现一个亮度 `50.0` 的微小高光噪点（Firefly），普通降采样会让整片光晕剧烈闪烁。按亮度倒数加权的 Karis 滤波能彻底消除闪烁。
 - **ACES Filmic vs AgX**：直接把超过 `1.0` 的 HDR 亮度粗暴截断成 `1.0` 会产生难看的死白色块。**ACES** 提供电影感对比度，**AgX**（现代 Blender 默认）能在极亮红蓝高光下平滑去饱和而绝不偏色。
 
----
-
 ## 5. 最小示例与仓库源码落点
 
 ```ts
@@ -110,8 +100,6 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 - **对应源码位置**：
   - PBR 与 Compute IBL WGSL 着色器：`crates/gpujs-core/src/shader/pbr.wgsl`、`ibl.wgsl`
   - 5-Pass Render Graph、阴影与后处理：`crates/gpujs-core/src/renderer/{graph,shadow,postprocess}.rs`
-
----
 
 ## 本节速查词汇表
 

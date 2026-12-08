@@ -7,8 +7,6 @@
 Why do all 3D models — characters, helmets, terrain — get broken into **triangles**?
 Because any 3 points in 3D space **always lie on a single flat plane**. A 4-point quad can twist like a potato chip, making shading ambiguous, whereas a triangle is guaranteed flat and trivially fast for GPU silicon to fill with pixels.
 
----
-
 ## 1. Anatomy of a Mesh (`Geometry`)
 
 A `Geometry` in `gpujs` consists of two arrays uploaded into GPU memory:
@@ -32,8 +30,6 @@ A `Geometry` in `gpujs` consists of two arrays uploaded into GPU memory:
 ::: tip Why Interleaved 48-Byte Layout?
 When the Vertex Shader processes vertex #1024, the GPU reads its position, normal, UV, and tangent in **one contiguous 64-byte cache line** instead of jumping across 4 separate memory buffers.
 :::
-
----
 
 ## 2. The Hardware Graphics Pipeline (Triangles → Pixels)
 
@@ -69,8 +65,6 @@ Every time you call `renderer.render(scene, camera)`, the GPU executes a fixed-o
 ### Back-Face Culling (`cullMode`)
 For a solid closed box or helmet, you can never see the **inside** walls. Triangles whose vertices wind **counter-clockwise (CCW)** on screen face the camera (front-face); clockwise ones face away (back-face). Setting `cullMode: 'back'` (the default) lets the GPU skip ~50% of fragments for free! Use `cullMode: 'none'` for thin double-sided surfaces like leaves, cloth, or flat planes.
 
----
-
 ## 3. Depth Buffers, Z-Fighting & Why `gpujs` Uses Reverse-Z `[1, 0]`
 
 When two objects overlap on screen, how does the GPU know the coffee mug is in front of the wall even if the wall was drawn *after* the mug?
@@ -101,8 +95,6 @@ Now the dense IEEE-754 exponent distribution around `0.0` **cancels out** the `1
 Classic WebGL2 uses OpenGL's `[-1, 1]` clip space by default, where `0.0` sits awkwardly in the middle instead of at the far plane. That is why `gpujs` keeps `gpujs-core` 100% pure Reverse-Z `[1, 0]` for WebGPU/Native, and strictly isolates OpenGL `[-1, 1]` projection matrices inside `packages/gpujs/src/backends/webgl2/math.ts` (Constitution §5).
 :::
 
----
-
 ## 4. Minimal Code Example & Source Map
 
 ```ts
@@ -125,8 +117,6 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
   - 48-byte interleaved vertex builders: `packages/gpujs/src/geometry/index.ts` & `crates/gpujs-core/src/geometry/mod.rs`
   - Reverse-Z projection matrices: `crates/gpujs-core/src/math/mod.rs`
   - Isolated WebGL2 `[-1, 1]` matrices: `packages/gpujs/src/backends/webgl2/math.ts`
-
----
 
 ## Key Terms Glossary
 

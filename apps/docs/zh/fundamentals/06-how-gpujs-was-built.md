@@ -8,8 +8,6 @@
 - 如果每次 `mesh.position.set()` 都发一次跨界调用，就像让 10,000 辆小电驴挨个排队过海关，直接堵死；
 - `gpujs` 的做法是：把一帧内所有常规场景变更装进 **1 个密封的二进制集装箱**（**Command Buffer**，每帧仅过 1 次海关），而 10 万个动态实例直接写入双方共享的**免检保税仓**（**零拷贝 `WebAssembly.Memory`**），跨界开销趋近于零！
 
----
-
 ## 1. 决定 `gpujs` 形态的五大核心工程取舍（为什么要这么做？）
 
 你在文档和源码里看到的每一个“反传统”设计，背后都有极其硬核的工程原因：
@@ -50,8 +48,6 @@
   - **支持 WebGPU 的浏览器**：WebGL2 兼容代码下载量为 **`0 KB`**，全速运行 Rust/WASM WebGPU；
   - **不支持 WebGPU 的移动端设备**：**彻底跳过 ~1 MB `.wasm` 下载**，仅按需动态加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TS WebGL2 分包（`packages/gpujs/src/backends/webgl2/`），消费**完全同一套二进制 Command Buffer**！
 
----
-
 ## 2. `gpujs` 从第 1 天到 `v0.1.1` 的 7 阶段演进路线
 
 看懂下面这张演进图，你就彻底看懂了整个项目是从哪块砖开始砌、如何一层层长大的：
@@ -78,8 +74,6 @@
   阶段 7（Spec 006 & 007 -> v0.1.1）：全端兼容与自动化 CI 门禁
    └─► Pre-WASM 探测 + 28 KB 懒加载 WebGL2 · 移动端折叠 HUD · GitHub Actions CI & 体积门禁
 ```
-
----
 
 ## 3. 全仓库源码地图（读源码、提 PR 指南）
 
@@ -114,8 +108,6 @@ gpujs/
 │   └── docs/                     # 你正在阅读的中英双语 VitePress 开发者文档站
 └── scripts/                      # build-wasm、build-site、verify-budgets、verify-npm-package
 ```
-
----
 
 ## 恭喜通关！接下来去哪里？
 

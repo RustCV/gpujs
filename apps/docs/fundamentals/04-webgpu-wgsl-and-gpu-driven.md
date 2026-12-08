@@ -8,8 +8,6 @@ Imagine managing 100,000 factory workers (GPU cores):
 - **Legacy CPU-Driven WebGL**: One manager (single-threaded JavaScript) calls each worker on the phone individually: *"Set color red, move box #1, paint! Set color blue, move box #2, paint! ..."* Even though the workers are super fast, the manager spends the entire 16.6 ms frame just dialing phone numbers (**Draw Call overhead**).
 - **Modern GPU-Driven WebGPU (`gpujs`)**: The manager drops **one binary manifest** (`StorageBuffer`) at the warehouse gate and rings one bell (**Compute Shader** + **1 `draw_indexed_indirect` call**). Thousands of GPU threads inspect all 100,000 boxes in parallel, discard the 70% sitting behind the camera, pack the surviving 30,000 into a tight list, and draw them all in one shot!
 
----
-
 ## 1. The WebGPU Resource Model (`wgpu`)
 
 WebGPU replaces WebGL's error-prone global state machine (`gl.bindTexture`, `gl.enable`) with explicit, immutable objects designed for modern Metal / Vulkan / DX12 hardware:
@@ -22,8 +20,6 @@ WebGPU replaces WebGL's error-prone global state machine (`gl.bindTexture`, `gl.
 | **`Buffer` (`Uniform` vs `Storage`)** | Raw byte memory in VRAM. `UniformBuffer` is tiny & read-only (`<= 64 KB`, great for camera/frame data); `StorageBuffer` is huge & read/write (`100+ MB`, great for 100k instances!). |
 | **`BindGroup`** | Pre-validated bundle of buffers + textures + samplers bound in 1 call (`@group(0)` = Frame/Lights/IBL, `@group(1)` = Material, `@group(2)` = Objects/Instances). |
 | **`RenderPipeline` / `ComputePipeline`** | Pre-compiled, immutable GPU state + WGSL shader machine code (zero draw-time recompilation stutters). |
-
----
 
 ## 2. Shaders & WGSL (Vertex, Fragment, and Compute)
 
@@ -39,8 +35,6 @@ A **Shader** is a small program written in **WGSL** (WebGPU Shading Language —
 ### Why Docs Warn About 16-Byte Alignment (`vec3` Trap!)
 In WGSL `uniform` and `storage` structs, **`vec3<f32>` requires 16-byte alignment** even though it only holds 12 bytes! If Rust packs `vec3` + `f32` carelessly without matching WGSL layout rules, every field after it reads garbage memory.
 That is why `gpujs` enforces **strict 16-byte `[f32; 4]` aligned structs with compile-time Rust layout assertions** (`Constitution §5`) — eliminating silent GPU memory bugs completely.
-
----
 
 ## 3. How `gpujs` Renders 100,000 Dynamic Cubes in 1 Indirect Draw Call
 
@@ -75,8 +69,6 @@ Look at the complete pipeline executed inside `InstancedPool`:
 2. **3.3× Less Vertex Work**: GPU Compute Frustum Culling discards ~70% of off-screen instances *before* the Vertex Shader ever runs (`30,012` drawn vs `100,000`).
 3. **Zero Readback Stalls**: Because `draw_indexed_indirect` reads the surviving count directly from VRAM, the CPU never waits for the GPU to finish culling!
 
----
-
 ## 4. Minimal Code Example & Source Map
 
 ```ts
@@ -109,8 +101,6 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
   - Compute culling shader: `crates/gpujs-core/src/shader/cull.wgsl`
   - Zero-copy `InstancedPool` TS view rebinding: `packages/gpujs/src/scene/instanced-pool.ts`
   - Dirty range coalescing in Rust: `crates/gpujs-core/src/scene/instanced_pool.rs`
-
----
 
 ## Key Terms Glossary
 

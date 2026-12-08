@@ -8,16 +8,12 @@ How do you find which 3D object the user just clicked? There are two completely 
 1. **CPU Track (Raycasting + SAH BVH)** = **A Library Card Catalog**: Shoot an invisible laser beam from the camera through the cursor. Instead of checking every single book (triangle) in the library, follow a binary tree of nested room boxes (**BVH**) so you only inspect ~20 triangles out of 50,000!
 2. **GPU Track (ID-Buffer)** = **Paint-by-Numbers**: Have the GPU secretly render the scene into an offscreen image where instead of lighting and color, every pixel literally stores `(nodeId, instanceId, depthBits)`. Clicking `(x, y)` or marquee-dragging a rectangle simply reads those exact integers in **O(1)** time — even across **100,000 moving cubes**!
 
----
-
 ## 1. From 2D Mouse Click to 3D Laser Ray (`screenPointToRay`)
 
 In Lesson 01 we multiplied a 3D point by `Projection × View` to project it onto the 2D screen. Picking runs that math **in reverse**:
 1. Convert mouse CSS coordinates `(x, y)` into Normalized Device Coordinates `ndcX ∈ [-1, 1]`, `ndcY ∈ [-1, 1]`.
 2. Multiply two clip-space points — one on the near plane, one on the far plane — by the **inverse View-Projection matrix (`invViewProj`)**.
 3. Subtract them and normalize → you have a 3D **Ray** (`origin` + `direction`) shooting straight through the clicked pixel!
-
----
 
 ## 2. Track 1: Exact CPU Raycasting & 8-Bin SAH BVH
 
@@ -40,8 +36,6 @@ Instead, `gpujs` lazily builds a **Bounding Volume Hierarchy (BVH)** inside Rust
 - **AABB (Axis-Aligned Bounding Box)**: A simple 6-number box (`minX..maxZ`). Ray-vs-AABB intersection takes only a few SIMD comparisons.
 - **8-Bin SAH (Surface Area Heuristic)**: Rather than blindly splitting boxes at the midpoint, `gpujs` evaluates 8 candidate split planes along each axis and picks the split minimizing expected ray-intersection cost (proportional to child box surface area × triangle count).
 - **Flat Cache-Friendly Array**: Rust stores BVH nodes in a contiguous `Vec<BvhNode>` (zero heap pointers), making traversal blistering fast (`0.10 ms` average on a 51,200-triangle torus!).
-
----
 
 ## 3. Track 2: O(1) GPU ID-Buffer Picking (`pick` & `pickRect`)
 
@@ -76,8 +70,6 @@ That is why `gpujs` adds an on-demand **GPU ID-Buffer Pass**:
 | Selecting among 100,000 moving instances (`InstancedPool`) | **`await renderer.pick(x, y)`** (GPU ID-Buffer) | O(1) time regardless of instance count; automatically honors GPU frustum culling & vertex displacement! |
 | Box / Marquee multi-selection (`Shift+Drag`) | **`await renderer.pickRect(x, y, w, h)`** (GPU ID-Buffer) | Reads the rectangle once and deduplicates `(nodeId, instanceId)` pairs in Rust. |
 
----
-
 ## 4. Minimal Code Example & Source Map
 
 ```ts
@@ -100,8 +92,6 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
   - Rust 8-bin flat SAH BVH: `crates/gpujs-core/src/math/bvh.rs` & `crates/gpujs-core/src/scene/raycast.rs`
   - GPU `Rgba32Uint` ID-Buffer picker: `crates/gpujs-core/src/renderer/picking.rs` & `shader/picking.wgsl`
   - Isolated WebGL2 fallback BVH & ID picker: `packages/gpujs/src/backends/webgl2/bvh.ts` & `webgl2-backend.ts`
-
----
 
 ## Key Terms Glossary
 

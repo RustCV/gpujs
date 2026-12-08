@@ -8,8 +8,6 @@ Its design goal is uncompromising:
 - **Instant startup on mobile & legacy devices**: Before fetching the `~1 MB` (`418.7 KB` gzip / `328.7 KB` Brotli) `.wasm` binary, `WebGPURenderer.create()` performs a lightweight **pre-WASM WebGPU probe**. When WebGPU is missing or cannot provide an adapter, `gpujs` skips downloading `.wasm` entirely and lazy-loads only the **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 chunk.
 - **Single Scene & SDK API**: Your application code (`Scene`, `Mesh`, `PbrMaterial`, `InstancedPool`, `OrbitControls`, `scene.loadGltf()`, `scene.setEnvironmentHdr()`, `renderer.pick()`) runs unchanged across both backends.
 
----
-
 ## Architecture: Physical Dual-Backend Isolation (ADR-011)
 
 Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `.wasm` binary and leak OpenGL constraints into `gpujs-core`), `gpujs` separates the two renderers behind a single internal `RenderBackend` command contract:
@@ -39,8 +37,6 @@ Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `
   ├─ Compute Frustum Culling + Indirect Draw         ├─ CPU Frustum Culling + Instanced Draw
   └─ Native Rust glTF / HDR / SAH BVH                └─ Pure-TS glTF / HDR / SAH BVH
 ```
-
----
 
 ## Controlling Backend Selection
 
@@ -107,8 +103,6 @@ You can also test this live in the official Playground by appending `?backend=we
 - `https://gpujs.org/playground/?demo=pbr&backend=webgl2`
 - `https://gpujs.org/playground/?demo=instancing&backend=webgl2`
 
----
-
 ## Backend Selection Matrix
 
 | `backend` | `fallback` | WebGPU Available? | Result |
@@ -124,8 +118,6 @@ You can also test this live in the official Playground by appending `?backend=we
 ::: tip Adapter Retry on Mobile & Integrated GPUs
 During the pre-WASM probe, `gpujs` first calls `navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })`. Some mobile/Android drivers and laptops return `null` for `high-performance` while succeeding with default preferences — so `gpujs` automatically retries `navigator.gpu.requestAdapter()` without power preference constraints before deciding to fall back to WebGL2.
 :::
-
----
 
 ## Feature Parity & Graceful Downgrade Table
 
@@ -144,8 +136,6 @@ Every SDK class works on both backends. Where WebGL2 lacks hardware Compute Shad
 | **CPU Raycasting (`scene.raycast`)** | Rust 8-bin SAH BVH | Pure-TS SAH BVH (`bvh.ts`) | Exact hit point, triangle index, barycentric normal & UV |
 | **GPU Picking (`pick` / `pickRect`)** | `Rgba32Uint` ID + Depth pass | Offscreen ID render target + readback | Same `GpuPickHit` / `GpuPickId` return contracts |
 | **`CustomShaderMaterial`** | Raw WGSL & PBR-Hook WGSL (with displaced shadows) | Optional `vertexGlsl` / `fragmentGlsl` (GLSL ES 3.00), or graceful PBR fallback | See custom shader section below |
-
----
 
 ## Custom Shaders on WebGL2 (`vertexGlsl` & `fragmentGlsl`)
 
@@ -205,8 +195,6 @@ await renderer.compileCustomMaterial(hologram);
 - When **both** `vertexGlsl` and `fragmentGlsl` are provided, the WebGL2 backend compiles them as a GLSL ES 3.00 program, binds `u_viewProj`, `u_model`, `u_cameraPos`, `u_time`, and `u_custom[16]`, and surfaces compilation errors as `GpuJsError('SHADER_COMPILATION_ERROR')`.
 - When `vertexGlsl` / `fragmentGlsl` are **omitted** (for example in quick prototypes or `pbr-hook` materials), the WebGL2 backend **does not crash** — it renders the mesh using a safe built-in PBR approximation with `baseColor`, `metallic`, and `roughness`.
 
----
-
 ## Mobile Deployment Best Practices
 
 1. **Cap `maxDevicePixelRatio` on high-DPI phones**:
@@ -217,8 +205,6 @@ await renderer.compileCustomMaterial(hologram);
    When `renderer.backend === 'webgl2'`, CPU frustum culling replaces GPU compute culling. Scaling default instance counts (for example, `100_000` on WebGPU vs `10_000` on mobile WebGL2) keeps mobile frame rates smooth (`30–60 FPS`) with low thermal load.
 4. **Preserve dynamic code-splitting in your bundler**:
    Vite, Rollup, esbuild, and Webpack 5 automatically preserve the dynamic `import()` boundary inside `@gpujs-org/core`, keeping the `28.2 KB` gzip WebGL2 chunk separate from your main entry bundle. Avoid forcing `inlineDynamicImports: true` unless you intentionally want a single-file bundle.
-
----
 
 ## Troubleshooting
 

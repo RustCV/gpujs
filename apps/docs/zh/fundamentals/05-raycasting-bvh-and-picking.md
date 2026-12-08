@@ -8,16 +8,12 @@
 1. **CPU 轨道（射线检测 + SAH BVH）** = **图书馆分层索引**：从相机穿过鼠标位置射出一道隐形激光。不去逐个检查 5 万本书（三角形），而是沿着层层嵌套的房间包围盒（**BVH**）二分定位，最终只需检查大约 20 个三角形！
 2. **GPU 轨道（ID-Buffer 离屏拾取）** = **数字填色画**：让显卡偷偷把当前画面画到一张离屏图上，但像素里不存光照颜色，而是直接写入整数 `(nodeId, instanceId, 深度位)`。点击 `(x, y)` 或拉一个矩形框，直接读出这几个整数，**无论场景有 100 个还是 10 万个运动物体都是 O(1) 常数耗时**！
 
----
-
 ## 1. 从 2D 鼠标点击生成 3D 射线（`screenPointToRay`）
 
 第 01 课我们用 `Projection × View` 把 3D 物体投影到了 2D 屏幕。拾取正好是把这套数学**倒着算回去（反投影 Unprojection）**：
 1. 把画布上的鼠标 CSS 坐标 `(x, y)` 换算成标准化设备坐标 `ndcX ∈ [-1, 1]`、`ndcY ∈ [-1, 1]`；
 2. 取裁剪空间里的近平面点与远平面点，分别乘以相机**视图投影逆矩阵（`invViewProj`）**；
 3. 两点相减并归一化 → 得到一条从相机发出、精准穿过鼠标像素的 3D **射线（`origin` + `direction`）**！
-
----
 
 ## 2. 轨道一：CPU 精确射线求交与 8-Bin SAH BVH
 
@@ -40,8 +36,6 @@
 - **AABB（轴对齐包围盒）**：仅用 6 个数（`minX..maxZ`）定义的方盒子，射线与 AABB 求交只需几条极快的 SIMD 比较指令。
 - **8-Bin SAH（表面积启发式划分）**：建树时不机械地对半切，而是在每个轴上评估 8 个候选切面，选出让“子盒表面积 × 三角形数”期望代价最小的切分方案，查询效率远超普通中点切分。
 - **扁平连续数组存储**：Rust 把整棵 BVH 树铺平在一个连续的 `Vec<BvhNode>` 里（零指针跳转），CPU 缓存极度友好。
-
----
 
 ## 3. 轨道二：O(1) GPU ID-Buffer 拾取（`pick` 与 `pickRect`）
 
@@ -76,8 +70,6 @@ CPU BVH 对静态高精度模型无懈可击——**但是**如果场景里有 `
 | 在 10 万个动态实例（`InstancedPool`）中点击拾取 | **`await renderer.pick(x, y)`**（GPU ID-Buffer） | O(1) 耗时不受实例数影响，天然兼容 GPU 剔除与顶点形变！ |
 | 矩形框选 / 批量多选（`Shift+拖拽`） | **`await renderer.pickRect(x, y, w, h)`**（GPU ID-Buffer） | 一次离屏渲染读回整个选区，并在 Rust 内高速去重返回 `(nodeId, instanceId)` 列表。 |
 
----
-
 ## 4. 最小示例与仓库源码落点
 
 ```ts
@@ -100,8 +92,6 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
   - Rust 8-bin 扁平 SAH BVH：`crates/gpujs-core/src/math/bvh.rs` 与 `crates/gpujs-core/src/scene/raycast.rs`
   - GPU `Rgba32Uint` ID-Buffer 拾取：`crates/gpujs-core/src/renderer/picking.rs` 与 `shader/picking.wgsl`
   - WebGL2 兼容后端纯 TS BVH 与离屏拾取：`packages/gpujs/src/backends/webgl2/bvh.ts` 与 `webgl2-backend.ts`
-
----
 
 ## 本节速查词汇表
 

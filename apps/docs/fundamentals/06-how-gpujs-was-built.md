@@ -8,8 +8,6 @@ When a JavaScript frontend talks to a Rust WebAssembly engine, crossing the **JS
 - Driving 10,000 tiny scooters across customs one by one (`mesh.setPosition()` → WASM call) causes a massive traffic jam.
 - Packing every frame's scene changes into **1 sealed binary shipping container** (**Command Buffer**, 1 FFI crossing/frame) and letting 100,000 instances write straight into a **shared warehouse** (**Zero-Copy `WebAssembly.Memory`**) eliminates customs overhead completely!
 
----
-
 ## 1. The 5 Foundational Architectural Decisions ("Why Was It Built This Way?")
 
 Every seemingly unusual design choice in `gpujs` exists to solve a concrete, measurable bottleneck:
@@ -50,8 +48,6 @@ A common fear with Rust/WASM is *"won't the download be 5 MB?"* `gpujs` stays at
   - **WebGPU browser**: Downloads `0 KB` of WebGL2 code; runs full Rust/WASM WebGPU.
   - **Non-WebGPU mobile browser**: **Skips downloading the ~1 MB `.wasm` completely** and dynamically imports a **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 compatibility chunk (`packages/gpujs/src/backends/webgl2/`) that decodes the **exact same Binary Command Buffer**!
 
----
-
 ## 2. How `gpujs` Evolved From Day 1 to `v0.1.1` (7 Milestones)
 
 Seeing the order in which the engine was constructed explains why every subsystem fits together so cleanly:
@@ -78,8 +74,6 @@ Seeing the order in which the engine was constructed explains why every subsyste
   Milestone 7 (Spec 006 & 007 -> v0.1.1): Universal Compatibility & CI Gate
    └─► Pre-WASM Probe + 28 KB Lazy WebGL2 Backend · Mobile HUD · GitHub Actions CI & Budget Guard
 ```
-
----
 
 ## 3. Repository Source Code Map (Where Everything Lives)
 
@@ -114,8 +108,6 @@ gpujs/
 │   └── docs/                     # This bilingual VitePress developer documentation site
 └── scripts/                      # build-wasm, build-site, verify-budgets, verify-npm-package
 ```
-
----
 
 ## Congratulations — You Are Ready!
 

@@ -12,8 +12,6 @@ Think of building a 3D scene like setting up a film studio:
 
 That four-step journey — **Local → World → View → Clip (MVP)** — is the backbone of every 3D engine ever written.
 
----
-
 ## 1. Right-Handed Y-Up Coordinate System
 
 In 2D CSS, `+X` goes right and `+Y` goes **down**. In 3D graphics, engines must agree on which axis points up and which way the third axis (`Z`) points.
@@ -47,8 +45,6 @@ Hold up your right hand:
 99% of web 3D assets (`.glb` / glTF 2.0 models from Blender, Sketchfab, Khronos) and Three.js tutorials are authored in Right-Handed Y-Up. Adopting the exact same convention means zero axis-flipping surprises when you load `DamagedHelmet.glb` or port Three.js scenes to `@gpujs-org/core`.
 :::
 
----
-
 ## 2. Vectors, Positions & Directions (`Vec3`)
 
 A 3D vector `(x, y, z)` does two distinct jobs depending on context:
@@ -58,8 +54,6 @@ A 3D vector `(x, y, z)` does two distinct jobs depending on context:
 Two vector operations appear everywhere in 3D shaders and physics:
 - **Dot Product (`dot(A, B)`)**: Measures how aligned two unit directions are (`1.0` = identical direction, `0.0` = perpendicular `90°`, `-1.0` = opposite). Lighting uses `max(dot(Normal, LightDir), 0.0)` to decide how brightly a surface faces the sun!
 - **Cross Product (`cross(A, B)`)**: Produces a new vector perpendicular to both `A` and `B`. Cameras use it to compute their "Right" vector from "Forward" and "Up".
-
----
 
 ## 3. Rotation: Why Both `Euler` and `Quat` Exist
 
@@ -71,8 +65,6 @@ Moving (`position`) and resizing (`scale`) are simple 3-number vectors (`Vec3`).
 In `gpujs`, every `ObjectNode` gives you **both** and keeps them automatically synchronized:
 - Write `cube.rotateY(dt)` or `cube.rotation.x = -Math.PI / 2` for human ergonomics.
 - Underneath, `gpujs` packs the compact **TRS** tuple — **T**ranslation (`vec3`), **R**otation (`quat`), **S**cale (`vec3`) — and sends it to Rust/GPU.
-
----
 
 ## 4. Matrices & The MVP Transform Pipeline
 
@@ -93,8 +85,6 @@ A **`4×4` Matrix (`Mat4`)** packs translation, rotation, and scale into a singl
   Move or rotate Earth, and the Moon orbits with it automatically!
 - **Why `Normal Matrix` Exists**: If you scale a sphere non-uniformly (e.g. `scale(2, 0.5, 1)`), transforming surface normals by `Model` skews them so they are no longer perpendicular to the surface. Shaders therefore use the **inverse-transpose** of the upper `3×3` model matrix (`normal_matrix`) to keep lighting physically accurate.
 
----
-
 ## 5. Why `gpujs` Designs Scene Transforms This Way
 
 | Traditional WebGL / JS Engine | How `gpujs` Solves It | Why It Matters |
@@ -102,8 +92,6 @@ A **`4×4` Matrix (`Mat4`)** packs translation, rotation, and scale into a singl
 | Recursive tree of JS objects with `Rc`/`RefCell` or JS `Object3D.children` traversal + manual `updateMatrixWorld()` | **Flat topologically ordered arrays in Rust** (`crates/gpujs-core/src/scene/`) backed by `SlotMap` generational handles | Parents always precede children in linear RAM — one cache-friendly loop computes all world matrices with zero pointer chasing. |
 | Mutating transforms invokes matrix math immediately on JS main thread | Reactive `Vec3`/`Quat`/`Euler` flip a single **dirty bit**; `renderer.render()` batches all deltas into 1 binary Command Buffer | Zero wasted math if you edit `position.x`, `y`, `z` multiple times per frame; only **1 JS→WASM crossing per frame**. |
 | Storing 64-byte `Mat4` per instance (`6.4 MB` / 100k instances) | Compact **48-byte TRS** (`position` + `quat` + `scale`) expanded to `Mat4` on the GPU | Cuts CPU→GPU upload bandwidth by **25%** (`4.8 MB` vs `6.4 MB` per frame). |
-
----
 
 ## 6. Minimal Code Example & Source Map
 
@@ -132,8 +120,6 @@ camera.lookAt([0, 0, 0]);
   - Reactive TS math primitives: `packages/gpujs/src/math/index.ts`
   - Rust SIMD math & camera projections: `crates/gpujs-core/src/math/mod.rs`
   - Flat topological scene graph: `crates/gpujs-core/src/scene/mod.rs`
-
----
 
 ## Key Terms Glossary
 

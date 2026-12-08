@@ -8,8 +8,6 @@
 - **移动端与旧设备秒级启动**：`WebGPURenderer.create()` 在加载 `~1 MB`（`418.7 KB` gzip / `328.7 KB` Brotli）`.wasm` 二进制之前，会先执行极轻量的 **Pre-WASM 能力探测**。当设备不支持 WebGPU 或无法获取适配器时，引擎**直接跳过 `.wasm` 下载**，仅按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TypeScript WebGL2 兼容分包。
 - **完全统一的上层 SDK**：你的业务代码（`Scene`、`Mesh`、`PbrMaterial`、`InstancedPool`、`OrbitControls`、`scene.loadGltf()`、`scene.setEnvironmentHdr()`、`renderer.pick()`）无需任何条件分支，即可在双后端透明运行。
 
----
-
 ## 架构设计：物理双轨隔离（ADR-011）
 
 `gpujs` 没有把 `wgpu` 的 `gles` 后端编入 WASM（那样会导致 `.wasm` 体积膨胀并将 OpenGL 历史约束带入 Rust 核心），而是在内部 `RenderBackend` 二进制命令协议边界上将两套后端彻底隔离：
@@ -39,8 +37,6 @@
   ├─ Compute 视锥剔除 + Indirect Draw                ├─ CPU 视锥剔除 + 硬件实例化绘制
   └─ Rust 原生 glTF / HDR / SAH BVH                  └─ 纯 TS glTF / HDR / SAH BVH
 ```
-
----
 
 ## 控制后端选择策略
 
@@ -107,8 +103,6 @@ const renderer = await WebGPURenderer.create(canvas, {
 - `https://gpujs.org/playground/?demo=pbr&lang=zh&backend=webgl2`
 - `https://gpujs.org/playground/?demo=instancing&lang=zh&backend=webgl2`
 
----
-
 ## 后端决策真值表
 
 | `backend` | `fallback` | WebGPU 是否可用 | 最终行为 |
@@ -124,8 +118,6 @@ const renderer = await WebGPURenderer.create(canvas, {
 ::: tip 移动端与核显适配器二次重试机制
 在 Pre-WASM 探测阶段，`gpujs` 会先调用 `navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })`。部分 Android 驱动或低功耗设备在指定 `high-performance` 时会返回 `null`，但无约束调用却能成功——因此 `gpujs` 会自动回退重试一次无参数的 `navigator.gpu.requestAdapter()`，确认仍无适配器后才会切换至 WebGL2。
 :::
-
----
 
 ## 功能对齐与优雅降级矩阵
 
@@ -144,8 +136,6 @@ const renderer = await WebGPURenderer.create(canvas, {
 | **CPU 射线拾取（`scene.raycast`）** | Rust 8-Bin SAH BVH | 纯 TS SAH BVH（`bvh.ts`） | 返回精确世界交点、三角面索引、重心法线与 UV |
 | **GPU 拾取（`pick` / `pickRect`）** | `Rgba32Uint` ID + Depth 通道 | 离屏 ID 渲染目标 + 像素回读 | 返回完全一致的 `GpuPickHit` / `GpuPickId` 结构 |
 | **`CustomShaderMaterial`** | Raw WGSL 与 PBR-Hook WGSL（含同步形变阴影） | 可选 `vertexGlsl` / `fragmentGlsl`（GLSL ES 3.00），未提供时自动降级为 PBR | 详见下方自定义着色器章节 |
-
----
 
 ## 在 WebGL2 下使用自定义着色器（`vertexGlsl` / `fragmentGlsl`）
 
@@ -205,8 +195,6 @@ await renderer.compileCustomMaterial(hologram);
 - 当同时提供 `vertexGlsl` 与 `fragmentGlsl` 时，WebGL2 后端会将其编译为 GLSL ES 3.00 程序，自动绑定 `u_viewProj`、`u_model`、`u_cameraPos`、`u_time` 以及 `u_custom[16]`；若 GLSL 存在语法错误，同样抛出结构化 `GpuJsError('SHADER_COMPILATION_ERROR')`。
 - 当省略 `vertexGlsl` / `fragmentGlsl`（例如原型开发或 `pbr-hook` 材质）时，WebGL2 后端**不会崩溃**，而是自动回退到内置 PBR 近似着色，保留基础材质色、金属度与粗糙度。
 
----
-
 ## 移动端工程最佳实践
 
 1. **限制高分屏像素比（`maxDevicePixelRatio`）**：
@@ -217,8 +205,6 @@ await renderer.compileCustomMaterial(hologram);
    在 `renderer.backend === 'webgl2'` 下视锥剔除在 CPU 上完成。根据 `renderer.backend` 动态设定默认实例上限（例如 WebGPU 默认 `100_000`，移动端 WebGL2 默认 `10_000`），可兼顾流畅帧率与低发热。
 4. **保持打包工具的动态分包能力**：
    Vite、Rollup、esbuild 与 Webpack 5 均会自动保留 `@gpujs-org/core` 内部的动态 `import()` 边界，将 `28.2 KB` gzip 的 WebGL2 分包与主包分离。除非有特殊单文件产物需求，否则请勿开启 `inlineDynamicImports: true`。
-
----
 
 ## 常见问题排查
 

@@ -217,6 +217,11 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
         /\[0[1-6]\s*·/,
         `Fundamentals internal links must omit leading sequence numbers (01 · .. 06 ·): ${localeRel}`,
       );
+      assert.doesNotMatch(
+        content,
+        /^---\s*$/m,
+        `Fundamentals pages must not use redundant "---" dividers (VitePress already styles h2 borders): ${localeRel}`,
+      );
     }
   }
 
