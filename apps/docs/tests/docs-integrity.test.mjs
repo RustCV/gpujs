@@ -14,12 +14,23 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const docsRoot = path.resolve(__dirname, '..');
 
+/** Zero-to-One 3D Fundamentals curriculum lessons (Spec 008) required in BOTH EN and ZH. */
+const FUNDAMENTALS_PAGES = [
+  'fundamentals/01-3d-math-and-transforms.md',
+  'fundamentals/02-gpu-pipeline-and-depth.md',
+  'fundamentals/03-lighting-pbr-and-hdr.md',
+  'fundamentals/04-webgpu-wgsl-and-gpu-driven.md',
+  'fundamentals/05-raycasting-bvh-and-picking.md',
+  'fundamentals/06-how-gpujs-was-built.md',
+];
+
 /** Pages that MUST exist in both English (`apps/docs/`) and Simplified Chinese (`apps/docs/zh/`). */
 const REQUIRED_PAGES = [
   'index.md',
   'guide/introduction.md',
   'guide/installation.md',
   'guide/quick-start.md',
+  ...FUNDAMENTALS_PAGES,
   'concepts/coordinates-reverse-z.md',
   'concepts/scene-and-lifecycle.md',
   'concepts/geometry-materials-textures.md',
@@ -160,5 +171,58 @@ test('all docs pages have zero empty ?demo= query links and complete v0.1.1 dual
   for (const rel of ['guide/quick-start.md', 'zh/guide/quick-start.md']) {
     const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
     assert.ok(content.includes('renderer.backend'), `${rel} must show inspecting renderer.backend`);
+  }
+});
+
+/**
+ * Verifies the 6-lesson bilingual "3D Fundamentals" / "零基础 3D 必修" curriculum (Spec 008):
+ * - All 6 English and 6 Simplified Chinese lessons exist with deep explanatory content (>= 2500 chars)
+ * - Every lesson includes at least one ASCII architecture/flow diagram (```text)
+ * - VitePress top navigation and sidebars wire every lesson in both locales
+ * - Beginner entry callouts link into Lesson 01 from docs index and introduction pages
+ */
+test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired into nav & sidebars', () => {
+  const vitepressConfig = fs.readFileSync(path.join(docsRoot, '.vitepress/config.mts'), 'utf8');
+
+  for (const rel of FUNDAMENTALS_PAGES) {
+    const slug = rel.replace(/\.md$/, '');
+    assert.ok(
+      vitepressConfig.includes(`/${slug}`),
+      `English VitePress config must link /${slug}`,
+    );
+    assert.ok(
+      vitepressConfig.includes(`/zh/${slug}`),
+      `Chinese VitePress config must link /zh/${slug}`,
+    );
+
+    for (const localeRel of [rel, `zh/${rel}`]) {
+      const full = path.join(docsRoot, localeRel);
+      assert.ok(fs.existsSync(full), `Missing fundamentals lesson: ${localeRel}`);
+      const content = fs.readFileSync(full, 'utf8');
+      assert.ok(
+        content.trim().length >= 2500,
+        `Fundamentals lesson too brief (${content.length} chars < 2500): ${localeRel}`,
+      );
+      assert.ok(
+        content.includes('```text'),
+        `Fundamentals lesson must include an ASCII visual diagram (\`\`\`text): ${localeRel}`,
+      );
+    }
+  }
+
+  // Ensure beginner entry points link straight to Lesson 01
+  for (const entry of ['index.md', 'guide/introduction.md']) {
+    const text = fs.readFileSync(path.join(docsRoot, entry), 'utf8');
+    assert.ok(
+      text.includes('/fundamentals/01-3d-math-and-transforms'),
+      `${entry} must link beginners to /fundamentals/01-3d-math-and-transforms`,
+    );
+  }
+  for (const entry of ['zh/index.md', 'zh/guide/introduction.md']) {
+    const text = fs.readFileSync(path.join(docsRoot, entry), 'utf8');
+    assert.ok(
+      text.includes('/zh/fundamentals/01-3d-math-and-transforms'),
+      `${entry} must link beginners to /zh/fundamentals/01-3d-math-and-transforms`,
+    );
   }
 });

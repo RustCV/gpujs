@@ -86,6 +86,7 @@ renderer.setAnimationLoop((dt) => {
 });
 ```
 
+- **零基础入门 3D 开发？** 强烈推荐先阅读 6 课通关专题 **[零基础 3D 必修](/zh/fundamentals/01-3d-math-and-transforms)**，从零打通 3D 空间、Reverse-Z、PBR/HDR、GPU-Driven 剔除、双轨拾取，彻底看懂全部文档与 `gpujs` 架构演进过程。
 - 前往 [5 分钟快速上手](/zh/guide/quick-start) 构建包含地面软阴影与相机交互的完整项目。
 - 直接打开 [在线演示台（PBR 展台）](https://gpujs.org/playground/?demo=pbr&lang=zh) 或 [10 万实例压测](https://gpujs.org/playground/?demo=benchmark&lang=zh) 体验实时帧率。
 - 深入阅读 [核心概念](/zh/concepts/coordinates-reverse-z)、[WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility) 与 [底层架构总览](/zh/reference/architecture)。

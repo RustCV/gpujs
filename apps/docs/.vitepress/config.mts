@@ -29,6 +29,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
+          { text: '3D Fundamentals', link: '/fundamentals/01-3d-math-and-transforms', activeMatch: '/fundamentals/' },
           { text: 'Concepts', link: '/concepts/coordinates-reverse-z', activeMatch: '/concepts/' },
           { text: 'Tutorials', link: '/tutorials/gltf-and-hdr', activeMatch: '/tutorials/' },
           { text: 'API Reference', link: '/reference/api', activeMatch: '/reference/' },
@@ -42,6 +43,17 @@ export default defineConfig({
               { text: 'Introduction', link: '/guide/introduction' },
               { text: 'Installation & Setup', link: '/guide/installation' },
               { text: 'Quick Start (5 Min)', link: '/guide/quick-start' },
+            ],
+          },
+          {
+            text: '3D Fundamentals (Zero to One)',
+            items: [
+              { text: '01 · 3D Space, Math & MVP', link: '/fundamentals/01-3d-math-and-transforms' },
+              { text: '02 · GPU Pipeline & Reverse-Z', link: '/fundamentals/02-gpu-pipeline-and-depth' },
+              { text: '03 · Lighting, PBR & HDR Graph', link: '/fundamentals/03-lighting-pbr-and-hdr' },
+              { text: '04 · WebGPU, WGSL & GPU-Driven', link: '/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
+              { text: '05 · Raycasting, BVH & Picking', link: '/fundamentals/05-raycasting-bvh-and-picking' },
+              { text: '06 · Inside the Creation of gpujs', link: '/fundamentals/06-how-gpujs-was-built' },
             ],
           },
           {
@@ -92,6 +104,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '快速开始', link: '/zh/guide/introduction', activeMatch: '/zh/guide/' },
+          { text: '零基础 3D 必修', link: '/zh/fundamentals/01-3d-math-and-transforms', activeMatch: '/zh/fundamentals/' },
           { text: '核心概念', link: '/zh/concepts/coordinates-reverse-z', activeMatch: '/zh/concepts/' },
           { text: '实战教程', link: '/zh/tutorials/gltf-and-hdr', activeMatch: '/zh/tutorials/' },
           { text: 'API 与架构', link: '/zh/reference/api', activeMatch: '/zh/reference/' },
@@ -106,6 +119,17 @@ export default defineConfig({
               { text: '引擎简介与定位', link: '/zh/guide/introduction' },
               { text: '安装与工程配置', link: '/zh/guide/installation' },
               { text: '5 分钟快速上手', link: '/zh/guide/quick-start' },
+            ],
+          },
+          {
+            text: '零基础 3D 必修（6 课通关）',
+            items: [
+              { text: '01 · 3D 空间、数学与 MVP', link: '/zh/fundamentals/01-3d-math-and-transforms' },
+              { text: '02 · 像素诞生与 Reverse-Z', link: '/zh/fundamentals/02-gpu-pipeline-and-depth' },
+              { text: '03 · 光影、PBR 与 HDR 管线', link: '/zh/fundamentals/03-lighting-pbr-and-hdr' },
+              { text: '04 · WebGPU、WGSL 与 GPU-Driven', link: '/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
+              { text: '05 · 射线、SAH BVH 与 GPU 拾取', link: '/zh/fundamentals/05-raycasting-bvh-and-picking' },
+              { text: '06 · 拆解 gpujs 0→1 开发全景', link: '/zh/fundamentals/06-how-gpujs-was-built' },
             ],
           },
           {
