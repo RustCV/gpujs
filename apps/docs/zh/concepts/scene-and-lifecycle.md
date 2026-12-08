@@ -76,7 +76,7 @@ scene.traverse((node) => {
 
 ## 双层 GPU 资源生命周期管理
 
-WebGPU 显存与 WASM 堆内存不受 JavaScript 垃圾回收直接控制，因此 `gpujs` 提供了**"显式确定性释放 + GC 安全网"**双层机制：
+WebGPU 显存与 WASM 堆内存不受 JavaScript 垃圾回收直接控制，因此 `gpujs` 提供了 **“显式确定性释放 + GC 安全网”** 双层机制：
 
 1. **显式 `.dispose()`（推荐首选）**：
    以下所有持有 GPU/WASM 句柄的对象均提供幂等的 `.dispose()` 方法：

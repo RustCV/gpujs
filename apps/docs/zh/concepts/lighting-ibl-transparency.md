@@ -1,6 +1,6 @@
 # 光照、HDR IBL 与透明画布
 
-真实感 3D 画面由**直接光照（Analytic Lights）**与**基于图像的间接光照（HDR IBL）**共同塑造。本节介绍 `gpujs` 的多光源体系、GPU Compute IBL 管线、背景模式以及透明渲染排序规则。
+真实感 3D 画面由 **直接光照（Analytic Lights）** 与 **基于图像的间接光照（HDR IBL）** 共同塑造。本节介绍 `gpujs` 的多光源体系、GPU Compute IBL 管线、背景模式以及透明渲染排序规则。
 
 ## 分析光源体系
 

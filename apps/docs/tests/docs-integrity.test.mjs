@@ -277,3 +277,65 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
     );
   }
 });
+
+/**
+ * CommonMark §6.2 Bold Flanking Delimiter Guard:
+ * Prevents Chinese/ASCII punctuation adjacent to `**` without outer whitespace (e.g.
+ * `矩阵（16 个浮点数）**可以` or `提供了**"..."**双层`) from rendering as literal `**`
+ * or inverting emphasis across neighboring bold spans in VitePress (markdown-it).
+ */
+test('all docs pages and READMEs satisfy CommonMark §6.2 bold flanking rules (no literal ** in CJK)', () => {
+  const PUNCT = /^[\p{P}\p{S}]$/u;
+  const SPACE = /^\s$/;
+  const isLeftFlanking = (before, after) =>
+    Boolean(after) && !SPACE.test(after) && (!PUNCT.test(after) || !before || SPACE.test(before) || PUNCT.test(before));
+  const isRightFlanking = (before, after) =>
+    Boolean(before) && !SPACE.test(before) && (!PUNCT.test(before) || !after || SPACE.test(after) || PUNCT.test(after));
+
+  const repoRoot = path.resolve(docsRoot, '..', '..');
+  const filesToAudit = [
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, p)),
+    path.join(repoRoot, 'README.md'),
+    path.join(repoRoot, 'README.zh-CN.md'),
+  ];
+
+  const violations = [];
+  for (const file of filesToAudit) {
+    if (!fs.existsSync(file)) continue;
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    let inFence = false;
+    lines.forEach((raw, idx) => {
+      if (/^\s*```/.test(raw)) {
+        inFence = !inFence;
+        return;
+      }
+      if (inFence) return;
+
+      // Mask inline code spans (`...`) with neutral word chars so punctuation inside code
+      // (like `` **`4×4` 矩阵（16 个浮点数）** ``) does not distort delimiter detection.
+      const masked = raw.replace(/`[^`]+`/g, (m) => 'C'.repeat(m.length));
+      const runs = [...masked.matchAll(/\*\*/g)];
+      for (let i = 0; i + 1 < runs.length; i += 2) {
+        const open = runs[i].index;
+        const close = runs[i + 1].index;
+        const oBefore = open > 0 ? masked[open - 1] : '';
+        const oAfter = masked[open + 2] || '';
+        const cBefore = close > 0 ? masked[close - 1] : '';
+        const cAfter = masked[close + 2] || '';
+        if (!isLeftFlanking(oBefore, oAfter) || !isRightFlanking(cBefore, cAfter)) {
+          violations.push(
+            `${path.relative(repoRoot, file)}:${idx + 1}: ${raw.slice(Math.max(0, open - 10), close + 14)}`,
+          );
+        }
+      }
+    });
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Found CommonMark bold flanking violations (add spaces outside ** when starting/ending with punctuation):\n${violations.join('\n')}`,
+  );
+});

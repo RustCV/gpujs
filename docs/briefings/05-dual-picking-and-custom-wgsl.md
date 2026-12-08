@@ -26,7 +26,7 @@
    - 不使用指针树（`Box<Node>`），所有节点连续排布在 `Vec<BvhNode>` 中，每个节点仅占 32 字节（`min: [f32; 3]`, `left_or_first: u32`, `max: [f32; 3]`, `tri_count: u32`），一条缓存行即可容纳 2 个节点。
 2. **8-Bin Surface Area Heuristic (SAH)**：
    - 相比中点切分，8-bin SAH 沿最长轴计算最优分裂面代价 $C = A_L N_L + A_R N_R$，在非均匀网格（如建筑、工业 CAD、glTF 地形）上可减少 2~4 倍求交次数。
-   - 遍历时采用**近子节点优先（Near-Child-First）**栈顺序并实时更新 `t_max`，命中近面后立即剪枝所有更远分支。
+   - 遍历时采用 **近子节点优先（Near-Child-First）** 栈顺序并实时更新 `t_max`，命中近面后立即剪枝所有更远分支。
 3. **懒构建（Lazy Per-Geometry Cache）**：
    - 普通几何体渲染时不消耗构建 BVH 的 CPU 与内存；仅在首次调用 `scene.raycast()` 且射线通过该节点世界 AABB 粗筛后，才在局部空间构建并按 `GeometryId` 缓存 BVH（同几何体被多个 `Mesh` 复用时共享同一棵 BVH）。
    - 世界法线变换严格使用局部模型矩阵的逆转置矩阵（`inverse().transpose()`），确保非等比缩放（Non-Uniform Scale）下法线依然正交于表面。

@@ -6,7 +6,7 @@
 
 假设你手下有 10 万名手速极快的工厂工人（GPU 核心）：
 - **传统 CPU 驱动（WebGL）**：单线程 JS 经理挨个给工人打电话——“把 1 号箱刷红并搬过去！把 2 号箱刷蓝并搬过去！……”工人干活很快，但经理光拨号就用光了整整 16.6 毫秒（**Draw Call 瓶颈**）。
-- **现代 GPU-Driven（`gpujs` + WebGPU）**：经理直接把一张**二进制总货单（`StorageBuffer`）**扔到工厂门口，按一次电铃（**Compute Shader + 1 次 `draw_indexed_indirect`**）。几千个 GPU 线程瞬间并行检查全部 10 万个箱子，把相机背后看不见的 70% 直接划掉，把剩下的 3 万个紧凑打包，一口气全部画完！
+- **现代 GPU-Driven（`gpujs` + WebGPU）**：经理直接把一张 **二进制总货单（`StorageBuffer`）** 扔到工厂门口，按一次电铃（**Compute Shader + 1 次 `draw_indexed_indirect`**）。几千个 GPU 线程瞬间并行检查全部 10 万个箱子，把相机背后看不见的 70% 直接划掉，把剩下的 3 万个紧凑打包，一口气全部画完！
 
 ## 1. WebGPU 核心资源模型（`wgpu`）
 
@@ -23,7 +23,7 @@ WebGPU 彻底抛弃了 WebGL 容易出错的全局状态机（`gl.bindTexture`�
 
 ## 2. 着色器与 WGSL（顶点、片元与计算着色器）
 
-**着色器（Shader）**是用 **WGSL**（WebGPU Shading Language，强类型、风格接近 Rust）编写的微型程序，在显卡数千个核心上同时并发执行：
+**着色器（Shader）** 是用 **WGSL**（WebGPU Shading Language，强类型、风格接近 Rust）编写的微型程序，在显卡数千个核心上同时并发执行：
 
 1. **顶点着色器（`@vertex`）**：把模型顶点变换到裁剪空间。
 2. **片元着色器（`@fragment`）**：计算三角形覆盖的每个像素最终颜色。
