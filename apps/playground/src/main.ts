@@ -48,7 +48,9 @@ import { createInstancing100kDemo } from './demos/instancing-100k.js';
 import { createPickingDemo } from './demos/picking-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
 import {
+  HudCollapseState,
   LOCALE_STORAGE_KEY,
+  MOBILE_HUD_BREAKPOINT_PX,
   createI18n,
   formatAutoRunDone,
   formatAutoRunProgress,
@@ -100,8 +102,37 @@ async function bootstrap() {
 
   i18n.applyToDocument(document);
 
+  const hudEl = document.getElementById('hud')!;
+  const btnHudToggle = document.getElementById('btn-hud-toggle') as HTMLButtonElement | null;
+  const statsCompactEl = document.getElementById('stats-compact');
+  const hudCollapse = new HudCollapseState(window.innerWidth, MOBILE_HUD_BREAKPOINT_PX);
+  const syncHudCollapseUi = () => {
+    const collapsed = hudCollapse.collapsed;
+    hudEl.classList.toggle('collapsed', collapsed);
+    if (btnHudToggle) {
+      btnHudToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btnHudToggle.textContent = collapsed ? i18n.t('hudControlsShow') : i18n.t('hudControlsHide');
+    }
+  };
+  hudCollapse.onChange(syncHudCollapseUi);
+  syncHudCollapseUi();
+
+  btnHudToggle?.addEventListener('click', () => {
+    hudCollapse.toggle();
+  });
+  window.addEventListener('resize', () => {
+    hudCollapse.handleViewportResize(window.innerWidth);
+  });
+
   const btnLang = document.getElementById('btn-lang') as HTMLButtonElement;
   const gpuCanvas = document.getElementById('canvas') as HTMLCanvasElement;
+  // On mobile, tapping the 3D canvas while controls are expanded collapses the drawer immediately
+  // so users can orbit and interact with the 3D scene unobstructed.
+  gpuCanvas.addEventListener('pointerdown', () => {
+    if (window.innerWidth <= MOBILE_HUD_BREAKPOINT_PX && !hudCollapse.collapsed) {
+      hudCollapse.collapse();
+    }
+  });
   const threeHost = document.getElementById('three-host') as HTMLDivElement;
   const marqueeBox = document.getElementById('marquee-box') as HTMLDivElement;
   const statsEl = document.getElementById('stats')!;
@@ -638,6 +669,7 @@ async function bootstrap() {
   const applyLocaleUi = () => {
     i18n.applyToDocument(document);
     syncBackendBadgeUi();
+    syncHudCollapseUi();
     // Refresh active demo hint & force immediate live telemetry re-render on next frame.
     const demo = demoSelect.value;
     if (demo === 'instancing') statusHint.textContent = i18n.t('hintInstancing');
@@ -961,13 +993,17 @@ async function bootstrap() {
       uiTimer = 0;
       const st = renderer.getFrameStats();
       const loc = i18n.getLocale();
-      statsEl.textContent = formatStats(
+      const statsStr = formatStats(
         loc,
         st.fps,
         renderer.pixelWidth,
         renderer.pixelHeight,
         st.drawCalls,
       );
+      statsEl.textContent = statsStr;
+      if (statsCompactEl) {
+        statsCompactEl.textContent = `${st.fps.toFixed(1)} FPS · ${st.drawCalls} draw`;
+      }
 
       if (demo === 'instancing') {
         telemetryBox.innerHTML = formatInstancingTelemetry(

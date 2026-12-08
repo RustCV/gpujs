@@ -22,6 +22,9 @@ const ZH_MESSAGES = {
   backHomeTitle: '返回 gpujs 官网首页',
   backPrevious: '← 返回',
   backPreviousTitle: '返回上一页',
+  hudControlsShow: '参数 ▾',
+  hudControlsHide: '收起 ▴',
+  hudControlsToggleTitle: '展开或收起参数面板',
   langButton: 'EN',
   langButtonTitle: '切换为英文 / Switch to English',
   statsInit: '正在初始化 WebGPU...',
@@ -134,6 +137,9 @@ const EN_MESSAGES: Record<I18nKey, string> = {
   backHomeTitle: 'Back to gpujs Home',
   backPrevious: '← Back',
   backPreviousTitle: 'Return to previous page',
+  hudControlsShow: 'Controls ▾',
+  hudControlsHide: 'Hide ▴',
+  hudControlsToggleTitle: 'Expand or collapse controls',
   langButton: '中文',
   langButtonTitle: 'Switch to Chinese / 切换为中文',
   statsInit: 'Initializing WebGPU...',
@@ -266,6 +272,61 @@ export function parseBackendQueryParam(search: string): 'auto' | 'webgpu' | 'web
     // Ignore malformed query strings.
   }
   return 'auto';
+}
+
+export const MOBILE_HUD_BREAKPOINT_PX = 768;
+
+/**
+ * Responsive HUD drawer state machine:
+ * - Collapsed by default on mobile/narrow viewports (`<= 768px`) so ~88% of the screen stays unobstructed for 3D.
+ * - Expanded by default on desktop (`> 768px`), while still allowing one-click collapse/expand.
+ */
+export class HudCollapseState {
+  private _collapsed: boolean;
+  private manualOverride = false;
+  private readonly breakpointPx: number;
+  private readonly listeners = new Set<(collapsed: boolean) => void>();
+
+  constructor(viewportWidth: number, breakpointPx = MOBILE_HUD_BREAKPOINT_PX) {
+    this.breakpointPx = breakpointPx;
+    this._collapsed = viewportWidth <= breakpointPx;
+  }
+
+  get collapsed(): boolean {
+    return this._collapsed;
+  }
+
+  private update(next: boolean): boolean {
+    if (this._collapsed === next) return this._collapsed;
+    this._collapsed = next;
+    for (const cb of this.listeners) cb(this._collapsed);
+    return this._collapsed;
+  }
+
+  collapse(): boolean {
+    this.manualOverride = true;
+    return this.update(true);
+  }
+
+  expand(): boolean {
+    this.manualOverride = true;
+    return this.update(false);
+  }
+
+  toggle(): boolean {
+    this.manualOverride = true;
+    return this.update(!this._collapsed);
+  }
+
+  handleViewportResize(viewportWidth: number): boolean {
+    if (this.manualOverride) return this._collapsed;
+    return this.update(viewportWidth <= this.breakpointPx);
+  }
+
+  onChange(listener: (collapsed: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 }
 
 export interface BackTarget {

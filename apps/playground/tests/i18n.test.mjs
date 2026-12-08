@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   DEFAULT_LOCALE,
+  HudCollapseState,
   I18N_MESSAGES,
   LOCALE_STORAGE_KEY,
   createI18n,
@@ -176,6 +177,32 @@ test('parseBackendQueryParam parses ?backend=webgl2|webgpu and defaults safely t
   assert.equal(parseBackendQueryParam('?backend=invalid'), 'auto');
   assert.ok(I18N_MESSAGES.en.backendWebGl2.includes('WebGL2'));
   assert.ok(I18N_MESSAGES.zh.backendWebGl2.includes('WebGL2'));
+});
+
+test('HudCollapseState defaults collapsed on mobile (<= 768px) and expanded on desktop (> 768px)', () => {
+  const mobileHud = new HudCollapseState(390);
+  assert.equal(mobileHud.collapsed, true);
+  assert.equal(mobileHud.toggle(), false);
+  assert.equal(mobileHud.collapsed, false);
+  assert.equal(mobileHud.collapse(), true);
+  assert.equal(mobileHud.collapsed, true);
+
+  const desktopHud = new HudCollapseState(1440);
+  assert.equal(desktopHud.collapsed, false);
+  const events = [];
+  desktopHud.onChange((c) => events.push(c));
+  desktopHud.collapse();
+  desktopHud.collapse(); // idempotent
+  desktopHud.expand();
+  assert.deepEqual(events, [true, false]);
+
+  // Auto-adapts when crossing mobile/desktop breakpoint if user has not manually toggled
+  const autoHud = new HudCollapseState(1280);
+  assert.equal(autoHud.collapsed, false);
+  autoHud.handleViewportResize(390);
+  assert.equal(autoHud.collapsed, true);
+  autoHud.handleViewportResize(1280);
+  assert.equal(autoHud.collapsed, false);
 });
 
 test('dynamic telemetry and picking formatters localize cleanly in zh and en', () => {
