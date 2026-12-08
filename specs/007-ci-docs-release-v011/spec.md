@@ -1,6 +1,6 @@
 # Feature Spec: 007 Stage 0 — Automated CI Gate, Bilingual Docs Sync & `@gpujs-org/core@0.1.1` Release
 
-- **Status**: Implemented (Awaiting Final Release Push/Publish Confirmation)
+- **Status**: Implemented
 - **Milestone**: v0.1.1 (Stage 0 Foundation)
 - **Related ADRs**: ADR-011 (`docs/architecture-adr.md`), Constitution v1.2 (`specs/constitution.md`)
 
