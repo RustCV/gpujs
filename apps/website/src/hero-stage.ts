@@ -109,6 +109,7 @@ export async function createHeroStage(
   const renderer = await WebGPURenderer.create(canvas, {
     autoResize: true,
     maxDevicePixelRatio: 2,
+    fallback: 'none',
   });
   renderer.setMsaa(4);
   renderer.setToneMapping('aces');

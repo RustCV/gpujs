@@ -51,6 +51,25 @@
       #btn-back:hover {
         background: rgba(255, 255, 255, 0.13); color: #ffffff; border-color: rgba(255, 255, 255, 0.28);
       }
+      #backend-badge {
+        display: none; align-items: center; gap: 5px;
+        padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+        letter-spacing: 0.01em; white-space: nowrap;
+      }
+      #backend-badge.webgpu {
+        display: inline-flex; background: rgba(63, 185, 80, 0.16);
+        border: 1px solid rgba(63, 185, 80, 0.45); color: #7ee787;
+      }
+      #backend-badge.webgl2 {
+        display: inline-flex; background: rgba(210, 153, 34, 0.18);
+        border: 1px solid rgba(210, 153, 34, 0.5); color: #e3b341;
+      }
+      #webgl2-notice {
+        display: none; font-size: 11px; line-height: 1.4; color: #e3b341;
+        background: rgba(210, 153, 34, 0.12); border: 1px solid rgba(210, 153, 34, 0.35);
+        border-radius: 7px; padding: 6px 9px;
+      }
+      #webgl2-notice.visible { display: block; }
       #hud .hud-header { display: flex; align-items: center; gap: 9px; }
       #hud h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
       #btn-lang {
@@ -158,8 +177,12 @@
     <div id="hud">
       <div class="hud-topbar">
         <a id="btn-back" href="../" data-i18n="backHome" data-i18n-title="backHomeTitle" title="Back to gpujs Home">← Home</a>
-        <button id="btn-lang" data-i18n="langButton" data-i18n-title="langButtonTitle" title="Switch to Chinese / 切换为中文">中文</button>
+        <div style="display: flex; align-items: center; gap: 6px">
+          <span id="backend-badge"></span>
+          <button id="btn-lang" data-i18n="langButton" data-i18n-title="langButtonTitle" title="Switch to Chinese / 切换为中文">中文</button>
+        </div>
       </div>
+      <div id="webgl2-notice" data-i18n="webgl2CompatNotice"></div>
       <div class="hud-header">
         <img src="./favicon.svg" alt="gpujs" width="26" height="26" style="display: block; flex-shrink: 0" />
         <div>
@@ -354,9 +377,13 @@
 
     <div id="error-banner">
       <div class="card">
-        <h2 data-i18n="errorBannerTitle">WebGPU Initialization Failed</h2>
-        <p id="error-message"></p>
+        <h2 data-i18n="errorBannerTitle">Graphics Initialization Failed</h2>
+        <p id="error-guidance" style="margin-bottom: 10px; color: #c9d1d9; font-size: 13px; line-height: 1.5" data-i18n="errorGuidance"></p>
+        <p id="error-message" style="color: #8b949e; font-size: 12px; line-height: 1.45"></p>
         <code id="error-code"></code>
+        <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap">
+          <a href="../" style="display: inline-block; padding: 7px 14px; border-radius: 8px; background: #238636; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600" data-i18n="errorBackHome">← Back to Home</a>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

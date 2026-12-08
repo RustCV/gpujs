@@ -115,9 +115,14 @@ const ZH_MESSAGES = {
   hintCustomWgsl: '拖拽旋转视角。左侧为 Raw WGSL 菲涅尔全息球，右侧为 PBR 钩子波浪与同步形变软阴影。',
   hintHierarchy: 'Reverse-Z 层级变换演示（0.05..50,000 超大景深范围）。',
 
-  // Error banner
-  errorBannerTitle: 'WebGPU 初始化失败',
+  // Error banner & backend badge
+  backendWebGpu: 'WebGPU',
+  backendWebGl2: 'WebGL2 兼容',
+  webgl2CompatNotice: '当前设备未开放 WebGPU，已自动启用独立 WebGL2 兼容后端（部分 Compute 剔除与 WGSL 钩子将自动降级）。',
+  errorBannerTitle: 'WebGPU / WebGL2 初始化失败',
   errorCodePrefix: '错误码',
+  errorGuidance: '当前浏览器同时不支持 WebGPU 与 WebGL2。请尝试在系统最新版 Chrome / Safari 中打开，或返回官网观看高清演示视频。',
+  errorBackHome: '← 返回官网首页',
 } as const;
 
 export type I18nKey = keyof typeof ZH_MESSAGES;
@@ -225,9 +230,14 @@ const EN_MESSAGES: Record<I18nKey, string> = {
     'Drag to orbit. Raw WGSL Fresnel hologram (left) + PBR-Hook wave with displaced shadow (right).',
   hintHierarchy: 'Reverse-Z hierarchy demo (0.05..50,000 depth range).',
 
-  // Error banner
-  errorBannerTitle: 'WebGPU Initialization Failed',
+  // Error banner & backend badge
+  backendWebGpu: 'WebGPU',
+  backendWebGl2: 'WebGL2 Compat',
+  webgl2CompatNotice: 'WebGPU unavailable on this device — running on the isolated WebGL2 compatibility backend (Compute culling & WGSL hooks gracefully downgraded).',
+  errorBannerTitle: 'Graphics Initialization Failed',
   errorCodePrefix: 'Error Code',
+  errorGuidance: 'Neither WebGPU nor WebGL2 is available in this browser. Try opening in the latest Chrome or Safari, or return home to watch the recorded previews.',
+  errorBackHome: '← Back to Home',
 };
 
 export const I18N_MESSAGES: Record<Locale, Record<I18nKey, string>> = {
@@ -244,6 +254,18 @@ export function resolveInitialLocale(stored: string | null | undefined): Locale 
 /** Toggles between `'zh'` and `'en'`. */
 export function toggleLocale(locale: Locale): Locale {
   return locale === 'zh' ? 'en' : 'zh';
+}
+
+/** Parses optional `?backend=webgpu|webgl2` URL query override, defaulting safely to `'auto'`. */
+export function parseBackendQueryParam(search: string): 'auto' | 'webgpu' | 'webgl2' {
+  if (!search) return 'auto';
+  try {
+    const val = new URLSearchParams(search).get('backend');
+    if (val === 'webgpu' || val === 'webgl2') return val;
+  } catch {
+    // Ignore malformed query strings.
+  }
+  return 'auto';
 }
 
 export interface BackTarget {

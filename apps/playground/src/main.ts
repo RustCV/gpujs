@@ -62,6 +62,7 @@ import {
   formatReserveSuccess,
   formatStats,
   formatThreeStats,
+  parseBackendQueryParam,
   resolveBackTarget,
   resolveInitialLocale,
 } from './i18n.js';
@@ -157,12 +158,35 @@ async function bootstrap() {
   const sharedWasmMeta = document
     .querySelector<HTMLMetaElement>('meta[name="gpujs-wasm-url"]')
     ?.getAttribute('content');
+  const backendPref = parseBackendQueryParam(window.location.search);
   const renderer = await WebGPURenderer.create(gpuCanvas, {
     autoResize: true,
     maxDevicePixelRatio: 2,
+    backend: backendPref,
+    fallback: 'webgl2',
     ...(sharedWasmMeta ? { wasmUrl: new URL(sharedWasmMeta, window.location.href) } : {}),
   });
   renderer.onDeviceLost((err) => showError(err));
+
+  const backendBadge = document.getElementById('backend-badge');
+  const webgl2Notice = document.getElementById('webgl2-notice');
+  const isWebGl2Compat = renderer.backend === 'webgl2';
+  const syncBackendBadgeUi = () => {
+    if (backendBadge) {
+      backendBadge.className = isWebGl2Compat ? 'webgl2' : 'webgpu';
+      backendBadge.textContent = isWebGl2Compat
+        ? i18n.t('backendWebGl2')
+        : i18n.t('backendWebGpu');
+    }
+    if (webgl2Notice) {
+      webgl2Notice.classList.toggle('visible', isWebGl2Compat);
+    }
+  };
+  syncBackendBadgeUi();
+  if (isWebGl2Compat) {
+    instCountSelect.value = '10000';
+    benchCountSelect.value = '10000';
+  }
 
   // --- Demo 0: Reverse-Z Hierarchy ---
   const hierarchyScene = new Scene();
@@ -259,9 +283,10 @@ async function bootstrap() {
   pbrScene.add(pbrShowcaseGroup);
   let loadedModel: ObjectNode | null = null;
 
-  // --- Demo 2 & Demo 3 (gpujs side): 100k Dynamic PBR Instancing ---
+  // --- Demo 2 & Demo 3 (gpujs side): Dynamic PBR Instancing (100k WebGPU / 10k default WebGL2) ---
   const initialAspect = gpuCanvas.width / Math.max(gpuCanvas.height, 1);
-  const instancingDemo = createInstancing100kDemo(renderer, initialAspect, 100_000);
+  const defaultInstCount = isWebGl2Compat ? 10_000 : 100_000;
+  const instancingDemo = createInstancing100kDemo(renderer, initialAspect, defaultInstCount);
 
   // --- Demo 4: Dual Picking (100k GPU ID-Buffer + CPU SAH BVH) ---
   const pickingDemo = createPickingDemo(
@@ -612,6 +637,7 @@ async function bootstrap() {
 
   const applyLocaleUi = () => {
     i18n.applyToDocument(document);
+    syncBackendBadgeUi();
     // Refresh active demo hint & force immediate live telemetry re-render on next frame.
     const demo = demoSelect.value;
     if (demo === 'instancing') statusHint.textContent = i18n.t('hintInstancing');

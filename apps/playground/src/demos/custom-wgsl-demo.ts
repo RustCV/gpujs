@@ -69,6 +69,41 @@ fn hook_fragment(f: PbrHookFragmentInput) -> PbrHookFragmentInput {
 }
 `;
 
+const RAW_HOLOGRAM_GLSL_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_normal;
+uniform mat4 u_viewProj;
+uniform mat4 u_model;
+out vec3 v_worldPos;
+out vec3 v_worldNormal;
+void main() {
+  vec4 wp = u_model * vec4(a_pos, 1.0);
+  v_worldPos = wp.xyz;
+  v_worldNormal = normalize(mat3(u_model) * a_normal);
+  gl_Position = u_viewProj * wp;
+}
+`;
+
+const RAW_HOLOGRAM_GLSL_FS = `#version 300 es
+precision highp float;
+uniform vec3 u_cameraPos;
+uniform float u_time;
+uniform vec4 u_custom[16];
+in vec3 v_worldPos;
+in vec3 v_worldNormal;
+out vec4 outColor;
+void main() {
+  vec3 n = normalize(v_worldNormal);
+  vec3 v = normalize(u_cameraPos - v_worldPos);
+  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 2.4);
+  float scan = 0.65 + 0.35 * sin(v_worldPos.y * 16.0 - u_time * 4.5);
+  vec3 glow = u_custom[0].rgb * (0.45 + fresnel * 3.6) * scan;
+  float alpha = clamp(0.32 + fresnel * 0.68, 0.0, 1.0);
+  outColor = vec4(glow * alpha, alpha);
+}
+`;
+
 export interface CustomWgslDemoController {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
@@ -133,11 +168,13 @@ export async function createCustomWgslDemo(
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Left: Raw WGSL holographic energy sphere.
+  // Left: Raw WGSL holographic energy sphere (with optional GLSL ES 3.00 parity override for WebGL2).
   const rawMat = new CustomShaderMaterial({
     mode: 'raw',
     vertexWgsl: RAW_HOLOGRAM_VS,
     fragmentWgsl: RAW_HOLOGRAM_FS,
+    vertexGlsl: RAW_HOLOGRAM_GLSL_VS,
+    fragmentGlsl: RAW_HOLOGRAM_GLSL_FS,
     alphaMode: 'blend',
     cullMode: 'back',
     uniforms: {
@@ -190,6 +227,8 @@ export async function createCustomWgslDemo(
           '@vertex fn vs_main() -> @builtin(position) vec4<f32> { let oops: f32 = INVALID_TOKEN; return vec4<f32>(oops); }',
         fragmentWgsl:
           '@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }',
+        vertexGlsl: '#version 300 es\nvoid main() { float oops = INVALID_TOKEN; gl_Position = vec4(oops); }',
+        fragmentGlsl: '#version 300 es\nprecision highp float; out vec4 c; void main() { c = vec4(1.0); }',
       });
       try {
         await renderer.compileCustomMaterial(broken);

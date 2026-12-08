@@ -14,6 +14,7 @@ import {
   formatGpuPickRect,
   formatInstancingTelemetry,
   formatStats,
+  parseBackendQueryParam,
   resolveBackTarget,
   resolveInitialLocale,
   toggleLocale,
@@ -165,6 +166,16 @@ test('resolveBackTarget handles docs referrer, home referrer, direct visit, exte
       canUseHistoryBack: false,
     },
   );
+});
+
+test('parseBackendQueryParam parses ?backend=webgl2|webgpu and defaults safely to auto', () => {
+  assert.equal(parseBackendQueryParam(''), 'auto');
+  assert.equal(parseBackendQueryParam('?demo=pbr'), 'auto');
+  assert.equal(parseBackendQueryParam('?backend=webgl2'), 'webgl2');
+  assert.equal(parseBackendQueryParam('?demo=instancing&backend=webgpu'), 'webgpu');
+  assert.equal(parseBackendQueryParam('?backend=invalid'), 'auto');
+  assert.ok(I18N_MESSAGES.en.backendWebGl2.includes('WebGL2'));
+  assert.ok(I18N_MESSAGES.zh.backendWebGl2.includes('WebGL2'));
 });
 
 test('dynamic telemetry and picking formatters localize cleanly in zh and en', () => {
