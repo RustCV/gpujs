@@ -149,7 +149,11 @@ const EN_MESSAGES = {
   benchSub:
     'Measured on Apple Silicon Chrome WebGPU (100,000 dynamic PBR cubes, 1675×1072px, 1× MSAA, Bloom off, identical geometry, seed, and wave equation, 1s warm-up skipped).',
   benchBarCullTitle: 'Drawn Instances per Frame (Lower = Less GPU Work)',
+  benchGpujsCull: 'gpujs (GPU Cull)',
+  benchGpujsCullVal: '30,012 (70% culled)',
   benchBarBwTitle: 'CPU → GPU Upload Bandwidth per Frame (Lower = Less Bus Traffic)',
+  benchBwGpujsVal: '4.8 MB / frame',
+  benchBwThreeVal: '6.4 MB / frame',
   benchBarCpuTitle: 'CPU Frame Time: Update + Submit (Lower = More Main-Thread Headroom)',
   benchFootnote:
     'At 60 Hz VSync, all three engines finish 12-triangle boxes inside 16.67 ms (~59.9 FPS). gpujs cuts GPU vertex shading by 3.3× (70% culled) and upload traffic by 25% (4.8 vs 6.4 MB/frame), scaling dramatically on higher-poly meshes, shadows, and mobile GPUs.',
@@ -331,7 +335,11 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   benchSub:
     'Apple Silicon Chrome WebGPU 实测（100,000 动态 PBR 立方体、1675×1072px、1× MSAA、关闭 Bloom、统一几何体/随机种子/波浪方程，跳过首 1 秒预热）。',
   benchBarCullTitle: '每帧实际绘制实例数（越低 = GPU 顶点负载越小）',
+  benchGpujsCull: 'gpujs（GPU 剔除）',
+  benchGpujsCullVal: '30,012（剔除 70%）',
   benchBarBwTitle: '每帧 CPU → GPU 上传带宽（越低 = 总线占用越低）',
+  benchBwGpujsVal: '4.8 MB / 帧',
+  benchBwThreeVal: '6.4 MB / 帧',
   benchBarCpuTitle: '单帧 CPU 总耗时：更新 + 提交（越低 = 主线程余量越大）',
   benchFootnote:
     '60 Hz VSync 下三者对 12 面简易方块均在 16.67 ms 内完成（~59.9 FPS）。gpujs 凭借 70% GPU 视锥剔除（减少 3.3 倍顶点着色）与 25% 更低上传带宽（4.8 vs 6.4 MB/帧），在中高模、多阴影与移动端 GPU 场景下优势会成倍放大。',

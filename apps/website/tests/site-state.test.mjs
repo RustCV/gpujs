@@ -198,3 +198,35 @@ test('website hero and roadmap badges match @gpujs-org/core version and omit pin
     }
   }
 });
+
+test('website briefing cards use locale-aware data-docs-path links and footer avoids internal ADR jargon', () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'apps/website/index.html'), 'utf8');
+
+  const briefingSlugs = [
+    'wgpu-and-reverse-z',
+    'wgsl-pbr-and-ibl-compute',
+    'gpu-driven-culling-indirect',
+    'render-graph-shadows-bloom',
+    'dual-picking-and-custom-wgsl',
+    'wasm-perf-and-release',
+  ];
+
+  for (const slug of briefingSlugs) {
+    assert.ok(
+      indexHtml.includes(`href="./docs/briefings/${slug}.html"`),
+      `Website briefing card must default to English href="./docs/briefings/${slug}.html"`,
+    );
+    assert.ok(
+      indexHtml.includes(`data-docs-path="briefings/${slug}.html"`),
+      `Website briefing card must declare data-docs-path="briefings/${slug}.html" for bilingual locale switching`,
+    );
+  }
+
+  assert.equal(
+    indexHtml.includes('>ADR</a>'),
+    false,
+    'Public website footer should link to user-facing Architecture docs rather than internal "ADR" jargon',
+  );
+});

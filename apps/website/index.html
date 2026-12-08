@@ -382,7 +382,7 @@
           <div class="bar-card">
             <h4 data-i18n="benchBarCullTitle">Drawn Instances per Frame</h4>
             <div class="bar-row">
-              <div class="bar-meta"><span>gpujs (GPU Cull)</span><strong>30,012 (70% culled)</strong></div>
+              <div class="bar-meta"><span data-i18n="benchGpujsCull">gpujs (GPU Cull)</span><strong data-i18n="benchGpujsCullVal">30,012 (70% culled)</strong></div>
               <div class="bar-track"><div class="bar-fill gpujs" style="width: 30%"></div></div>
             </div>
             <div class="bar-row">
@@ -398,15 +398,15 @@
           <div class="bar-card">
             <h4 data-i18n="benchBarBwTitle">CPU → GPU Upload Bandwidth</h4>
             <div class="bar-row">
-              <div class="bar-meta"><span>gpujs (48B TRS)</span><strong>4.8 MB / frame</strong></div>
+              <div class="bar-meta"><span>gpujs (48B TRS)</span><strong data-i18n="benchBwGpujsVal">4.8 MB / frame</strong></div>
               <div class="bar-track"><div class="bar-fill gpujs" style="width: 75%"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-meta"><span>Three.js WebGL (64B Mat4)</span><strong>6.4 MB / frame</strong></div>
+              <div class="bar-meta"><span>Three.js WebGL (64B Mat4)</span><strong data-i18n="benchBwThreeVal">6.4 MB / frame</strong></div>
               <div class="bar-track"><div class="bar-fill webgl" style="width: 100%"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-meta"><span>Three.js WebGPU (64B Mat4)</span><strong>6.4 MB / frame</strong></div>
+              <div class="bar-meta"><span>Three.js WebGPU (64B Mat4)</span><strong data-i18n="benchBwThreeVal">6.4 MB / frame</strong></div>
               <div class="bar-track"><div class="bar-fill webgpu" style="width: 100%"></div></div>
             </div>
           </div>
@@ -505,27 +505,27 @@
           <p data-i18n="docsSub"></p>
         </div>
         <div class="grid-3">
-          <a class="briefing-card" href="./docs/zh/briefings/wgpu-and-reverse-z.html">
+          <a class="briefing-card" href="./docs/briefings/wgpu-and-reverse-z.html" data-docs-path="briefings/wgpu-and-reverse-z.html">
             <h3 data-i18n="b1Title"></h3>
             <p data-i18n="b1Desc"></p>
           </a>
-          <a class="briefing-card" href="./docs/zh/briefings/wgsl-pbr-and-ibl-compute.html">
+          <a class="briefing-card" href="./docs/briefings/wgsl-pbr-and-ibl-compute.html" data-docs-path="briefings/wgsl-pbr-and-ibl-compute.html">
             <h3 data-i18n="b2Title"></h3>
             <p data-i18n="b2Desc"></p>
           </a>
-          <a class="briefing-card" href="./docs/zh/briefings/gpu-driven-culling-indirect.html">
+          <a class="briefing-card" href="./docs/briefings/gpu-driven-culling-indirect.html" data-docs-path="briefings/gpu-driven-culling-indirect.html">
             <h3 data-i18n="b3Title"></h3>
             <p data-i18n="b3Desc"></p>
           </a>
-          <a class="briefing-card" href="./docs/zh/briefings/render-graph-shadows-bloom.html">
+          <a class="briefing-card" href="./docs/briefings/render-graph-shadows-bloom.html" data-docs-path="briefings/render-graph-shadows-bloom.html">
             <h3 data-i18n="b4Title"></h3>
             <p data-i18n="b4Desc"></p>
           </a>
-          <a class="briefing-card" href="./docs/zh/briefings/dual-picking-and-custom-wgsl.html">
+          <a class="briefing-card" href="./docs/briefings/dual-picking-and-custom-wgsl.html" data-docs-path="briefings/dual-picking-and-custom-wgsl.html">
             <h3 data-i18n="b5Title"></h3>
             <p data-i18n="b5Desc"></p>
           </a>
-          <a class="briefing-card" href="./docs/zh/briefings/wasm-perf-and-release.html">
+          <a class="briefing-card" href="./docs/briefings/wasm-perf-and-release.html" data-docs-path="briefings/wasm-perf-and-release.html">
             <h3 data-i18n="b6Title"></h3>
             <p data-i18n="b6Desc"></p>
           </a>
@@ -573,7 +573,7 @@
           <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
           <a href="./playground/" data-i18n="navPlayground">Playground</a>
           <a href="https://github.com/gpujs-org/gpujs" target="_blank" rel="noreferrer">GitHub</a>
-          <a href="https://github.com/gpujs-org/gpujs/blob/main/docs/architecture-adr.md" target="_blank" rel="noreferrer">ADR</a>
+          <a href="./docs/reference/architecture.html" data-docs-path="reference/architecture.html" data-i18n="navArchitecture">Architecture</a>
           <span data-i18n="footerLicense">Dual-licensed under MIT OR Apache-2.0</span>
         </div>
       </div>
