@@ -14,6 +14,7 @@
 - **开发者体验**：心智模型对齐 Three.js（保留 `Scene / Camera / Mesh / Material` 等直观概念），但采用现代异步、Handle 与批处理/Compute 范式重构，零历史包袱。
 - **性能代差**：内核彻底转向 **GPU-Driven Rendering**（Compute Shader 视锥剔除 + `draw_indexed_indirect` + StorageBuffer 零拷贝实例化），在海量动态物体、通用 GPU 计算、点云/3DGS 等现代场景下对 Three.js 形成降维打击。
 - **双端同构**：基于 Rust `wgpu`，一套内核同时编译为 **浏览器 WebGPU + WASM**（前端生态优先）和 **Native（macOS Metal / Vulkan / DX12，用于极速开发调试、离屏视觉回归测试及原生复用）**。
+- **全端可达（独立 WebGL2 兼容通道，宪法 v1.2）**：在保持 Rust + `wgpu` 主内核 100% 纯粹零包袱的前提下，TypeScript SDK 提供一套物理独立、零依赖、动态懒加载的 **纯 TS WebGL2 兼容后端（`< 60 KB` gzip）**；仅当移动端或旧浏览器无可用 WebGPU 适配器时跳过 WASM 按需启用，确保开箱全端可渲染（详见 ADR-011）。
 
 ### 2. 团队画像与执行模式（个性化定制）
 - **核心优势**：项目负责人为 **Rust 老手**（熟练泛型、生命周期、`unsafe` 与 WASM 生态），每周 **40h+ 全职冲刺**。

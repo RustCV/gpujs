@@ -5,11 +5,12 @@
 ---
 
 ## ADR-001：双端同构渲染核（WebGPU 优先 + Native 复用）
-- **状态**：已锁定
-- **决策**：核心引擎 `gpujs-core` 基于 Rust `wgpu` 编写，保持平台无关；通过 `gpujs-wasm` 编译为浏览器 WebGPU + WASM（核心目标产物），同时通过 `gpujs-native` 编译为桌面/无头原生程序（Metal / Vulkan / DX12）。
+- **状态**：已锁定（v1.2 补充 ADR-011：允许 TS 侧物理独立懒加载 WebGL2 兼容后端）
+- **决策**：核心引擎 `gpujs-core` 基于 Rust `wgpu` 编写，保持平台无关；通过 `gpujs-wasm` 编译为浏览器 WebGPU + WASM（核心目标产物），同时通过 `gpujs-native` 编译为桌面/无头原生程序（Metal / Vulkan / DX12）。Rust 核心内**严禁**引入任何 WebGL/GL 后端代码。
 - **理由**：
-  1. 浏览器端零历史包袱拥抱 WebGPU（不做 WebGL2 兼容降级，全力释放 Compute Shader 与 Indirect Draw 特性）。
+  1. Rust 内核零历史包袱拥抱 WebGPU，全力释放 Compute Shader 与 Indirect Draw 特性，守住 `< 500 KB` gzip WASM 体积红线。
   2. Native 端提供 1~2 秒编译迭代、Xcode Metal / RenderDoc 抓帧调试，以及无头 CI 视觉回归测试能力，同时保留未来赋能 `RustCV` 原生生态的复利价值。
+  3. 面向不支持 WebGPU 的移动端/旧浏览器兼容诉求，通过 ADR-011 定义的纯 TypeScript 独立懒加载 WebGL2 兼容后端解决，与 Rust 主系统完全物理隔离。
 
 ---
 
@@ -93,3 +94,14 @@
     1. Rust 单元测试（数学库、Reverse-Z 矩阵、Frustum 平面提取、Command Buffer 编解码、BVH 求交）。
     2. **Native 无头离屏截图回归测试（Golden Image Test）**：在 CI / 本地通过 `gpujs-native` 无头模式渲染核心测试场景（PBR 球、阴影、10 万实例 Culling、Bloom），自动比对基线 PNG 像素误差，防止着色器或管线重构引入视觉退化。
     3. WASM 编译与体积门禁检查（每次里程碑验证 `wasm-pack` 构建与 `.wasm` gzip 体积）及 Chrome WebGPU 零警告实测。
+
+---
+
+## ADR-011：物理独立、按需懒加载的纯 TypeScript WebGL2 兼容后端（宪法 v1.2 修订）
+- **状态**：已锁定（已落地，Spec 006）
+- **背景**：在真实移动端测试中（尤其是国产 Android 机型、华为/鸿蒙系统、内置 WebView 及旧版 iOS 浏览器），`navigator.gpu` 缺失或 `requestAdapter()` 返回 `null` 仍是普遍现状。若完全拒绝渲染，移动访客在 Playground 与业务应用中将直接遭遇报错死胡同；但若在 `wgpu` 内开启 `GL` 后端，会导致核心 WASM 体积暴涨至 800 KB–1.2 MB+ 并破坏 Compute 管线。
+- **决策**：
+  1. **双系统物理隔离**：在 `packages/gpujs/src/backends/` 中抽出统一 `RenderBackend` 抽象层。主系统保持现有 `WasmWebGpuBackend`（Rust `gpujs-core` + `wgpu`，零改动）；新增独立、零外部依赖的纯 TypeScript `WebGl2Backend`（`packages/gpujs/src/backends/webgl2/`），通过动态 `import()` 按需加载。
+  2. **零首屏税与零 WASM 浪费**：WebGPU 可用浏览器永不下载 WebGL2 chunk（`0 KB` 额外体积）；无 WebGPU 浏览器在预探测阶段跳过 `gpujs_wasm_bg.wasm`（省去 328.6 KB Brotli 下载与 WASM 编译），仅拉取 `< 60 KB` gzip 的纯 TS WebGL2 兼容模块。
+  3. **显式可控与诚实降级**：`WebGPURenderer.create(canvas, { fallback?: 'webgl2' | 'none' })` 默认 `fallback: 'webgl2'`，并暴露只读 `renderer.backend: 'webgpu' | 'webgl2'`；官网首页 Hero 显式传 `fallback: 'none'` 以保留高清录屏降级，Playground 默认走 WebGL2 兼容渲染并展示后端状态徽章。
+  4. **严格边界**：OpenGL `[-1, 1]` 投影矩阵与 GLSL ES 3.00 着色器严格隔离在 `backends/webgl2/` 目录内，严禁渗入 `crates/` 或 WebGPU 路径。

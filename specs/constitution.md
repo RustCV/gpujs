@@ -1,6 +1,6 @@
 # gpujs Project Constitution
 
-> **Status**: Active (v1.1 — TDD Mandate Added)
+> **Status**: Active (v1.2 — Isolated Lazy WebGL2 Compatibility Backend Amendment)
 > **Authority**: Highest engineering law in this repository. Every `spec.md`, `plan.md`, `tasks.md`, and code change MUST comply with this document.
 
 ---
@@ -17,7 +17,9 @@
 
 ## 2. Locked Technology Stack & Conventions
 - **Core Language**: Rust (Workspace `resolver = "2"`), dual-licensed `MIT OR Apache-2.0`.
-- **Graphics Abstraction**: `wgpu` targeting WebGPU (browser) and Metal/Vulkan/DX12 (native). No WebGL2 fallback.
+- **Graphics Abstraction**:
+  - **Primary Core (`gpujs-core`, `gpujs-wasm`, `gpujs-native`)**: `wgpu` targeting WebGPU (browser) and Metal/Vulkan/DX12 (native). Strictly zero WebGL2 code or dependencies in Rust crates.
+  - **Isolated Compatibility Backend (`packages/gpujs/src/backends/webgl2/`)**: A physically separate, zero-dependency, dynamically lazy-loaded pure-TypeScript WebGL2 compatibility backend activated ONLY when WebGPU (`navigator.gpu` / `requestAdapter`) is unavailable and `fallback: 'webgl2'` is enabled. Must add `0 KB` to the WebGPU initial bundle and never couple into `crates/`.
 - **Math & Coordinate System**:
   - `glam` (SIMD-accelerated) + `bytemuck` / `encase`.
   - World space: **Right-Handed Y-up** (`+X` right, `+Y` up, `-Z` forward), matching Three.js and glTF 2.0.
@@ -32,6 +34,7 @@
 ## 3. Performance & Size Budgets
 - **Throughput**: `>= 60 FPS` for 100,000 dynamic PBR instances with GPU Frustum Culling enabled on Apple Silicon class GPUs.
 - **WASM Bundle Size**: Core `.wasm` binary `< 500 KB` gzipped (with `lto = true`, `opt-level = "z"`, `codegen-units = 1`, `wasm-opt -Oz`).
+- **WebGL2 Compatibility Chunk Size**: Lazy-loaded pure-TS WebGL2 compatibility chunk `< 60 KB` gzipped, `0 KB` downloaded on WebGPU-capable browsers.
 - **Picking Latency**: O(1) GPU ID-Buffer picking independent of instance count.
 
 ---
@@ -48,7 +51,7 @@
 ## 5. Forbidden Anti-Patterns
 - **Banned**: `Rc<RefCell<T>>` or `Arc<Mutex<T>>` tree pointers for scene graph traversal.
 - **Banned**: Manual padding calculations for WGSL `vec3<f32>` uniform/storage fields (MUST use `encase::ShaderType` or verified 16-byte aligned `[f32; 4]` with compile-time layout assertions).
-- **Banned**: OpenGL `[-1, 1]` NDC projection matrices.
+- **Banned**: OpenGL `[-1, 1]` NDC projection matrices inside `gpujs-core` / WebGPU / Native paths (strictly isolated to the standalone TypeScript WebGL2 compatibility backend when rendering to WebGL2).
 - **Banned**: Unchecked cached JS `Float32Array` views over WASM memory without detached-buffer rebinding protection.
 - **Banned**: Silent deviations from approved `spec.md` or `plan.md` during implementation.
 - **Banned**: Writing feature implementation code before authoring the complete test suite for that task, or marking a task complete with any failing/skipped/unverified test case.
