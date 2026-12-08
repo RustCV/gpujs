@@ -1,0 +1,102 @@
+# Automated Continuous Integration (CI) Quality Gate for gpujs
+#
+# Runs on every push to `main`, every Pull Request targeting `main`, and on-demand via
+# `workflow_dispatch`. Enforces the full Rust + WASM + TypeScript + Docs + Packaging
+# verification matrix defined in `specs/constitution.md` (v1.2):
+#
+#   1. Rust workspace unit tests (`cargo test --workspace --lib`)
+#   2. Optimized Rust -> WASM build (`npm run build:wasm` with pinned `wasm-pack v0.15.1`)
+#   3. Zero-dependency TypeScript ESM/DTS build with lazy WebGL2 chunk (`npm run build:sdk`)
+#   4. Strict TypeScript typechecking across SDK, Playground, and Website (`npm run typecheck`)
+#   5. All JS/TS workspace & repository hygiene test suites (`npm run test:all`)
+#   6. Unified VitePress Docs + Playground + Website build (`npm run build:site`)
+#   7. Constitutional bundle budgets & 0 KB WebGL2 isolation gate (`npm run check:budgets`)
+#   8. Real `.tgz` npm tarball + isolated Vite 6 consumer smoke test (`npm run publish:check`)
+
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same PR or branch to save runner minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Rust, WASM, SDK, Docs & Package Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Pin Node.js 22 so native `--experimental-strip-types` and `node:test` match local dev.
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # Install stable Rust toolchain plus `wasm32-unknown-unknown` target for `wasm-pack`.
+      - name: Setup Rust stable with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      # Cache Cargo registry & compiled artifacts keyed by `Cargo.lock` to keep CI fast.
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      # IMPORTANT: Always pin `version: 'v0.15.1'`! Leaving `latest` unpinned can hit
+      # unauthenticated GitHub API rate limits and fall back to an outdated wasm-pack
+      # release that fails to parse Rust 2024 / workspace-inherited Cargo manifests.
+      - name: Install wasm-pack (pinned v0.15.1)
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.1'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      # 1. Execute Rust core + native library unit tests (no GPU hardware required).
+      - name: Run Rust unit tests
+        run: cargo test --workspace --lib
+
+      # 2. Build optimized SIMD128 WASM binary (`lto`, `opt-level = "z"`, `wasm-opt -Oz`).
+      - name: Build WASM core
+        run: npm run build:wasm
+
+      # 3. Build ESM/DTS SDK and physically isolated lazy WebGL2 compatibility chunk.
+      - name: Build TypeScript SDK
+        run: npm run build:sdk
+
+      # 4. Run strict TypeScript typechecking across all workspaces.
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      # 5. Run all JS/TS test suites (SDK, Playground, Website, Docs, and tooling/CI tests).
+      - name: Run all JavaScript & tooling test suites
+        run: npm run test:all
+
+      # 6. Build unified Docs (VitePress with dead-link check) + Playground + Website.
+      - name: Build unified documentation, playground & website
+        run: npm run build:site
+
+      # 7. Enforce constitutional size ceilings (< 500 KB WASM gzip, < 60 KB WebGL2 gzip,
+      #    0 KB eager WebGL2 leakage, zero runtime npm deps, and lockstep manifest versions).
+      - name: Verify constitutional bundle budgets & version lockstep
+        run: npm run check:budgets
+
+      # 8. Pack real `@gpujs-org/core` tarball and verify isolated Vite 6 + TS consumer build.
+      - name: Verify npm tarball & consumer smoke build
+        run: npm run publish:check

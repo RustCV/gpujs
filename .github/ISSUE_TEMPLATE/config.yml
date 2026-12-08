@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Developer Documentation (EN / 简体中文)
+    url: https://gpujs.org/docs/
+    about: Browse guides, WebGL2 compatibility matrix, tutorials, and the complete API reference.
+  - name: Live Interactive Playground
+    url: https://gpujs.org/playground/
+    about: Test PBR, 100k GPU culling, dual-track picking, and custom WGSL live in your browser.
+  - name: Security Vulnerability Disclosure
+    url: https://github.com/gpujs-org/gpujs/security/advisories/new
+    about: Privately report security vulnerabilities without opening a public issue.

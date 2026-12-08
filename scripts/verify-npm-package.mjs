@@ -1,8 +1,18 @@
 /**
- * Automated pre-publish verification gate for `@gpujs-org/core`:
- * 1. Syncs npm-ready README & license files and validates package.json invariants.
- * 2. Verifies built ESM, DTS, and WASM artifacts (including < 500 KB gzip ceiling & no wasm/.gitignore).
- * 3. Packs a real `.tgz` tarball and runs an isolated consumer TypeScript + Vite 6 smoke build.
+ * Automated Pre-Publish Verification Gate for `@gpujs-org/core` (`scripts/verify-npm-package.mjs`).
+ *
+ * Guarantees that the exact tarball published to npm will install, typecheck, and bundle cleanly
+ * in a brand-new downstream consumer project:
+ *
+ * 1. Syncs npm-safe `README.md` and dual-license files via `scripts/sync-pkg-readme.mjs`.
+ * 2. Runs constitutional size, isolation, zero-dependency, and workspace version parity checks via
+ *    `verifyAllBudgets()` (WASM `< 500 KB` gzip, lazy WebGL2 chunk `< 60 KB` gzip, `0 KB` eager leak).
+ * 3. Verifies every required publish artifact exists, `wasm/.gitignore` is absent (otherwise `npm pack`
+ *    would silently omit `.wasm`!), and `packages/gpujs/README.md` has zero broken relative links.
+ * 4. Runs `npm pack` to produce a real `.tgz` archive, installs it in a temporary isolated consumer
+ *    project with TypeScript 5.8 (strict mode) and Vite 6, exercises BOTH WebGPU and WebGL2 public
+ *    API types (`backend`, `fallback`, `renderer.backend`, `vertexGlsl`, `fragmentGlsl`), and verifies
+ *    Vite emits both the `.wasm` asset and code-split JS chunks.
  */
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
@@ -10,28 +20,30 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { brotliCompressSync, constants as zlibConst, gzipSync } from 'node:zlib';
+
+import { verifyAllBudgets } from './verify-budgets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const pkgDir = path.resolve(rootDir, 'packages/gpujs');
 
+/**
+ * Executes a shell command synchronously, inheriting stdio so CI logs remain transparent.
+ *
+ * @param {string} cmd - Command line to run.
+ * @param {string} [cwd=rootDir] - Working directory for execution.
+ */
 function run(cmd, cwd = rootDir) {
   console.log(`> ${cmd}`);
   execSync(cmd, { cwd, stdio: 'inherit' });
 }
 
-// 1. Sync README/licenses & validate package.json metadata
+// 1. Sync README & licenses into packages/gpujs/ and enforce all constitutional budgets.
 run('node scripts/sync-pkg-readme.mjs');
-const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
-assert.equal(pkg.name, '@gpujs-org/core', 'Package name must be @gpujs-org/core');
-assert.notEqual(pkg.private, true, 'Package must not be private');
-assert.equal(pkg.sideEffects, false, 'sideEffects should be false for tree-shaking');
-assert.equal(pkg.dependencies, undefined, 'SDK must have ZERO runtime npm dependencies');
-assert.equal(pkg.publishConfig?.access, 'public', 'publishConfig.access must be public');
+const budgetReport = verifyAllBudgets(rootDir);
 
-// 2. Verify required build artifacts & zero broken relative links in npm README
-for (const rel of [
+// 2. Verify every required publish artifact is present and non-empty.
+const requiredArtifacts = [
   'dist/index.js',
   'dist/index.d.ts',
   'wasm/gpujs_wasm.js',
@@ -40,31 +52,45 @@ for (const rel of [
   'CHANGELOG.md',
   'LICENSE-MIT',
   'LICENSE-APACHE',
-]) {
+];
+for (const rel of requiredArtifacts) {
   const full = path.join(pkgDir, rel);
   assert.ok(fs.existsSync(full), `Missing required publish artifact: ${rel}`);
   assert.ok(fs.statSync(full).size > 0, `Empty publish artifact: ${rel}`);
 }
+
+// `wasm-pack` emits a `wasm/.gitignore` containing `*` by default; if left behind, `npm pack`
+// respects `.gitignore` and silently strips `.wasm` from the published tarball!
 assert.equal(
   fs.existsSync(path.join(pkgDir, 'wasm/.gitignore')),
   false,
   'packages/gpujs/wasm/.gitignore must not exist (would exclude .wasm from npm tarball)',
 );
 
+// Ensure every relative repository link was rewritten to canonical GitHub URLs for npmjs.com.
 const npmReadme = fs.readFileSync(path.join(pkgDir, 'README.md'), 'utf8');
-assert.equal(npmReadme.includes('./docs/'), false, 'npm README must not contain relative ./docs/ links');
-assert.equal(npmReadme.includes('RustCV/gpujs'), false, 'npm README must not reference old RustCV org');
+for (const forbiddenRelativeLink of [
+  './docs/',
+  './CONTRIBUTING.md',
+  './SECURITY.md',
+  './README.zh-CN.md',
+  './packages/gpujs/CHANGELOG.md',
+  'RustCV/gpujs',
+]) {
+  assert.equal(
+    npmReadme.includes(forbiddenRelativeLink),
+    false,
+    `npm README must not contain unrewritten or stale link: "${forbiddenRelativeLink}"`,
+  );
+}
 
-const wasmBuf = fs.readFileSync(path.join(pkgDir, 'wasm/gpujs_wasm_bg.wasm'));
-const gzKb = gzipSync(wasmBuf, { level: 9 }).length / 1024;
-const brKb =
-  brotliCompressSync(wasmBuf, { params: { [zlibConst.BROTLI_PARAM_QUALITY]: 11 } }).length / 1024;
-assert.ok(gzKb < 500, `WASM gzip-9 (${gzKb.toFixed(1)} KB) exceeds 500 KB ceiling!`);
 console.log(
-  `[publish:check] Artifacts verified: wasm raw=${(wasmBuf.length / 1024).toFixed(1)} KB | gzip-9=${gzKb.toFixed(1)} KB | brotli-11=${brKb.toFixed(1)} KB`,
+  `[publish:check] Artifacts verified (v${budgetReport.versions.sdkPackage}): ` +
+    `wasm gzip-9=${budgetReport.wasm.gzipKb.toFixed(2)} KB (br=${budgetReport.wasm.brotliKb.toFixed(2)} KB) | ` +
+    `webgl2 chunk gzip-9=${budgetReport.webgl2Chunk.gzipKb.toFixed(2)} KB (br=${budgetReport.webgl2Chunk.brotliKb.toFixed(2)} KB)`,
 );
 
-// 3. Pack real tarball into temp dir and run isolated consumer TypeScript + Vite smoke build
+// 3. Pack a real `.tgz` tarball into an isolated temp workspace and verify TS strict + Vite 6 build.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gpujs-publish-check-'));
 try {
   run(`npm --workspace packages/gpujs pack --pack-destination "${tmpRoot}"`);
@@ -119,6 +145,8 @@ try {
     path.join(consumerDir, 'index.html'),
     '<!doctype html><html><body><canvas id="c"></canvas><script type="module" src="/src/main.ts"></script></body></html>',
   );
+
+  // Exercise the full public surface, including v0.1.1 dual-backend options & GLSL overrides.
   fs.writeFileSync(
     path.join(consumerDir, 'src/main.ts'),
     `import {
@@ -130,17 +158,33 @@ try {
   OrbitControls,
   PbrMaterial,
   PerspectiveCamera,
+  type RendererBackendKind,
+  type RendererBackendPreference,
+  type RendererFallbackMode,
   Scene,
   WebGPURenderer,
 } from '@gpujs-org/core';
 
-export async function smoke(canvas: HTMLCanvasElement) {
-  const renderer = await WebGPURenderer.create(canvas, { autoResize: true });
+export async function smoke(
+  canvas: HTMLCanvasElement,
+  backend: RendererBackendPreference = 'auto',
+  fallback: RendererFallbackMode = 'webgl2',
+): Promise<RendererBackendKind> {
+  const renderer = await WebGPURenderer.create(canvas, {
+    autoResize: true,
+    backend,
+    fallback,
+  });
   const scene = new Scene();
   const camera = new PerspectiveCamera(45, 16 / 9, 0.05, 50_000);
   const controls = new OrbitControls(camera, canvas);
   scene.add(new DirectionalLight({ castShadow: true }));
-  const mat = new CustomShaderMaterial({ mode: 'pbr-hook', vertexHookWgsl: '' });
+  const mat = new CustomShaderMaterial({
+    mode: 'pbr-hook',
+    vertexHookWgsl: '',
+    vertexGlsl: '#version 300 es\\nvoid main() { gl_Position = vec4(0.0); }',
+    fragmentGlsl: '#version 300 es\\nprecision highp float; out vec4 c; void main() { c = vec4(1.0); }',
+  });
   await renderer.compileCustomMaterial(mat);
   scene.add(new Mesh(BoxGeometry.create(1, 1, 1), new PbrMaterial({ metallic: 0.8 })));
   const pool = scene.createInstancedPool({
@@ -152,6 +196,14 @@ export async function smoke(canvas: HTMLCanvasElement) {
   pool.markDirtyRange(0, 100, DirtyMask.TRANSFORMS);
   controls.update(0.016);
   renderer.render(scene, camera);
+  return renderer.backend;
+}
+
+// Invoke smoke() from the HTML entry point so Rollup/Vite actually bundles the engine
+// instead of tree-shaking an unused export (proving both .wasm and lazy WebGL2 chunking).
+const el = document.getElementById('c') as HTMLCanvasElement | null;
+if (el) {
+  void smoke(el);
 }
 `,
   );
@@ -165,7 +217,17 @@ export async function smoke(canvas: HTMLCanvasElement) {
     distAssets.some((f) => f.endsWith('.wasm')),
     `Consumer Vite build missing .wasm asset! Found: ${distAssets.join(', ')}`,
   );
-  console.log(`\n[publish:check] PASS! Consumer TS strict typecheck + Vite 6 bundle succeeded (${distAssets.join(', ')})`);
+
+  // Confirm Vite preserved dynamic code-splitting for the lazy WebGL2 backend (at least 2 JS files).
+  const jsAssets = distAssets.filter((f) => f.endsWith('.js'));
+  assert.ok(
+    jsAssets.length >= 2,
+    `Expected consumer Vite build to emit separate lazy WebGL2 JS chunk (>= 2 JS assets), found: ${jsAssets.join(', ')}`,
+  );
+
+  console.log(
+    `\n[publish:check] PASS! Consumer TS strict typecheck + Vite 6 bundle succeeded (${distAssets.join(', ')})`,
+  );
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 }

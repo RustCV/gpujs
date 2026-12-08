@@ -1,0 +1,136 @@
+# Automated Tag-Triggered Release Workflow for `@gpujs-org/core`
+#
+# Triggered when pushing a SemVer git tag (`v*.*.*`, e.g. `v0.1.1`) or manually via
+# `workflow_dispatch`. Performs the full verification gate before publishing:
+#
+#   1. Asserts the git tag (`vX.Y.Z`) matches `packages/gpujs/package.json` (`X.Y.Z`).
+#   2. Runs Rust tests, WASM/SDK/Site builds, `typecheck`, `test:all`, `check:budgets`,
+#      and `publish:check`.
+#   3. Extracts the exact release notes section for `X.Y.Z` from `packages/gpujs/CHANGELOG.md`.
+#   4. Publishes `@gpujs-org/core` to npm when `secrets.NPM_TOKEN` is configured (skips
+#      gracefully if already published locally or if `NPM_TOKEN` is not configured).
+#   5. Creates a GitHub Release attached to the tag (idempotent if it already exists).
+
+name: Release @gpujs-org/core
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: Verify, Publish npm & Create GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - name: Setup Rust stable with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      # Always pin `wasm-pack` to avoid GitHub API rate-limit fallback issues.
+      - name: Install wasm-pack (pinned v0.15.1)
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.1'
+
+      - name: Resolve and validate tag vs package version
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          PKG_VERSION="$(node -p "require('./packages/gpujs/package.json').version")"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($VERSION) does not match packages/gpujs/package.json ($PKG_VERSION)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run full release verification suite
+        run: |
+          cargo test --workspace --lib
+          npm run build:wasm
+          npm run build:sdk
+          npm run typecheck
+          npm run test:all
+          npm run build:site
+          npm run check:budgets
+          npm run publish:check
+
+      # Extract the `## [X.Y.Z]` section from `packages/gpujs/CHANGELOG.md` for GitHub Release notes.
+      - name: Extract changelog release notes
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const version = process.env.RELEASE_VERSION;
+            const changelog = fs.readFileSync("packages/gpujs/CHANGELOG.md", "utf8");
+            const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|\\Z)`, "m");
+            const match = changelog.match(re);
+            const body = match
+              ? match[1].trim()
+              : `Release @gpujs-org/core v${version}. See packages/gpujs/CHANGELOG.md for full details.`;
+            fs.writeFileSync("/tmp/release-notes.md", body + "\n");
+          '
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+
+      # Publish to npm only when `NPM_TOKEN` is configured AND this exact version is not yet on npm.
+      - name: Publish @gpujs-org/core to npm (when NPM_TOKEN is set)
+        if: ${{ secrets.NPM_TOKEN != '' }}
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if npm view "@gpujs-org/core@${RELEASE_VERSION}" version >/dev/null 2>&1; then
+            echo "@gpujs-org/core@${RELEASE_VERSION} is already published on npm; skipping publish."
+          else
+            npm --workspace packages/gpujs publish --provenance --access public
+          fi
+
+      # Create the GitHub Release cleanly (skip if a release for this tag already exists).
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release ${RELEASE_TAG} already exists; skipping."
+          else
+            gh release create "${RELEASE_TAG}" \
+              --title "@gpujs-org/core ${RELEASE_TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi
