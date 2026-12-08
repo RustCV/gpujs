@@ -1,6 +1,6 @@
 # 一个像素的诞生：网格、光栅化与 Reverse-Z 深度系统
 
-> **本课收获：** 读完后你将彻底搞懂 48 字节交错顶点、索引缓冲区、背面剔除、GPU 如何把 `Mesh` 变成屏幕像素、为什么远处物体会闪烁穿模（**Z-Fighting**），以及为什么 `gpujs` 在架构宪法里强制规定使用 **Reverse-Z `[1, 0]`（`Depth32Float`）**。
+> **本课收获：** 读完后你将彻底搞懂 48 字节交错顶点、索引缓冲区、背面剔除、GPU 如何把 `Mesh` 变成屏幕像素、为什么远处物体会闪烁穿模（**Z-Fighting**），以及为什么 `gpujs` 原生坚持采用 **Reverse-Z `[1, 0]`（`Depth32Float`）**。
 
 ## 一句话生活类比：用无数平三角形折纸
 
@@ -86,7 +86,7 @@
 浮点数在 `0.0` 附近的指数级高密度，刚好与透视投影 `1 / z` 在远处的压缩完美抵消！配合 32 位浮点深度 `Depth32Float`，`gpujs` 默认的 `PerspectiveCamera(50, aspect, 0.05, 50_000)` 拥有 **100 万倍景深比**，大场景数字孪生依然稳如磐石。
 
 ::: warning 为什么 WebGL2 没法直接照搬 Reverse-Z？
-传统 WebGL2 默认裁剪空间深度是 OpenGL 的 `[-1, 1]`，`0.0` 卡在中间而不是远平面。因此 `gpujs` 在宪法第 5 条严格规定：`gpujs-core` 永远保持纯净的 WebGPU Reverse-Z `[1, 0]`，只把 OpenGL `[-1, 1]` 投影矩阵完全隔离在 `packages/gpujs/src/backends/webgl2/math.ts` 中。
+传统 WebGL2 默认裁剪空间深度是 OpenGL 的 `[-1, 1]`，`0.0` 卡在中间而不是远平面。因此 `gpujs` 在内核设计上始终保持 `gpujs-core` 纯净的 WebGPU Reverse-Z `[1, 0]` 管线，仅把 OpenGL `[-1, 1]` 投影矩阵完全隔离在独立兼容层 `packages/gpujs/src/backends/webgl2/math.ts` 中。
 :::
 
 ## 4. 最小示例与仓库源码落点

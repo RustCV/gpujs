@@ -1,6 +1,6 @@
 # WebGL2 兼容与移动端适配
 
-从 **v0.1.1** 起，`@gpujs-org/core` 内置了一套**物理隔离、按需懒加载的纯 TypeScript WebGL2 兼容后端**（遵循 **ADR-011** 与 **Constitution v1.2**）。
+从 **v0.1.1** 起，`@gpujs-org/core` 内置了一套 **物理隔离、按需懒加载的纯 TypeScript WebGL2 兼容后端**。
 
 它的核心设计原则非常明确：
 
@@ -8,7 +8,7 @@
 - **移动端与旧设备秒级启动**：`WebGPURenderer.create()` 在加载 `~1 MB`（`418.7 KB` gzip / `328.7 KB` Brotli）`.wasm` 二进制之前，会先执行极轻量的 **Pre-WASM 能力探测**。当设备不支持 WebGPU 或无法获取适配器时，引擎**直接跳过 `.wasm` 下载**，仅按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TypeScript WebGL2 兼容分包。
 - **完全统一的上层 SDK**：你的业务代码（`Scene`、`Mesh`、`PbrMaterial`、`InstancedPool`、`OrbitControls`、`scene.loadGltf()`、`scene.setEnvironmentHdr()`、`renderer.pick()`）无需任何条件分支，即可在双后端透明运行。
 
-## 架构设计：物理双轨隔离（ADR-011）
+## 架构设计：物理双轨隔离
 
 `gpujs` 没有把 `wgpu` 的 `gles` 后端编入 WASM（那样会导致 `.wasm` 体积膨胀并将 OpenGL 历史约束带入 Rust 核心），而是在内部 `RenderBackend` 二进制命令协议边界上将两套后端彻底隔离：
 

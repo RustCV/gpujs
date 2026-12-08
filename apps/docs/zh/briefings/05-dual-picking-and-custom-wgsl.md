@@ -1,9 +1,7 @@
 # Technical Briefing 05 — Dual-Track Picking (SAH BVH + GPU ID-Buffer), Dual-Mode Custom WGSL & OrbitControls
 
-> **Milestone**: v0.1 / Week 5 (`005-dual-picking-custom-wgsl`)
-> **Audience**: Rust systems developers building interactive 3D picking pipelines and safe user-authored WGSL shader extensions on WebGPU.
-
----
+> **主题模块**：双轨拾取（CPU SAH BVH + GPU ID-Buffer）、双模式自定义 WGSL 与 OrbitControls
+> **面向读者**：希望构建高精度 3D 交互拾取与安全用户自定义 WGSL 着色器管线的开发者。
 
 ## 1. 为什么需要"双轨拾取"架构（CPU SAH BVH vs. GPU ID-Buffer）？
 
@@ -15,8 +13,6 @@
 | **返回信息** | 精确三角面索引、重心插值法线与 UV、世界交点 | `(nodeId, instanceId)` + Reverse-Z 还原 `worldPosition` |
 | **同步 / 异步** | 完全同步（`< 0.5 ms` on 50k triangles） | 异步 Promise（内置 FIFO 队列防 Staging Buffer 冲突） |
 | **最佳场景** | CAD 吸附、法线贴花、悬停精确定位、单网格碰撞 | 100k `InstancedPool` 点选、Shift+拖拽矩形框选 |
-
----
 
 ## 2. CPU 轨道：Flat SAH BVH 与懒构建缓存
 
@@ -30,8 +26,6 @@
 3. **懒构建（Lazy Per-Geometry Cache）**：
    - 普通几何体渲染时不消耗构建 BVH 的 CPU 与内存；仅在首次调用 `scene.raycast()` 且射线通过该节点世界 AABB 粗筛后，才在局部空间构建并按 `GeometryId` 缓存 BVH（同几何体被多个 `Mesh` 复用时共享同一棵 BVH）。
    - 世界法线变换严格使用局部模型矩阵的逆转置矩阵（`inverse().transpose()`），确保非等比缩放（Non-Uniform Scale）下法线依然正交于表面。
-
----
 
 ## 3. GPU 轨道：`Rgba32Uint` 深度位打包与零冲突异步读回
 
@@ -51,8 +45,6 @@
    - 在 `wasm-bindgen` 中，如果 `pub async fn pick_async(&mut self, ...)` 跨越 `await` 持有 `&mut self`，同时 `requestAnimationFrame` 调用 `wasm.render()` 就会触发致命的 `recursive use of an object detected`！
    - 我们在 [crates/gpujs-wasm/src/lib.rs](https://github.com/gpujs-org/gpujs/blob/main/) 中将 `pick_async` / `pick_rect_async` 设计为**同步返回 `js_sys::Promise`**：先同步编码并提交 Picking Pass，立即释放 `&mut self`，仅把拥有所有权的 `staging: wgpu::Buffer` move 进 `wasm_bindgen_futures::future_to_promise(...)` 完成异步 `map_async`，彻底根除并发借用崩溃。
 
----
-
 ## 4. 双模式 `CustomShaderMaterial` 与非破坏性 WGSL 编译保护
 
 在 [custom_material.rs](https://github.com/gpujs-org/gpujs/blob/main/) 中，开发者可按需在两种模式之间自由选择：
@@ -68,8 +60,6 @@
 3. **非破坏性错误隔离 (`push_error_scope`)**：
    - 编译用户 WGSL 前调用 `device.push_error_scope(wgpu::ErrorFilter::Validation)`，随后异步 `.pop().await` 捕获全部着色器语法/类型错误，解析出精确行号并转化为结构化 `GpuJsError('SHADER_COMPILATION_ERROR')`。
    - 即使传入完全损坏的 WGSL，也不会产生任何未捕获的浏览器控制台警告，更不会破坏正在 60 FPS 运行的现有场景管线。
-
----
 
 ## 5. 零依赖阻尼 `OrbitControls`
 

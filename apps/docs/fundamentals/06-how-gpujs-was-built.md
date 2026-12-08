@@ -12,12 +12,12 @@ When a JavaScript frontend talks to a Rust WebAssembly engine, crossing the **JS
 
 Every seemingly unusual design choice in `gpujs` exists to solve a concrete, measurable bottleneck:
 
-### Decision 1: Rust + `wgpu` Core, Zero-Dependency TypeScript SDK (`ADR-001`)
+### Decision 1: Rust + `wgpu` Core, Zero-Dependency TypeScript SDK
 - **Problem**: Heavy 3D workloads (binary `.glb` parsing, `.hdr` decoding, 50k-tri SAH BVH traversal, scene matrix updates, command encoding) create severe garbage-collection (GC) pauses and memory overhead in pure JavaScript. Meanwhile, desktop & CI verification needs headless GPU testing without launching a flaky browser.
 - **Solution**: Put the entire platform-agnostic rendering core in **`crates/gpujs-core`** (Rust + `wgpu`), compile it to **WASM SIMD128** (`crates/gpujs-wasm`, `328.3 KB` Brotli) for browsers, and wrap it with a familiar Three.js-style **0-dependency TypeScript SDK** (`packages/gpujs`).
 - **Bonus**: The exact same Rust code compiles to **`crates/gpujs-native`** (Metal / Vulkan / DX12), enabling automated **Headless Golden Image** pixel regression tests!
 
-### Decision 2: Two-Tier Zero-Overhead JS ↔ WASM Bridge (`ADR-002` & `ADR-006`)
+### Decision 2: Two-Tier Zero-Overhead JS ↔ WASM Bridge
 ```text
   TypeScript SDK (packages/gpujs)
    ├── Routine scene edits (nodes, materials, lights, cameras)
@@ -29,11 +29,11 @@ Every seemingly unusual design choice in `gpujs` exists to solve a concrete, mea
          └──► Stream raw Uint8Array straight into Rust native decoders (0 JS heap bloat)
 ```
 
-### Decision 3: Spec-Driven Development (SDD) + Strict TDD + Golden Images
+### Decision 3: Strict Engineering Guardrails, Automated Tests & Golden Images
 Why did `gpujs` stay rock-solid even as shaders, shadows, Bloom, picking, and custom WGSL piled up?
-1. **Constitution (`specs/constitution.md`)**: Locks non-negotiable laws — Right-Handed Y-Up, Reverse-Z `[1, 0]`, `< 500 KB` gzip WASM ceiling, `< 60 KB` gzip WebGL2 chunk ceiling, zero runtime npm dependencies, and zero manual `vec3` padding hacks.
-2. **Spec Before Code (`specs/001`..`008`)**: Every feature starts with `spec.md` (what/why) → `plan.md` (architecture/layouts) → `tasks.md` (atomic TDD queue).
-3. **Pixel-Level Golden Images**: Headless `gpujs-native` renders deterministic reference scenes (PBR, Reverse-Z, PCF shadows, Bloom/AgX, GPU culling, Custom WGSL) and diffs pixels automatically.
+1. **Hard Technical Budgets**: Every release enforces strict non-negotiable engineering targets — Right-Handed Y-Up, Reverse-Z `[1, 0]`, `< 500 KB` gzip WASM budget, `< 60 KB` gzip WebGL2 lazy chunk budget, zero runtime npm dependencies, and compile-time 16-byte GPU struct layout assertions.
+2. **Design-First Architecture**: Every subsystem begins with explicit API contracts, binary wire protocols, and memory layouts before implementation, ensuring modules fit together cleanly without patchwork refactors.
+3. **Pixel-Level Golden Images**: Headless `gpujs-native` renders deterministic reference scenes (PBR, Reverse-Z, PCF shadows, Bloom/AgX, GPU culling, Custom WGSL) and diffs pixels automatically so rendering regressions are caught immediately.
 
 ### Decision 4: Ruthless WASM Size Engineering (`328.3 KB` Brotli)
 A common fear with Rust/WASM is *"won't the download be 5 MB?"* `gpujs` stays at **`418.7 KB` gzip-9 / `328.3 KB` Brotli-11** (including glTF, HDR, PNG/JPEG/WebP, PBR, IBL, Shadows, Bloom, BVH, Picking, and Custom WGSL!) by combining:
@@ -42,7 +42,7 @@ A common fear with Rust/WASM is *"won't the download be 5 MB?"* `gpujs` stays at
 - Binaryen `wasm-opt -Oz --enable-simd --strip-debug --converge`
 - Automated CI enforcement (`npm run check:budgets`)
 
-### Decision 5: Physically Isolated Lazy WebGL2 Backend for Mobile (`ADR-011`)
+### Decision 5: Physically Isolated Lazy WebGL2 Backend for Mobile
 - **Problem**: Many Android/HarmonyOS browsers and mobile WebViews either lack `navigator.gpu` or return `null` from `requestAdapter()`. Compiling `wgpu`'s GLES backend into Rust would bloat `.wasm` and pollute `gpujs-core` with OpenGL constraints.
 - **Solution**: Run a tiny **pre-WASM WebGPU probe** before downloading `.wasm`:
   - **WebGPU browser**: Downloads `0 KB` of WebGL2 code; runs full Rust/WASM WebGPU.
@@ -53,25 +53,25 @@ A common fear with Rust/WASM is *"won't the download be 5 MB?"* `gpujs` stays at
 Seeing the order in which the engine was constructed explains why every subsystem fits together so cleanly:
 
 ```text
-  Milestone 1 (Spec 001): Foundation
+  Stage 1: Core Engine Foundation
    └─► SlotMap Scene Graph · 4B Binary Command Buffer · Reverse-Z [1,0] · OrbitControls
 
-  Milestone 2 (Spec 002): Physically-Based Materials & Assets
+  Stage 2: Physically-Based Materials & Native Assets
    └─► Cook-Torrance PBR · Compute HDR IBL · Rust .glb/.hdr/Image Decoders · Transparency
 
-  Milestone 3 (Spec 003): 100k+ GPU-Driven Instancing
+  Stage 3: 100k+ GPU-Driven Instancing
    └─► Zero-Copy InstancedPool (48B TRS) · Compute 6-Plane Culling · draw_indexed_indirect
 
-  Milestone 4 (Spec 004): Cinema-Grade HDR Render Graph
+  Stage 4: Cinema-Grade HDR Render Graph
    └─► 5-Pass Graph · Texel-Snapped PCF Soft Shadows · 4×/1× MSAA · 6-Level Karis Bloom · ACES/AgX
 
-  Milestone 5 (Spec 005): Interaction & Extensibility
+  Stage 5: Dual-Track Picking & Custom Shaders
    └─► 8-Bin Flat SAH BVH · O(1) GPU Rgba32Uint ID-Buffer · Dual-Mode Custom WGSL (Raw + PBR-Hook)
 
-  Milestone 6 (Release Hardening): Size, Docs & npm Distribution
+  Stage 6: Footprint Optimization, Docs & npm Packaging
    └─► 328.3 KB Brotli WASM · Bilingual VitePress Docs · Interactive Playground · @gpujs-org/core
 
-  Milestone 7 (Spec 006 & 007 -> v0.1.1): Universal Compatibility & CI Gate
+  Stage 7 (v0.1.1): Universal Mobile Compatibility & Automated CI
    └─► Pre-WASM Probe + 28 KB Lazy WebGL2 Backend · Mobile HUD · GitHub Actions CI & Budget Guard
 ```
 
@@ -81,10 +81,6 @@ Now that you know *why* each subsystem exists, here is your exact map for explor
 
 ```text
 gpujs/
-├── specs/                        # Single source of truth: constitution.md + specs/001..008
-├── docs/
-│   ├── architecture-adr.md       # ADR-001..ADR-011 documenting every major trade-off
-│   └── briefings/                # 6 deep-dive WebGPU/WGSL engineering briefings
 ├── crates/
 │   ├── gpujs-core/               # Platform-agnostic Rust + wgpu rendering core
 │   │   ├── src/command/          # Binary Command Buffer decoder
@@ -106,6 +102,7 @@ gpujs/
 │   ├── playground/               # 6-demo interactive showcase + 3-engine Benchmark Arena
 │   ├── website/                  # gpujs.org landing page with live 4-scene WebGPU hero
 │   └── docs/                     # This bilingual VitePress developer documentation site
+├── docs/                         # Architecture records & deep-dive technical briefings
 └── scripts/                      # build-wasm, build-site, verify-budgets, verify-npm-package
 ```
 

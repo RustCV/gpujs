@@ -34,7 +34,7 @@ A **Shader** is a small program written in **WGSL** (WebGPU Shading Language —
 
 ### Why Docs Warn About 16-Byte Alignment (`vec3` Trap!)
 In WGSL `uniform` and `storage` structs, **`vec3<f32>` requires 16-byte alignment** even though it only holds 12 bytes! If Rust packs `vec3` + `f32` carelessly without matching WGSL layout rules, every field after it reads garbage memory.
-That is why `gpujs` enforces **strict 16-byte `[f32; 4]` aligned structs with compile-time Rust layout assertions** (`Constitution §5`) — eliminating silent GPU memory bugs completely.
+That is why `gpujs` enforces **strict 16-byte `[f32; 4]` aligned structs with compile-time Rust layout assertions** — eliminating silent GPU memory bugs completely.
 
 ## 3. How `gpujs` Renders 100,000 Dynamic Cubes in 1 Indirect Draw Call
 

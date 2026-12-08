@@ -1,9 +1,7 @@
 # WebGPU & 现代图形学原理简报 02：Cook-Torrance PBR、Compute HDR IBL 与 WebGPU 纹理格式实战
 
-> **对应里程碑**：`002-pbr-gltf-and-ibl`（Week 2）
+> **主题模块**：Cook-Torrance PBR、glTF 2.0 原生加载与 Compute HDR IBL
 > **核心代码**：`crates/gpujs-core/src/shaders/common/brdf.wgsl`、`pbr.wgsl`、`renderer/ibl.rs`、`resource/texture.rs`
-
----
 
 ## 1. Cook-Torrance 微表面 PBR 的三个本质项（读懂 `brdf.wgsl`）
 
@@ -12,8 +10,6 @@
 - **`G`（Smith-GGX 几何遮蔽项）**：模拟微观凹凸之间的自遮挡与自阴影，防止掠射角能量爆炸。
 - **`F`（Fresnel-Schlick 菲涅尔项）**：掠射角下任何材质反射率都会趋近 100%；绝缘体基础反射率 `F0 = 0.04`，金属 `F0 = baseColor`。
 
----
-
 ## 2. 为什么 IBL 要用 4 个 Compute Shader（Split-Sum 近似）？
 
 在实时渲染里，无法对每个像素在片元着色器里对环境球面做上千次蒙特卡洛积分。现代引擎（Unreal / Bevy / `gpujs`）统一用 **Split-Sum 近似**，把昂贵的球面积分在加载 `.hdr` 时用 **Compute Shader 一次性预计算**：
@@ -21,8 +17,6 @@
 2. **`ibl_irradiance.wgsl`**：对每个法线方向的半球做余弦加权卷积 -> `32×32×6` 漫反射辐照度图（运行期 1 次 `textureSample` 搞定环境漫反射）。
 3. **`ibl_prefilter.wgsl`**：用 **Hammersley 低差异序列 + GGX 重要性采样** 预滤波 5 级 Mipmap（Mip 0 = `roughness 0.0` 镜面，Mip 4 = `roughness 1.0` 全模糊）。
 4. **`ibl_brdf_lut.wgsl`**：与具体环境贴图无关的 2D 积分查找表（`256×256`），设备初始化时算 1 次永久复用。
-
----
 
 ## 3. WebGPU 核心规范里两个最容易踩爆的纹理格式陷阱
 
@@ -38,8 +32,6 @@
 ### 陷阱 C：Chrome Tint WGSL 严格一致性分析（Uniformity Analysis）
 - 原生 `naga`（Metal/Vulkan）对非统一分支内的导数/隐式采样相对宽松，但 Chrome 的 **Tint WGSL 编译器** 严格遵循 WebGPU 规范：凡依赖片元插值（如 `if (length(in.tangent) > 1e-4)`）或位于 `discard` 之后的控制流均被视为**非统一控制流**，禁止调用 `dpdx`/`dpdy` 或隐式 `textureSample`。
 - **`gpujs` 铁律**（见 `pbr.wgsl`）：在 `fs_main` 最顶部统一控制流内一次性完成所有 2D `textureSample` 与 `dpdx`/`dpdy` 计算；IBL 立方体贴图与 BRDF LUT 统一使用显式 `textureSampleLevel(..., lod)`。
-
----
 
 ## 4. Reverse-Z 天空盒与透明渲染顺序
 

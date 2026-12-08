@@ -35,9 +35,9 @@
    Browser <canvas>     gpujs-native (Desktop & Headless Golden Image CI)
 ```
 
-## Isolated Lazy WebGL2 Compatibility Backend (`ADR-011`)
+## Isolated Lazy WebGL2 Compatibility Backend
 
-To support mobile WebViews and browsers without a WebGPU adapter **without** adding a single line of OpenGL/GLES code to Rust (`crates/`), `gpujs` enforces physical dual-backend isolation (`ADR-011`, Constitution v1.2):
+To support mobile WebViews and browsers without a WebGPU adapter **without** adding a single line of OpenGL/GLES code to Rust (`crates/`), `gpujs` enforces physical dual-backend isolation:
 
 - **Pre-WASM Capability Probe**: `selectAndCreateBackend()` checks `navigator.gpu` and `requestAdapter()` (with automatic `high-performance` -> default retry) *before* fetching `gpujs_wasm_bg.wasm`.
 - **`0 KB` WebGPU Overhead**: On WebGPU-capable browsers, the dynamic `import('./backends/webgl2/index.js')` branch is never executed (`npm run check:budgets` enforces zero leaked WebGL2 symbols in `dist/index.js`).

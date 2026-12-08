@@ -1,6 +1,6 @@
 # WebGL2 Compatibility & Mobile Guide
 
-Starting in **v0.1.1**, `@gpujs-org/core` ships an **isolated, lazy-loaded pure-TypeScript WebGL2 compatibility backend** (specified in **ADR-011** and **Constitution v1.2**).
+Starting in **v0.1.1**, `@gpujs-org/core` ships an **isolated, lazy-loaded pure-TypeScript WebGL2 compatibility backend**.
 
 Its design goal is uncompromising:
 
@@ -8,7 +8,7 @@ Its design goal is uncompromising:
 - **Instant startup on mobile & legacy devices**: Before fetching the `~1 MB` (`418.7 KB` gzip / `328.7 KB` Brotli) `.wasm` binary, `WebGPURenderer.create()` performs a lightweight **pre-WASM WebGPU probe**. When WebGPU is missing or cannot provide an adapter, `gpujs` skips downloading `.wasm` entirely and lazy-loads only the **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 chunk.
 - **Single Scene & SDK API**: Your application code (`Scene`, `Mesh`, `PbrMaterial`, `InstancedPool`, `OrbitControls`, `scene.loadGltf()`, `scene.setEnvironmentHdr()`, `renderer.pick()`) runs unchanged across both backends.
 
-## Architecture: Physical Dual-Backend Isolation (ADR-011)
+## Architecture: Physical Dual-Backend Isolation
 
 Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `.wasm` binary and leak OpenGL constraints into `gpujs-core`), `gpujs` separates the two renderers behind a single internal `RenderBackend` command contract:
 

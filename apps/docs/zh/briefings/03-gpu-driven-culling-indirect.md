@@ -1,9 +1,7 @@
 # WebGPU & 现代图形学原理简报 03：GPU-Driven Rendering、Compute 视锥剔除与 WASM 零拷桥接
 
-> **对应里程碑**：`003-gpu-driven-instancing`（Week 3）
+> **主题模块**：10 万级 GPU-Driven 实例化、Compute 视锥剔除与零拷贝内存桥接
 > **核心代码**：`crates/gpujs-core/src/scene/instanced_pool.rs`、`shaders/compute/cull_instances.wgsl`、`renderer/culling.rs`、`packages/gpujs/src/scene/instanced-pool.ts`
-
----
 
 ## 1. 为什么传统 `InstancedMesh` 在 10 万动态物体下依然卡顿？
 
@@ -11,8 +9,6 @@
 1. **CPU 矩阵组装墙**：JS 每帧要为 10 万个物体调用 `Matrix4.compose(pos, quat, scale)`（64 字节/实例 = **6.4 MB/帧** 带宽），消耗大量单线程 CPU 时间。
 2. **无逐实例视锥剔除**：Three.js 的 `InstancedMesh` 要么整批不剔除（`frustumCulled = false`），导致视锥外 70% 的不可见物体依然跑完整个顶点着色器管线；要么在 JS 侧手写剔除，CPU 直接打满。
 3. **跨边界拷贝开销**：普通 WASM 绑定如果逐物体调用 FFI 或反复拷贝 `Float32Array`，内存带宽会被直接吃干。
-
----
 
 ## 2. `gpujs` 的 GPU-Driven 反转管线（1 次 Indirect Draw 画出 10 万物体）
 
@@ -27,16 +23,12 @@
    - 存活实例通过 `let slot = atomicAdd(&indirect_args.instance_count, 1u);` 紧致写入 `visible_indices[slot] = idx;`。
    - 主渲染 Pass 不需要 CPU 知道到底有几个物体可见，直接调用 `pass.draw_indexed_indirect(&pool.indirect_args_buf, 0)`——**GPU 自己读自己算出来的 `instance_count`，1 次 DrawCall 精准画出全部可见物体！**
 
----
-
 ## 3. WASM 线性内存零拷视图与 `memory.grow()` 防 Detached 陷阱
 
 这是 Rust + WASM 前端引擎最隐蔽的线上崩溃点之一：
 - `packages/gpujs` 通过 `loadWasmModule()` 拿到 `WebAssembly.Memory`，直接用 `new Float32Array(wasmMemory.buffer, ptr, len)` 让 JS 写进 Rust `Vec<f32>` 的原地内存（**0 拷贝、0 GC 分配**）。
 - **致命坑**：一旦 Rust 侧发生堆扩容（例如调用 `pool.reserve(200_000)` 触发 `WebAssembly.Memory.grow()`），旧的 `ArrayBuffer` 会瞬间变为 **detached（`byteLength === 0`）**，任何缓存的 `Float32Array` 都会直接抛 `TypeError`！
 - **`gpujs` 防护机制**（见 `webgpu-renderer.ts::createPoolBridge`）：每次 `writeTransforms` / `writeColors` 前检查 `cached.buffer === wasmMemory.buffer && cached.buffer.byteLength > 0 && cached.byteOffset === ptr`，一旦内存增长或重分配即无感毫秒级重绑，彻底杜绝 detached 崩溃。
-
----
 
 ## 4. 非阻塞双缓冲 GPU 统计回读（零管线停顿）
 

@@ -115,7 +115,7 @@ test('WebGL2 compatibility guides are wired in both sidebars and document core d
       'vertexGlsl',
       'fragmentGlsl',
       '?backend=webgl2',
-      'ADR-011',
+      '0 KB',
     ]) {
       assert.ok(content.includes(token), `${rel} must document "${token}"`);
     }
@@ -152,7 +152,7 @@ test('all docs pages have zero empty ?demo= query links and complete v0.1.1 dual
 
   for (const rel of ['reference/architecture.md', 'zh/reference/architecture.md']) {
     const content = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
-    assert.ok(content.includes('ADR-011'), `${rel} must reference ADR-011 dual-backend isolation`);
+    assert.ok(content.includes('Pre-WASM'), `${rel} must document Pre-WASM dual-backend probe`);
     assert.ok(content.includes('WebGL2'), `${rel} must document isolated WebGL2 architecture`);
   }
 
@@ -337,5 +337,40 @@ test('all docs pages and READMEs satisfy CommonMark §6.2 bold flanking rules (n
     violations,
     [],
     `Found CommonMark bold flanking violations (add spaces outside ** when starting/ending with punctuation):\n${violations.join('\n')}`,
+  );
+});
+
+/**
+ * Public Documentation Hygiene Guard:
+ * Ensures external user-facing documentation pages in `apps/docs/` never leak internal
+ * development-governance jargon (such as "宪法" / "Constitution", internal "Spec 00x",
+ * "ADR-0xx", "Week N", "SDD", "FR-00x", or "Definition of Done").
+ */
+test('public documentation pages avoid internal governance jargon (Constitution, Spec IDs, ADR codes, Week N)', () => {
+  const internalJargonPattern =
+    /宪法|\bConstitution\b|\bSpec\s*00\d\b|specs\/|\bADR-0\d\d\b|\bSDD\b|\bWeek\s*[1-9]\b|\bFR-0\d\d\b|\bNFR-0\d\d\b|\bT00\d\b|Definition of Done|\b00[1-8]-[a-z]/i;
+
+  const publicDocs = [
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
+    ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, p)),
+  ];
+
+  const leaks = [];
+  for (const file of publicDocs) {
+    if (!fs.existsSync(file)) continue;
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      const m = internalJargonPattern.exec(line);
+      if (m) {
+        leaks.push(`${path.relative(docsRoot, file)}:${idx + 1} (${m[0]}): ${line.trim()}`);
+      }
+    });
+  }
+
+  assert.deepEqual(
+    leaks,
+    [],
+    `Public docs should use natural user-facing engineering language instead of internal process jargon:\n${leaks.join('\n')}`,
   );
 });

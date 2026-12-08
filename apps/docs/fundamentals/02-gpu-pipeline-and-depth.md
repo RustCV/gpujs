@@ -92,7 +92,7 @@ Flip the mapping! Map **`near → 1.0`** and **`far → 0.0`**, clear depth to `
 Now the dense IEEE-754 exponent distribution around `0.0` **cancels out** the `1 / z` compression at large distances! With 32-bit `Depth32Float`, `PerspectiveCamera` defaults to `near = 0.05` and `far = 50_000` (a **1,000,000 : 1** depth ratio) with virtually zero Z-fighting.
 
 ::: warning Why WebGL2 Cannot Do True Reverse-Z Easily
-Classic WebGL2 uses OpenGL's `[-1, 1]` clip space by default, where `0.0` sits awkwardly in the middle instead of at the far plane. That is why `gpujs` keeps `gpujs-core` 100% pure Reverse-Z `[1, 0]` for WebGPU/Native, and strictly isolates OpenGL `[-1, 1]` projection matrices inside `packages/gpujs/src/backends/webgl2/math.ts` (Constitution §5).
+Classic WebGL2 uses OpenGL's `[-1, 1]` clip space by default, where `0.0` sits awkwardly in the middle instead of at the far plane. That is why `gpujs` keeps `gpujs-core` 100% pure Reverse-Z `[1, 0]` for WebGPU/Native, and strictly isolates OpenGL `[-1, 1]` projection matrices inside `packages/gpujs/src/backends/webgl2/math.ts`.
 :::
 
 ## 4. Minimal Code Example & Source Map

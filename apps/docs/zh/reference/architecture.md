@@ -35,9 +35,9 @@
    Browser <canvas>     gpujs-native (桌面端 & 无头 Golden Image 回归)
 ```
 
-## 物理隔离的懒加载 WebGL2 兼容后端（`ADR-011`）
+## 物理隔离的懒加载 WebGL2 兼容后端
 
-为了在不向 Rust 内核（`crates/`）引入任何 OpenGL/GLES 历史包袱的前提下全面支持移动端 WebView 与旧浏览器，`gpujs` 在架构层实施了严格的双轨物理隔离（**ADR-011**，Constitution v1.2）：
+为了在不向 Rust 内核（`crates/`）引入任何 OpenGL/GLES 历史包袱的前提下全面支持移动端 WebView 与旧浏览器，`gpujs` 在架构层实施了严格的双轨物理隔离：
 
 - **Pre-WASM 能力预探测**：`selectAndCreateBackend()` 在拉取 `gpujs_wasm_bg.wasm` *之前*即完成 `navigator.gpu` 与 `requestAdapter()` 探测（含 `high-performance` -> 默认适配器自动二次重试）。
 - **WebGPU 路径 `0 KB` 额外开销**：在支持 WebGPU 的浏览器上，动态分支 `import('./backends/webgl2/index.js')` 永不触发（CI 中的 `npm run check:budgets` 自动检测并拦截任何泄漏进 `dist/index.js` 的 WebGL2 符号）。

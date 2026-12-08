@@ -14,7 +14,7 @@
 - **Rust 原生资产管线**：`.glb`（glTF 2.0）几何解析、纹理压缩解码、`.hdr` 环境贴图读取以及 4 阶段 GPU Compute IBL 预计算均在 Rust/GPU 侧执行，避免在 JS 堆上创建大量临时对象。
 - **开箱即用的 HDR Render Graph**：集成方向光 Reverse-Z PCF 软阴影、可动态切换的 `4× / 1×` MSAA、6 级 Karis Average Mipmap Bloom、ACES / AgX 色调映射以及精确的零双重 Gamma 保护。
 - **极致轻量与零依赖**：`@gpujs-org/core` 拥有 `0` 个外部运行时 npm 依赖；经 Rust LTO、WASM SIMD128 与内置 WGSL 源码压缩后，完整 WebGPU 核心体积仅 **`328.7 KB` Brotli-11**（`418.7 KB` gzip-9 / `1,053.7 KB` 原始 WASM）。
-- **面向移动端的隔离式 WebGL2 兼容后端（`ADR-011`）**：在不支持 WebGPU 或无法获取适配器的手机浏览器、内置 WebView 与旧版浏览器上，`WebGPURenderer.create()` 会在下载 `.wasm` 前先执行预探测——不可用时直接跳过 1 MB WASM 下载，按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TS WebGL2 兼容后端；而 WebGPU 浏览器完全零开销（`0 KB` WebGL2 下载）。
+- **面向移动端的隔离式 WebGL2 兼容后端**：在不支持 WebGPU 或无法获取适配器的手机浏览器、内置 WebView 与旧版浏览器上，`WebGPURenderer.create()` 会在下载 `.wasm` 前先执行预探测——不可用时直接跳过 1 MB WASM 下载，按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TS WebGL2 兼容后端；而 WebGPU 浏览器完全零开销（`0 KB` WebGL2 下载）。
 
 ## 与 Three.js 核心概念对照表
 
