@@ -49,8 +49,11 @@ export type RaycastHit = JsRaycastHit;
  * (`loadGLB`, `setEnvironmentHDR`, `createInstancedPool`, `raycast`) can call into the live WASM engine.
  */
 export interface SceneAssetBridge {
-  /** Decodes a `.glb` byte buffer in Rust and returns imported node metadata. */
-  loadGlbBytes(bytes: Uint8Array, startClientId: number): JsGltfImportResult;
+  /** Decodes a `.glb` byte buffer in the active backend and returns imported node metadata. */
+  loadGlbBytes(
+    bytes: Uint8Array,
+    startClientId: number,
+  ): JsGltfImportResult | Promise<JsGltfImportResult>;
   /** Decodes a Radiance `.hdr` image in Rust and generates GPU IBL cubemaps. */
   loadHdrEnvironmentBytes(bytes: Uint8Array): void;
   /** Marks a Rust-created node as already synced and wires its disposal/finalizer hooks. */
@@ -521,7 +524,7 @@ export class Scene extends ObjectNode {
     const bytes = await resolveBinarySource(source);
     // Hand Rust our next monotonic node ID so imported client IDs never collide with JS-created nodes.
     const startId = reserveNodeIdStart();
-    const res = bridge.loadGlbBytes(bytes, startId);
+    const res = await bridge.loadGlbBytes(bytes, startId);
     advanceNodeIdCounter(res.nextClientId);
 
     const nodeMap = new Map<number, ObjectNode>();

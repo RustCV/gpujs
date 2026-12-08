@@ -55,7 +55,8 @@
   ],
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --import ./tests/ts-resolve-register.mjs --test tests/*.test.mjs"
   },
   "devDependencies": {
     "tsup": "^8.4.0",

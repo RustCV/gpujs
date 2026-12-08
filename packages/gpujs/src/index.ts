@@ -77,6 +77,9 @@ export {
   type GpuPickHit,
   type GpuPickId,
   type RenderConfigSnapshot,
+  type RendererBackendKind,
+  type RendererBackendPreference,
+  type RendererFallbackMode,
   type ToneMappingMode,
   type WebGPURendererOptions,
 } from './renderer/webgpu-renderer.js';

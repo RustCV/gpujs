@@ -19,6 +19,10 @@ export interface CustomShaderMaterialOptions {
   vertexWgsl?: string;
   /** Raw mode `@fragment fn fs_main(...)` WGSL source. */
   fragmentWgsl?: string;
+  /** Optional GLSL ES 3.00 vertex shader used when running on the WebGL2 compatibility backend. */
+  vertexGlsl?: string;
+  /** Optional GLSL ES 3.00 fragment shader used when running on the WebGL2 compatibility backend. */
+  fragmentGlsl?: string;
   /** PBR-Hook mode `fn hook_vertex(v: PbrHookVertexInput) -> vec3<f32>` WGSL source. */
   vertexHookWgsl?: string;
   /** PBR-Hook mode `fn hook_fragment(f: PbrHookFragmentInput) -> PbrHookFragmentInput` WGSL source. */
@@ -68,6 +72,10 @@ export class CustomShaderMaterial {
   public readonly vertexWgsl: string;
   /** Fragment WGSL (`fragmentWgsl` in raw mode, `fragmentHookWgsl` in pbr-hook mode). */
   public readonly fragmentWgsl: string;
+  /** Optional GLSL ES 3.00 vertex shader override for WebGL2 compatibility mode. */
+  public readonly vertexGlsl?: string;
+  /** Optional GLSL ES 3.00 fragment shader override for WebGL2 compatibility mode. */
+  public readonly fragmentGlsl?: string;
   /** Base linear RGBA color (used in `'pbr-hook'` mode). */
   public readonly baseColor: [number, number, number, number];
   /** Base metallic factor (used in `'pbr-hook'` mode). */
@@ -101,6 +109,8 @@ export class CustomShaderMaterial {
       options.mode === 'pbr-hook'
         ? (options.fragmentHookWgsl ?? '')
         : (options.fragmentWgsl ?? '');
+    this.vertexGlsl = options.vertexGlsl;
+    this.fragmentGlsl = options.fragmentGlsl;
     this.baseColor = options.baseColor ? [...options.baseColor] : [1, 1, 1, 1];
     this.metallic = options.metallic ?? 0.0;
     this.roughness = options.roughness ?? 0.5;

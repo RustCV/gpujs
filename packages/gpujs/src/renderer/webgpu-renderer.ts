@@ -1,3 +1,11 @@
+import { selectAndCreateBackend } from '../backends/selector.js';
+import type {
+  RenderBackend,
+  RendererBackendKind,
+  RendererBackendPreference,
+  RendererFallbackMode,
+} from '../backends/types.js';
+import { WasmWebGpuBackend } from '../backends/webgpu-backend.js';
 import { CommandEncoder, NO_PARENT_ID, NO_TEXTURE_ID, Opcode } from '../core/command-encoder.js';
 import { GpuJsError } from '../errors.js';
 import { Geometry } from '../geometry/index.js';
@@ -20,12 +28,9 @@ import {
 } from '../scene/index.js';
 import { InstancedPool, type InstancedPoolBridge } from '../scene/instanced-pool.js';
 import { Texture } from '../texture/index.js';
-import {
-  type JsPickHit,
-  type JsPickId,
-  loadWasmModule,
-  type WasmEngineHandle,
-} from '../wasm-loader.js';
+import type { JsPickHit, JsPickId } from '../wasm-loader.js';
+
+export type { RendererBackendKind, RendererBackendPreference, RendererFallbackMode };
 
 /** Single-pixel GPU ID-Buffer pick hit returned by {@link WebGPURenderer.pick}. */
 export type GpuPickHit = JsPickHit;
@@ -93,6 +98,10 @@ export interface WebGPURendererOptions {
   exposure?: number;
   /** Physical Mipmap Bloom parameters. */
   bloom?: BloomOptions;
+  /** Fallback backend when WebGPU is unavailable or cannot acquire an adapter (default: `'webgl2'`). */
+  fallback?: RendererFallbackMode;
+  /** Explicit backend selection override (`'auto'` default, `'webgpu'`, or `'webgl2'`). */
+  backend?: RendererBackendPreference;
 }
 
 /** Payload held by `FinalizationRegistry` to enqueue a deferred GPU `DESTROY_*` opcode on GC. */
@@ -116,10 +125,10 @@ interface FinalizerToken {
  *   enqueue `DESTROY_*` opcodes when garbage collected.
  */
 export class WebGPURenderer {
+  /** Active rendering backend (`'webgpu'` for Rust/wgpu WASM, or `'webgl2'` for the lazy TS fallback). */
+  public readonly backend: RendererBackendKind;
   private readonly canvas: HTMLCanvasElement;
-  private readonly wasm: WasmEngineHandle;
-  /** Live `WebAssembly.Memory` reference; always read `.buffer` dynamically in case of `memory.grow()`. */
-  private readonly wasmMemory: WebAssembly.Memory;
+  private readonly activeBackend: RenderBackend;
   private readonly encoder = new CommandEncoder();
   /** Unique per-renderer WeakSet token used to track whether resources have been uploaded to this session. */
   private readonly sessionTag = {};
@@ -149,15 +158,14 @@ export class WebGPURenderer {
 
   private constructor(
     canvas: HTMLCanvasElement,
-    wasm: WasmEngineHandle,
-    wasmMemory: WebAssembly.Memory,
+    activeBackend: RenderBackend,
     width: number,
     height: number,
     options: WebGPURendererOptions,
   ) {
     this.canvas = canvas;
-    this.wasm = wasm;
-    this.wasmMemory = wasmMemory;
+    this.activeBackend = activeBackend;
+    this.backend = activeBackend.kind;
     this.width = width;
     this.height = height;
     this.maxDpr = options.maxDevicePixelRatio ?? 2;
@@ -187,16 +195,16 @@ export class WebGPURenderer {
     this.poolBridge = this.createPoolBridge();
 
     setActiveSceneAssetBridge({
-      loadGlbBytes: (bytes, startClientId) => {
+      loadGlbBytes: async (bytes, startClientId) => {
         try {
-          return this.wasm.load_glb_bytes(bytes, startClientId);
+          return await this.activeBackend.loadGlbBytes(bytes, startClientId);
         } catch (err) {
           throw GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
         }
       },
       loadHdrEnvironmentBytes: (bytes) => {
         try {
-          this.wasm.load_hdr_environment(bytes);
+          this.activeBackend.loadHdrEnvironment(bytes);
         } catch (err) {
           throw GpuJsError.fromUnknown(err, 'ASSET_DECODE_ERROR');
         }
@@ -212,7 +220,7 @@ export class WebGPURenderer {
       raycastSync: (ray: Ray, opts: RaycastOptions) => {
         if (this.disposed) return [];
         this.flushNow();
-        return this.wasm.raycast_sync(
+        return this.activeBackend.raycastSync(
           ray.origin[0],
           ray.origin[1],
           ray.origin[2],
@@ -236,7 +244,7 @@ export class WebGPURenderer {
   private flushNow(): void {
     const bytes = this.encoder.takeBytes();
     if (bytes.byteLength > 0) {
-      this.wasm.submit_commands(bytes);
+      this.activeBackend.submitCommands(bytes);
     }
   }
 
@@ -258,48 +266,9 @@ export class WebGPURenderer {
       this.encoder.writeU32(pool.capacity);
       this.encoder.writeU32(pool.transformMode === 'mat4' ? 1 : 0);
       this.encoder.writeU32(pool.gpuCulling ? 1 : 0);
-      // Flush synchronously so `pool_*_ptr()` queries immediately return valid WASM heap addresses.
+      // Flush synchronously so pool backing views immediately exist in the active backend.
       this.flushNow();
       this.activePoolVis.set(pool, true);
-    };
-
-    // Reuses a cached Float32Array only when the live `WebAssembly.Memory.buffer` has not been
-    // replaced/detached by `memory.grow()` (`byteLength === 0`) AND Rust's Vec pointer/length match.
-    const getF32View = (
-      cached: Float32Array | null,
-      ptr: number,
-      len: number,
-    ): Float32Array => {
-      const memBuf = this.wasmMemory.buffer;
-      if (
-        cached &&
-        cached.buffer === memBuf &&
-        cached.buffer.byteLength > 0 &&
-        cached.byteOffset === ptr &&
-        cached.length === len
-      ) {
-        return cached;
-      }
-      return new Float32Array(memBuf, ptr, len);
-    };
-
-    // Same detachment + pointer-relocation guard for per-instance `u32` flags views.
-    const getU32View = (
-      cached: Uint32Array | null,
-      ptr: number,
-      len: number,
-    ): Uint32Array => {
-      const memBuf = this.wasmMemory.buffer;
-      if (
-        cached &&
-        cached.buffer === memBuf &&
-        cached.buffer.byteLength > 0 &&
-        cached.byteOffset === ptr &&
-        cached.length === len
-      ) {
-        return cached;
-      }
-      return new Uint32Array(memBuf, ptr, len);
     };
 
     return {
@@ -309,38 +278,30 @@ export class WebGPURenderer {
         this.encoder.beginCommand(Opcode.RESERVE_INSTANCED_POOL, 8);
         this.encoder.writeU32(pool.id);
         this.encoder.writeU32(newCapacity);
-        // Synchronous flush ensures the new Rust staging Vecs exist before subsequent writes.
+        // Synchronous flush ensures the resized staging arrays exist before subsequent writes.
         this.flushNow();
       },
       getTransformsView: (pool) => {
         ensureAllocated(pool);
-        const ptr = this.wasm.pool_transforms_ptr(pool.id);
-        const len = this.wasm.pool_transforms_len(pool.id);
-        const v = getF32View(pool._cachedTransformsView, ptr, len);
+        const v = this.activeBackend.getPoolTransformsView(pool.id, pool._cachedTransformsView);
         pool._cachedTransformsView = v;
         return v;
       },
       getColorsView: (pool) => {
         ensureAllocated(pool);
-        const ptr = this.wasm.pool_colors_ptr(pool.id);
-        const len = this.wasm.pool_colors_len(pool.id);
-        const v = getF32View(pool._cachedColorsView, ptr, len);
+        const v = this.activeBackend.getPoolColorsView(pool.id, pool._cachedColorsView);
         pool._cachedColorsView = v;
         return v;
       },
       getUserDataView: (pool) => {
         ensureAllocated(pool);
-        const ptr = this.wasm.pool_user_data_ptr(pool.id);
-        const len = this.wasm.pool_user_data_len(pool.id);
-        const v = getF32View(pool._cachedUserDataView, ptr, len);
+        const v = this.activeBackend.getPoolUserDataView(pool.id, pool._cachedUserDataView);
         pool._cachedUserDataView = v;
         return v;
       },
       getFlagsView: (pool) => {
         ensureAllocated(pool);
-        const ptr = this.wasm.pool_flags_ptr(pool.id);
-        const len = this.wasm.pool_flags_len(pool.id);
-        const v = getU32View(pool._cachedFlagsView, ptr, len);
+        const v = this.activeBackend.getPoolFlagsView(pool.id, pool._cachedFlagsView);
         pool._cachedFlagsView = v;
         return v;
       },
@@ -376,17 +337,6 @@ export class WebGPURenderer {
     canvas: HTMLCanvasElement,
     options: WebGPURendererOptions = {},
   ): Promise<WebGPURenderer> {
-    if (
-      typeof navigator === 'undefined' ||
-      !('gpu' in navigator) ||
-      !(navigator as Navigator & { gpu?: unknown }).gpu
-    ) {
-      throw new GpuJsError(
-        'WEBGPU_UNAVAILABLE',
-        'WebGPU (navigator.gpu) is not available in this browser environment.',
-      );
-    }
-
     const maxDpr = options.maxDevicePixelRatio ?? 2;
     const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, maxDpr);
     const rect = canvas.getBoundingClientRect();
@@ -397,16 +347,25 @@ export class WebGPURenderer {
     canvas.width = width;
     canvas.height = height;
 
-    // Indirection box so the async device-lost callback created inside WASM can forward into the
-    // constructed `WebGPURenderer` instance once `WasmEngine.create` resolves.
+    // Indirection box so async device-lost / webglcontextlost callbacks can forward into the
+    // constructed `WebGPURenderer` instance once backend creation resolves.
     const deviceLostForwarder: { target?: WebGPURenderer } = {};
+    const onDeviceLost = (err: GpuJsError) => {
+      deviceLostForwarder.target?.emitDeviceLost(err);
+    };
+
     try {
-      const { module: wasmMod, memory: wasmMemory } = await loadWasmModule(options.wasmUrl);
-      const handle = await wasmMod.WasmEngine.create(canvas, width, height, (rawErr) => {
-        const err = GpuJsError.fromUnknown(rawErr, 'DEVICE_LOST');
-        deviceLostForwarder.target?.emitDeviceLost(err);
+      const activeBackend = await selectAndCreateBackend({
+        preference: options.backend ?? 'auto',
+        fallback: options.fallback ?? 'webgl2',
+        createWebGpu: () =>
+          WasmWebGpuBackend.create(canvas, width, height, options.wasmUrl, onDeviceLost),
+        createWebGl2: async () => {
+          const { createWebGl2Backend } = await import('../backends/webgl2/index.js');
+          return createWebGl2Backend(canvas, width, height, onDeviceLost);
+        },
       });
-      const renderer = new WebGPURenderer(canvas, handle, wasmMemory, width, height, options);
+      const renderer = new WebGPURenderer(canvas, activeBackend, width, height, options);
       deviceLostForwarder.target = renderer;
       return renderer;
     } catch (err) {
@@ -454,7 +413,7 @@ export class WebGPURenderer {
         fps: 0,
       };
     }
-    const gpu = this.wasm.get_frame_stats();
+    const gpu = this.activeBackend.getFrameStats();
     return {
       totalInstances: gpu.totalInstances ?? 0,
       visibleInstances: gpu.visibleInstances ?? 0,
@@ -517,7 +476,7 @@ export class WebGPURenderer {
       this.canvas.width = w;
       this.canvas.height = h;
     }
-    this.wasm.resize(w, h);
+    this.activeBackend.resize(w, h);
   }
 
   /**
@@ -569,7 +528,7 @@ export class WebGPURenderer {
         this.encoder.writeU32(id);
       };
       this.finalizer?.register(tex, { opcode: Opcode.DESTROY_TEXTURE, id: tex.id });
-      this.wasm.upload_texture_rgba(
+      this.activeBackend.uploadTextureRgba(
         tex.id,
         tex.width,
         tex.height,
@@ -723,18 +682,20 @@ export class WebGPURenderer {
     this.compilingShaderCount++;
     try {
       this.flushNow();
-      await this.wasm.create_custom_material_async(
-        material.id,
-        material.mode === 'pbr-hook' ? 1 : 0,
-        material.vertexWgsl,
-        material.fragmentWgsl,
-        new Float32Array(material.baseColor),
-        material.metallic,
-        material.roughness,
-        material._alphaModeU32(),
-        material._cullModeU32(),
-        material._uniformData,
-      );
+      await this.activeBackend.createCustomMaterialAsync({
+        matId: material.id,
+        mode: material.mode === 'pbr-hook' ? 1 : 0,
+        vertexWgsl: material.vertexWgsl,
+        fragmentWgsl: material.fragmentWgsl,
+        vertexGlsl: material.vertexGlsl,
+        fragmentGlsl: material.fragmentGlsl,
+        baseColor: new Float32Array(material.baseColor),
+        metallic: material.metallic,
+        roughness: material.roughness,
+        alphaMode: material._alphaModeU32(),
+        cullMode: material._cullModeU32(),
+        uniforms: material._uniformData,
+      });
       material._compiledSessions.add(this.sessionTag);
       material._dirtySlots.clear();
       material._onDispose = (id) => {
@@ -773,7 +734,7 @@ export class WebGPURenderer {
       if (px < 0 || py < 0 || px >= this.width || py >= this.height) return null;
       this.flushNow();
       const elapsedSec = this.startTimeMs > 0 ? (performance.now() - this.startTimeMs) * 0.001 : 0;
-      const res = await this.wasm.pick_async(cam.id, px >>> 0, py >>> 0, elapsedSec);
+      const res = await this.activeBackend.pickAsync(cam.id, px >>> 0, py >>> 0, elapsedSec);
       return res ?? null;
     });
     this.pickQueue = task.catch(() => null);
@@ -804,7 +765,7 @@ export class WebGPURenderer {
       if (rw === 0 || rh === 0) return [];
       this.flushNow();
       const elapsedSec = this.startTimeMs > 0 ? (performance.now() - this.startTimeMs) * 0.001 : 0;
-      return await this.wasm.pick_rect_async(
+      return await this.activeBackend.pickRectAsync(
         cam.id,
         rx >>> 0,
         ry >>> 0,
@@ -1222,10 +1183,10 @@ export class WebGPURenderer {
     const cmdBytes = this.encoder.takeBytes();
     try {
       if (cmdBytes.byteLength > 0) {
-        this.wasm.submit_commands(cmdBytes);
+        this.activeBackend.submitCommands(cmdBytes);
       }
       const elapsedSec = this.startTimeMs > 0 ? (performance.now() - this.startTimeMs) * 0.001 : 0;
-      this.wasm.render(camera.id, elapsedSec);
+      this.activeBackend.render(camera.id, elapsedSec);
     } catch (err) {
       throw GpuJsError.fromUnknown(err, 'DEVICE_LOST');
     }
@@ -1242,6 +1203,6 @@ export class WebGPURenderer {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     setActiveSceneAssetBridge(null);
-    this.wasm.dispose();
+    this.activeBackend.dispose();
   }
 }

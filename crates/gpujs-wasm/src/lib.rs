@@ -179,7 +179,7 @@ impl WasmEngine {
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
             .map_err(|e| to_js_error(GpuJsError::WebGpuUnavailable(e.to_string())))?;
 
-        let adapter = instance
+        let adapter = match instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: Some(&surface),
@@ -187,7 +187,18 @@ impl WasmEngine {
                 ..Default::default()
             })
             .await
-            .map_err(|e| to_js_error(GpuJsError::AdapterNotFound(e.to_string())))?;
+        {
+            Ok(adapter) => adapter,
+            Err(_) => instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::None,
+                    compatible_surface: Some(&surface),
+                    force_fallback_adapter: false,
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| to_js_error(GpuJsError::AdapterNotFound(e.to_string())))?,
+        };
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
@@ -218,7 +229,12 @@ impl WasmEngine {
                     wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb
                 )
             })
-            .unwrap_or(caps.formats[0]);
+            .or_else(|| caps.formats.first().copied())
+            .ok_or_else(|| {
+                to_js_error(GpuJsError::AdapterNotFound(
+                    "WebGPU surface reported zero supported swapchain formats".into(),
+                ))
+            })?;
 
         // Prefer PreMultiplied alpha so `scene.background = 'transparent'` composites over DOM cleanly.
         let alpha_mode = if caps
@@ -227,7 +243,10 @@ impl WasmEngine {
         {
             wgpu::CompositeAlphaMode::PreMultiplied
         } else {
-            caps.alpha_modes[0]
+            caps.alpha_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::CompositeAlphaMode::Auto)
         };
 
         // Clamp surface config dimensions to >= 1 because WebGPU rejects 0-sized configure calls.
