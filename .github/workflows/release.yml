@@ -107,14 +107,17 @@ jobs:
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
 
       # Publish to npm only when `NPM_TOKEN` is configured AND this exact version is not yet on npm.
+      # Note: GitHub Actions forbids `secrets.*` inside step `if:` expressions, so we pass it via
+      # `env:` and guard cleanly inside the shell block.
       - name: Publish @gpujs-org/core to npm (when NPM_TOKEN is set)
-        if: ${{ secrets.NPM_TOKEN != '' }}
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if npm view "@gpujs-org/core@${RELEASE_VERSION}" version >/dev/null 2>&1; then
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "NPM_TOKEN secret is not configured; skipping automated npm publish."
+          elif npm view "@gpujs-org/core@${RELEASE_VERSION}" version >/dev/null 2>&1; then
             echo "@gpujs-org/core@${RELEASE_VERSION} is already published on npm; skipping publish."
           else
             npm --workspace packages/gpujs publish --provenance --access public

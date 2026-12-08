@@ -76,6 +76,11 @@ test('Release workflow (.github/workflows/release.yml) validates tags, pins wasm
   assert.ok(release.includes('npm run check:budgets'), 'release.yml must run budget verification');
   assert.ok(release.includes('npm run publish:check'), 'release.yml must run publish:check');
   assert.ok(release.includes('NPM_TOKEN'), 'release.yml must reference secrets.NPM_TOKEN cleanly');
+  assert.doesNotMatch(
+    release,
+    /^\s*if:.*secrets\./m,
+    'GitHub Actions forbids referencing secrets.* directly inside step-level if: conditions',
+  );
   assert.ok(release.includes('CHANGELOG.md'), 'release.yml should source release notes from CHANGELOG.md');
 });
 
