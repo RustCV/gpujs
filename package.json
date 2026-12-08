@@ -1,7 +1,7 @@
 {
   "name": "gpujs",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -14,7 +14,10 @@
     "build:docs": "npm --workspace apps/docs run build",
     "build:site": "node scripts/build-site.mjs",
     "record:videos": "node scripts/record-hero-videos.mjs",
+    "check:budgets": "node scripts/verify-budgets.mjs",
     "publish:check": "node scripts/verify-npm-package.mjs",
+    "test:scripts": "node --test scripts/tests/*.test.mjs",
+    "test:all": "npm --workspace packages/gpujs test && npm --workspace apps/playground test && npm --workspace apps/website test && npm --workspace apps/docs test && npm run test:scripts",
     "build": "npm run build:wasm && npm run build:sdk && npm run build:site",
     "typecheck": "npm --workspace packages/gpujs run typecheck && npm --workspace apps/playground run typecheck && npm --workspace apps/website run typecheck",
     "dev": "npm --workspace apps/playground run dev",

@@ -1,6 +1,6 @@
 {
   "name": "@gpujs-org/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, built with Rust, wgpu, and a zero-dependency TypeScript SDK.",
   "author": "gpujs-org Contributors",
   "license": "MIT OR Apache-2.0",

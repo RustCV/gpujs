@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "gpujs-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "glam",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "gpujs-native"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glam",
  "gpujs-core",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "gpujs-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "console_error_panic_hook",
  "glam",
