@@ -51,8 +51,8 @@ const EN_MESSAGES = {
   mobileMenuCloseAria: 'Close navigation menu',
   mobileMenuAria: 'Mobile navigation',
 
-  // Hero
-  heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
+  // Hero (kept in lockstep with packages/gpujs/package.json version; verified by site-state.test.mjs)
+  heroBadge: 'v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 3D Rendering',
   heroTitleB: 'Built for WebGPU & Native.',
   heroSubtitle:
@@ -95,7 +95,7 @@ const EN_MESSAGES = {
   scene04Hint: 'Click any cube on the canvas right now to highlight it in real time!',
 
   // Hero stat strip
-  statWasmLabel: 'WASM Binary (Brotli · 418 KB gzip)',
+  statWasmLabel: 'WASM Binary (Brotli · 418.7 KB gzip)',
   statCullLabel: 'GPU Frustum Culling',
   statDepsLabel: 'TS Runtime Dependencies',
   statBvhLabel: '50k-Tri SAH BVH Raycast',
@@ -120,9 +120,9 @@ const EN_MESSAGES = {
   f5Title: 'Dual-Mode Custom WGSL',
   f5Desc:
     'Author full Raw WGSL shaders or concise PBR Hook vertex/fragment overrides with automatic displaced shadow casting and non-destructive error scopes.',
-  f6Title: 'Isomorphic WebGPU + Native',
+  f6Title: 'WebGPU + Native + Mobile WebGL2',
   f6Desc:
-    'One Rust wgpu 31 core runs identically on Browser WebGPU and Native Metal/Vulkan/DX12, backed by headless Golden Image visual regression tests.',
+    'One Rust wgpu core runs identically on Browser WebGPU and Native Metal/Vulkan/DX12 (with Golden Image CI), plus an isolated 28 KB lazy WebGL2 fallback for mobile.',
 
   // Showcase gallery section
   showEyebrow: 'SHOWCASE',
@@ -172,12 +172,12 @@ const EN_MESSAGES = {
     'Scene graph mutations batch into a 4-byte-aligned binary Command Buffer (1 FFI call/frame), while InstancedPools write straight into WASM linear memory.',
   archStage1: 'TypeScript SDK',
   archStage1Sub: '0 runtime deps · Command Buffer + Zero-Copy Views',
-  archStage2: 'Rust Core (wgpu 31)',
+  archStage2: 'Rust Core (wgpu)',
   archStage2Sub: 'SlotMap Scene · Lazy SAH BVH · glTF/HDR Decoders',
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: 'Shadow → Compute Cull → MSAA HDR → Karis Bloom → ACES/AgX',
-  archStage4: 'WebGPU & Native',
-  archStage4Sub: '328.6 KB Brotli WASM (SIMD128) + Metal / Vulkan / DX12',
+  archStage4: 'WebGPU, Native & Mobile WebGL2',
+  archStage4Sub: '328.3 KB Brotli WASM (SIMD128) · Metal / Vulkan / DX12 · 28 KB Lazy WebGL2',
 
   // Briefings & Docs section
   docsEyebrow: 'ENGINEERING BRIEFINGS',
@@ -197,13 +197,13 @@ const EN_MESSAGES = {
   b6Title: '06 · WASM Budgeting & Packaging',
   b6Desc: 'Staying under 500 KB gzip with LTO + wasm-opt -Oz across npm, pnpm, and bun.',
 
-  // Roadmap section
+  // Roadmap section (lockstep with packages/gpujs/package.json; verified by site-state.test.mjs)
   roadEyebrow: 'ROADMAP',
   roadTitle: 'Built for the Next Decade of Web 3D',
-  roadV1Badge: 'v0.1 · Released',
-  roadV1Title: 'PBR, 100k GPU Culling & Picking',
+  roadV1Badge: 'v0.1.1 · Released',
+  roadV1Title: 'PBR, 100k GPU Culling, Picking & Mobile WebGL2',
   roadV1Desc:
-    'Cook-Torrance PBR, Compute IBL, glTF 2.0, Render Graph, PCF shadows, MSAA 4×, Bloom, ACES/AgX, SAH BVH + GPU ID picking, Custom WGSL, and OrbitControls.',
+    'Cook-Torrance PBR, Compute IBL, glTF 2.0, Render Graph, PCF shadows, MSAA 4×, Bloom, ACES/AgX, SAH BVH + GPU ID picking, Custom WGSL, OrbitControls, and isolated lazy WebGL2 fallback.',
   roadV2Badge: 'v0.2 · Next',
   roadV2Title: 'Public Compute API & 3DGS',
   roadV2Desc:
@@ -235,8 +235,8 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   mobileMenuCloseAria: '关闭导航菜单',
   mobileMenuAria: '移动端导航菜单',
 
-  // Hero
-  heroBadge: 'v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli',
+  // Hero（与 packages/gpujs/package.json 版本号保持强一致，由 site-state.test.mjs 自动校验）
+  heroBadge: 'v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 现代 3D 引擎',
   heroTitleB: '原生为 WebGPU 与桌面而生',
   heroSubtitle:
@@ -279,7 +279,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   scene04Hint: '现在就用鼠标点一下画面中的任意立方体试试实时拾取！',
 
   // Hero stat strip
-  statWasmLabel: 'WASM 核心体积（Brotli · 418 KB gzip）',
+  statWasmLabel: 'WASM 核心体积（Brotli · 418.7 KB gzip）',
   statCullLabel: 'GPU 视锥剔除率',
   statDepsLabel: 'TS 外部运行时依赖',
   statBvhLabel: '5 万面 SAH BVH 求交',
@@ -303,9 +303,9 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   f5Title: '双模式自定义 WGSL',
   f5Desc:
     '支持编写完整 Raw WGSL 或简洁的 PBR 钩子（自动继承 PBR 光照、IBL、Bloom 与同步形变阴影），具备非破坏性错误隔离。',
-  f6Title: 'WebGPU 与原生桌面同构',
+  f6Title: 'WebGPU、桌面原生与移动端 WebGL2',
   f6Desc:
-    '同一套 Rust wgpu 31 内核同时运行于浏览器 WebGPU 与桌面 Metal / Vulkan / DX12，配套无头 Golden Image 视觉回归测试。',
+    '同一套 Rust wgpu 内核同时运行于浏览器 WebGPU 与桌面 Metal / Vulkan / DX12（配套 Golden Image 回归），移动端无 WebGPU 时自动懒加载 28 KB 隔离式 WebGL2 后端。',
 
   // Showcase gallery section
   showEyebrow: '场景画廊',
@@ -354,12 +354,12 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
     '常规场景变更合批为 4 字节对齐二进制 Command Buffer（每帧仅 1 次 FFI），InstancedPool 直写 WASM 线性内存。',
   archStage1: 'TypeScript SDK',
   archStage1Sub: '零运行时依赖 · 批处理 Command Buffer + 零拷贝视图',
-  archStage2: 'Rust 核心引擎（wgpu 31）',
+  archStage2: 'Rust 核心引擎（wgpu）',
   archStage2Sub: 'SlotMap 扁平场景 · 懒构建 SAH BVH · glTF/HDR 解码',
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: '阴影 → Compute 剔除 → MSAA HDR → Karis Bloom → ACES/AgX',
-  archStage4: 'WebGPU & 桌面原生',
-  archStage4Sub: '328.6 KB Brotli WASM（SIMD128）+ Metal / Vulkan / DX12',
+  archStage4: 'WebGPU、桌面原生与移动 WebGL2',
+  archStage4Sub: '328.3 KB Brotli WASM（SIMD128）· Metal / Vulkan / DX12 · 28 KB 懒加载 WebGL2',
 
   // Briefings & Docs section
   docsEyebrow: '工程技术简报',
@@ -378,13 +378,13 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   b6Title: '06 · WASM 体积审计与多包管理器分发',
   b6Desc: 'LTO + wasm-opt -Oz 守住 500 KB gzip 红线，覆盖 npm / pnpm / bun 矩阵。',
 
-  // Roadmap section
+  // Roadmap section（版本号与 packages/gpujs/package.json 自动对齐）
   roadEyebrow: '版本路线图',
   roadTitle: '面向未来十年的 Web 3D 渲染底座',
-  roadV1Badge: 'v0.1 · 已发布',
-  roadV1Title: 'PBR、10 万实例 GPU 剔除与双轨拾取',
+  roadV1Badge: 'v0.1.1 · 已发布',
+  roadV1Title: 'PBR、10 万 GPU 剔除、双轨拾取与移动 WebGL2',
   roadV1Desc:
-    'Cook-Torrance PBR、Compute IBL、glTF 2.0、Render Graph、PCF 软阴影、4× MSAA、Karis Bloom、ACES/AgX、SAH BVH + GPU ID 拾取、自定义 WGSL 与 OrbitControls。',
+    'Cook-Torrance PBR、Compute IBL、glTF 2.0、Render Graph、PCF 软阴影、4× MSAA、Karis Bloom、ACES/AgX、SAH BVH + GPU ID 拾取、自定义 WGSL、OrbitControls 与隔离式懒加载 WebGL2。',
   roadV2Badge: 'v0.2 · 下一里程碑',
   roadV2Title: '一等公民 Compute API 与 3DGS',
   roadV2Desc:

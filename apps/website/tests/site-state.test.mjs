@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   CODE_EXAMPLES,
@@ -139,4 +142,59 @@ test('MobileMenuState manages open/close/toggle, breakpoint auto-close, and list
   assert.equal(menu.isOpen, false);
 
   assert.deepEqual(states, [true, false, true, false]);
+});
+
+/**
+ * Anti-drift guard (Spec 008 — FR-001, FR-002):
+ * Ensures the landing page (`index.html` and bilingual `SITE_MESSAGES`) always reflects the
+ * exact `@gpujs-org/core` release version from `packages/gpujs/package.json` and never pins a
+ * brittle `wgpu <major>` version number (e.g., `wgpu 31`) in user-facing marketing copy.
+ */
+test('website hero and roadmap badges match @gpujs-org/core version and omit pinned wgpu version numbers', () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const sdkPkg = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'packages/gpujs/package.json'), 'utf8'),
+  );
+  const expectedTag = `v${sdkPkg.version}`;
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'apps/website/index.html'), 'utf8');
+
+  // 1. Version lockstep across EN/ZH badges and static fallback HTML
+  assert.ok(
+    SITE_MESSAGES.en.heroBadge.includes(expectedTag),
+    `EN heroBadge must include ${expectedTag}, got: "${SITE_MESSAGES.en.heroBadge}"`,
+  );
+  assert.ok(
+    SITE_MESSAGES.zh.heroBadge.includes(expectedTag),
+    `ZH heroBadge must include ${expectedTag}, got: "${SITE_MESSAGES.zh.heroBadge}"`,
+  );
+  assert.ok(
+    SITE_MESSAGES.en.roadV1Badge.includes(expectedTag),
+    `EN roadV1Badge must include ${expectedTag}, got: "${SITE_MESSAGES.en.roadV1Badge}"`,
+  );
+  assert.ok(
+    SITE_MESSAGES.zh.roadV1Badge.includes(expectedTag),
+    `ZH roadV1Badge must include ${expectedTag}, got: "${SITE_MESSAGES.zh.roadV1Badge}"`,
+  );
+  assert.ok(
+    indexHtml.includes(expectedTag),
+    `apps/website/index.html static fallback copy must include ${expectedTag}`,
+  );
+
+  // 2. No pinned `wgpu <digits>` (e.g. `wgpu 31`) in landing HTML or EN/ZH dictionaries
+  const pinnedWgpuPattern = /\bwgpu\s+\d+\b/i;
+  assert.doesNotMatch(
+    indexHtml,
+    pinnedWgpuPattern,
+    'apps/website/index.html must reference "wgpu" without a pinned major version number',
+  );
+  for (const locale of ['en', 'zh']) {
+    for (const [key, value] of Object.entries(SITE_MESSAGES[locale])) {
+      assert.doesNotMatch(
+        value,
+        pinnedWgpuPattern,
+        `SITE_MESSAGES.${locale}.${key} must reference "wgpu" without a pinned version number: "${value}"`,
+      );
+    }
+  }
 });

@@ -12,7 +12,7 @@
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta property="og:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine" />
-    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (328.6 KB WASM Brotli, 0 TS runtime deps)." />
+    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (328.3 KB WASM Brotli, 0 TS runtime deps, isolated lazy WebGL2 fallback)." />
     <meta property="og:image" content="https://gpujs.org/assets/pbr-gltf-helmet.png" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -139,7 +139,7 @@
         <div class="container">
           <div class="hero-copy">
             <div class="hero-pill" data-i18n="heroBadge">
-              v0.1 · Rust + wgpu 31 · 328.6 KB WASM Brotli
+              v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli
             </div>
             <h1>
               <span data-i18n="heroTitleA">GPU-Driven 3D Rendering</span>
@@ -230,8 +230,8 @@
     <div class="stats-strip">
       <div class="container stats-grid">
         <div class="stat-card">
-          <div class="stat-value">328.6 KB</div>
-          <div class="stat-label" data-i18n="statWasmLabel">WASM Binary (Brotli · 418 KB gzip)</div>
+          <div class="stat-value">328.3 KB</div>
+          <div class="stat-label" data-i18n="statWasmLabel">WASM Binary (Brotli · 418.7 KB gzip)</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">70%</div>
@@ -479,7 +479,7 @@
           </div>
           <div class="arch-node">
             <div class="arch-step">LAYER 02</div>
-            <h3 data-i18n="archStage2">Rust Core (wgpu 31)</h3>
+            <h3 data-i18n="archStage2">Rust Core (wgpu)</h3>
             <p data-i18n="archStage2Sub"></p>
           </div>
           <div class="arch-node">
@@ -542,7 +542,7 @@
         </div>
         <div class="grid-3">
           <article class="road-card current">
-            <span class="road-badge" data-i18n="roadV1Badge">v0.1 · Released</span>
+            <span class="road-badge" data-i18n="roadV1Badge">v0.1.1 · Released</span>
             <h3 data-i18n="roadV1Title"></h3>
             <p data-i18n="roadV1Desc"></p>
           </article>

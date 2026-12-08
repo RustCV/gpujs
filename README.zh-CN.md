@@ -9,8 +9,8 @@
 [![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
-[![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.7%20KB%20br-brightgreen.svg)](#体积与分发指标)
+[![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu-orange.svg)](https://wgpu.rs/)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.3%20KB%20br-brightgreen.svg)](#体积与分发指标)
 [![WebGL2 兼容](https://img.shields.io/badge/WebGL2%20兼容-28.2%20KB%20gzip%20按需懒加载-7c3aed.svg)](#浏览器支持与隔离式-webgl2-兼容后端)
 [![TypeScript](https://img.shields.io/badge/TypeScript-零运行时依赖-3178c6.svg)](#安装方式)
 
@@ -120,7 +120,7 @@
 | :--- | :--- | :--- |
 | **核心 `.wasm`（原始）** | `1,053.7 KB` | 开启 `lto = true`、`opt-level = "z"`、`simd128`、编译期 WGSL 压缩与 `wasm-opt -Oz --converge` |
 | **核心 `.wasm`（`gzip -9`）** | **`418.7 KB`** | 宪法上限 `< 500 KB`；完整包含 PBR、Compute IBL、glTF 2.0、HDR/PNG/JPEG/WebP、阴影、Bloom、BVH、拾取与自定义 WGSL |
-| **核心 `.wasm`（`Brotli -11`）** | **`328.7 KB`** | 现代 CDN（GitHub Pages / Cloudflare / Vercel）实际网络传输体积 |
+| **核心 `.wasm`（`Brotli -11`）** | **`328.3 KB`** | 现代 CDN（GitHub Pages / Cloudflare / Vercel）实际网络传输体积 |
 | **懒加载 WebGL2 分包（`gzip -9` / `Brotli -11`）** | **`28.2 KB` / `23.8 KB`** | 宪法上限 `< 60 KB`；**WebGPU 浏览器 `0 KB` 下载**；移动端降级时直接跳过 `.wasm` 下载 |
 | **TypeScript SDK（`packages/gpujs`）** | `130.0 KB` ESM（`29.4 KB` gzip） | **零运行时 npm 依赖**；由 CI `npm run check:budgets` 与 `npm run publish:check` 自动把关 |
 | **CPU SAH BVH 光线求交** | `< 0.5 ms`（51,200 三角面） | Playground 圆环模型实测平均 `0.10 ms` |
@@ -307,7 +307,7 @@ TypeScript SDK (packages/gpujs — 零运行时依赖)
  └── InstancedPool（Float32Array 视图）       ──► 零拷贝 WebAssembly.Memory 线性内存直写
                                                        │
                                                        ▼
-Rust 核心引擎 (crates/gpujs-core — wgpu 31 + glam + SlotMap)
+Rust 核心引擎 (crates/gpujs-core — wgpu + glam + SlotMap)
  ├── 场景图（扁平拓扑排序 + 按需 SAH BVH 缓存）
  ├── 资产管线（glTF 2.0、Radiance HDR、PNG/JPEG/WebP、Compute IBL 与 Mipmap 生成）
  └── 声明式 Render Graph：
@@ -324,7 +324,7 @@ Rust 核心引擎 (crates/gpujs-core — wgpu 31 + glam + SlotMap)
 ```text
 gpujs/
 ├── crates/
-│   ├── gpujs-core/        # 平台无关的 Rust / wgpu 31 核心渲染引擎与 WGSL 着色器
+│   ├── gpujs-core/        # 平台无关的 Rust / wgpu 核心渲染引擎与 WGSL 着色器
 │   ├── gpujs-wasm/        # wasm-bindgen WebGPU 桥接层（target: wasm32-unknown-unknown）
 │   └── gpujs-native/      # Metal / Vulkan / DX12 原生桌面程序与无头 Golden Image 回归测试
 ├── packages/
@@ -396,6 +396,7 @@ npm run publish:check
 ## 技术文档、社区与深度简报
 
 - **在线开发者文档**：[简体中文文档（`gpujs.org/docs/zh/`）](https://gpujs.org/docs/zh/) · [English Docs（`gpujs.org/docs/`）](https://gpujs.org/docs/)
+- **零基础 3D 必修（6 课通关）**：[简体中文专题](https://gpujs.org/docs/zh/fundamentals/01-3d-math-and-transforms.html) · [English 6-Lesson Track](https://gpujs.org/docs/fundamentals/01-3d-math-and-transforms.html)
 - **WebGL2 兼容与移动端指南**：[简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html) · [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html)
 - **开源协作与安全**：[贡献指南（`CONTRIBUTING.md`）](./CONTRIBUTING.md) · [安全策略（`SECURITY.md`）](./SECURITY.md) · [更新日志（`CHANGELOG.md`）](./packages/gpujs/CHANGELOG.md)
 - [架构决策记录（`docs/architecture-adr.md`）](./docs/architecture-adr.md)
@@ -412,7 +413,7 @@ npm run publish:check
 
 ## 路线图
 
-- **v0.1（当前版本）**：Cook-Torrance PBR、Compute HDR IBL、glTF 2.0、10 万+ GPU-Driven 实例化、声明式 Render Graph、Reverse-Z PCF 软阴影、4× MSAA、Karis Mipmap Bloom、ACES/AgX 色调映射、双轨拾取、双模式自定义 WGSL、`OrbitControls` 与 6 场景交互式演示台。
+- **v0.1.1（当前版本）**：Cook-Torrance PBR、Compute HDR IBL、glTF 2.0、10 万+ GPU-Driven 实例化、声明式 Render Graph、Reverse-Z PCF 软阴影、4× MSAA、Karis Mipmap Bloom、ACES/AgX 色调映射、双轨拾取、双模式自定义 WGSL、`OrbitControls`、隔离式懒加载 WebGL2 移动端兼容后端与 6 场景交互式演示台。
 - **v0.2（规划中）**：开放一等公民 Compute Shader API（StorageBuffer 与 RenderPass 零拷贝互通，支持 GPU 粒子与物理模拟）、原生 GPU Radix Sort 3D Gaussian Splatting（3DGS）、百万级点云渲染、声明式节点材质系统原型。
 - **v0.3（规划中）**：工业 CAD 与数字孪生增强 —— Meshlet 与层次 LOD、实时剖切平面、高质量线框与边缘轮廓渲染、可选 `OffscreenCanvas` Web Worker 多线程模式、React/Vue 生态封装包。
 

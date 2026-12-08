@@ -9,8 +9,8 @@
 [![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
-[![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu%2031-orange.svg)](https://wgpu.rs/)
-[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.7%20KB%20br-brightgreen.svg)](#footprint--packaging)
+[![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu-orange.svg)](https://wgpu.rs/)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.3%20KB%20br-brightgreen.svg)](#footprint--packaging)
 [![WebGL2 Fallback](https://img.shields.io/badge/WebGL2%20Fallback-28.2%20KB%20gzip%20Lazy-7c3aed.svg)](#browser-support--isolated-webgl2-fallback)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
@@ -120,7 +120,7 @@ Measured in Chrome WebGPU on Apple Silicon (`1675×1072px`, 60 Hz VSync, fair re
 | :--- | :--- | :--- |
 | **Core `.wasm` (raw)** | `1,053.7 KB` | Built with `lto = true`, `opt-level = "z"`, `simd128`, compile-time WGSL minifier & `wasm-opt -Oz --converge` |
 | **Core `.wasm` (`gzip -9`)** | **`418.7 KB`** | Ceiling `< 500 KB`; includes PBR, Compute IBL, glTF 2.0, HDR/PNG/JPEG/WebP, Shadows, Bloom, BVH, Picking & Custom WGSL |
-| **Core `.wasm` (`Brotli -11`)** | **`328.7 KB`** | Actual wire transfer over modern CDNs (GitHub Pages / Cloudflare / Vercel) |
+| **Core `.wasm` (`Brotli -11`)** | **`328.3 KB`** | Actual wire transfer over modern CDNs (GitHub Pages / Cloudflare / Vercel) |
 | **Lazy WebGL2 Chunk (`gzip -9` / `Brotli -11`)** | **`28.2 KB` / `23.8 KB`** | Ceiling `< 60 KB`; **`0 KB` downloaded on WebGPU browsers**; skips `.wasm` download on mobile fallback |
 | **TypeScript SDK (`packages/gpujs`)** | `130.0 KB` ESM (`29.4 KB` gzip) | **0 runtime npm dependencies**; verified in CI via `npm run check:budgets` & `npm run publish:check` |
 | **CPU SAH BVH Raycast** | `< 0.5 ms` (51,200 tris) | `0.10 ms` average on Playground hero torus |
@@ -307,7 +307,7 @@ TypeScript SDK (packages/gpujs — 0 runtime deps)
  └── InstancedPool (Float32Array views)       ──► Zero-Copy WebAssembly.Memory Linear Views
                                                        │
                                                        ▼
-Rust Core Engine (crates/gpujs-core — wgpu 31 + glam + SlotMap)
+Rust Core Engine (crates/gpujs-core — wgpu + glam + SlotMap)
  ├── Scene Graph (Flat topology + Lazy SAH BVH cache)
  ├── Asset Pipeline (glTF 2.0, Radiance HDR, PNG/JPEG/WebP, Compute IBL & Mipmaps)
  └── Declarative Render Graph:
@@ -324,7 +324,7 @@ Rust Core Engine (crates/gpujs-core — wgpu 31 + glam + SlotMap)
 ```text
 gpujs/
 ├── crates/
-│   ├── gpujs-core/        # Platform-agnostic Rust/wgpu 31 rendering engine & WGSL shaders
+│   ├── gpujs-core/        # Platform-agnostic Rust/wgpu rendering engine & WGSL shaders
 │   ├── gpujs-wasm/        # wasm-bindgen WebGPU bridge (target: wasm32-unknown-unknown)
 │   └── gpujs-native/      # Native Metal/Vulkan/DX12 runner & headless Golden Image tests
 ├── packages/
@@ -396,6 +396,7 @@ npm run publish:check
 ## Documentation & Community
 
 - **Online Developer Documentation**: [English Docs (`gpujs.org/docs/`)](https://gpujs.org/docs/) · [简体中文文档 (`gpujs.org/docs/zh/`)](https://gpujs.org/docs/zh/)
+- **3D Fundamentals (Zero to One)**: [English 6-Lesson Track](https://gpujs.org/docs/fundamentals/01-3d-math-and-transforms.html) · [零基础 3D 必修 6 课](https://gpujs.org/docs/zh/fundamentals/01-3d-math-and-transforms.html)
 - **WebGL2 Compatibility & Mobile Guide**: [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html) · [简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html)
 - **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](./CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](./SECURITY.md) · [Changelog (`CHANGELOG.md`)](./packages/gpujs/CHANGELOG.md)
 - [Architecture Decision Records (`docs/architecture-adr.md`)](./docs/architecture-adr.md)
@@ -412,7 +413,7 @@ npm run publish:check
 
 ## Roadmap
 
-- **v0.1 (Current)**: Cook-Torrance PBR, Compute HDR IBL, glTF 2.0, GPU-Driven 100k+ Instancing, Declarative Render Graph, Reverse-Z PCF Soft Shadows, MSAA 4×, Karis Mipmap Bloom, ACES/AgX, Dual-Track Picking, Dual-Mode Custom WGSL, `OrbitControls`, and 6-demo Playground.
+- **v0.1.1 (Current)**: Cook-Torrance PBR, Compute HDR IBL, glTF 2.0, GPU-Driven 100k+ Instancing, Declarative Render Graph, Reverse-Z PCF Soft Shadows, MSAA 4×, Karis Mipmap Bloom, ACES/AgX, Dual-Track Picking, Dual-Mode Custom WGSL, `OrbitControls`, isolated lazy WebGL2 mobile fallback, and 6-demo Playground.
 - **v0.2 (Planned)**: First-class public Compute Shader API (zero-copy StorageBuffer ↔ RenderPass interop for GPU particles/simulations), native GPU Radix-Sort 3D Gaussian Splatting (3DGS), million-point cloud rendering, and declarative node-material prototype.
 - **v0.3 (Planned)**: Industrial CAD / Digital Twin capabilities — Meshlets & hierarchical LOD, real-time clipping planes, edge/wireframe overlays, optional `OffscreenCanvas` Web Worker rendering, and React/Vue ecosystem adapters.
 
