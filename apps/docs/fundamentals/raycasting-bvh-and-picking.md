@@ -104,4 +104,4 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 
 ## Next Steps Unlocked
 - Continue to **[Inside the Creation of `gpujs`: Architecture, Trade-Offs & Evolution](/fundamentals/how-gpujs-was-built)**
-- You can now comfortably read: [Dual-Track Picking (BVH + GPU)](/tutorials/dual-picking)
+- You can now comfortably read: [Dual-Track Picking (BVH + GPU)](/tutorials/dual-picking) · [Dual Picking & Custom WGSL Briefing](/briefings/dual-picking-and-custom-wgsl)

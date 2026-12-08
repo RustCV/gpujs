@@ -6,8 +6,6 @@
 import { WebGPURenderer, Scene, PerspectiveCamera, ... } from '@gpujs-org/core';
 ```
 
----
-
 ## 渲染器（Renderer）
 
 ### `WebGPURenderer`
@@ -91,8 +89,6 @@ export interface GpuPickId {
   instanceId: number;
 }
 ```
-
----
 
 ## 场景图与相机（Scene Graph & Cameras）
 
@@ -184,8 +180,6 @@ export interface RaycastHit {
 - **`new OrthographicCamera(left = -1, right = 1, top = 1, bottom = -1, near = 0.1, far = 1000)`**
   - 便捷方法：`setBounds(left: number, right: number, top: number, bottom: number): this`。
 
----
-
 ## GPU-Driven 实例化（Instancing）
 
 ### `InstancedPool` 与 `DirtyMask`
@@ -226,8 +220,6 @@ export const DirtyMask = {
 | `markDirtyRange` | `(start: number, count: number, mask?: number) => void` | 显式标记 `[start, start + count)` 区间为脏以执行增量 GPU 上传。 |
 | `dispose` | `() => void` | 入队 `DESTROY_INSTANCED_POOL` 并清空缓存视图（幂等安全）。 |
 
----
-
 ## 几何体（Geometry）
 
 - **`Geometry.fromAttributes(attrs: GeometryAttributes): Geometry`**
@@ -240,8 +232,6 @@ export const DirtyMask = {
 - **`CylinderGeometry.create(radiusTop = 0.5, radiusBottom = 0.5, height = 1, radialSegments = 24, openEnded = false): Geometry`**
 - **`TorusGeometry.create(radius = 0.6, tube = 0.2, radialSegments = 16, tubularSegments = 32): Geometry`**
 - **`FullScreenQuadGeometry.create(): Geometry`**
-
----
 
 ## 纹理（Textures）
 
@@ -259,8 +249,6 @@ export interface TextureOptions {
 - `Texture.fromTypedArray(width: number, height: number, rgba: Uint8Array, options?: TextureOptions): Texture`
 - 属性：`id`、`width`、`height`、`colorSpace`、`generateMipmaps`、`data: Uint8Array`、`disposed`
 - 方法：`dispose()`
-
----
 
 ## 材质（Materials）
 
@@ -315,8 +303,6 @@ export interface CustomShaderMaterialOptions {
 - 方法：`setUniform(nameOrSlot: string | number, value: CustomUniformValue): this`、`dispose()`。
 - 属性：`id`、`mode`、`vertexWgsl`、`fragmentWgsl`、`vertexGlsl`、`fragmentGlsl`、`baseColor`、`metallic`、`roughness`、`alphaMode`、`cullMode`、`disposed`。
 
----
-
 ## 光源（Lights）
 
 基类 **`Light`**：`id`、`position: Vec3`、`direction: Vec3`、`color: [number, number, number]`、`intensity: number`、`enabled: boolean`、`disposed: boolean`、`dispose()`。
@@ -328,23 +314,17 @@ export interface CustomShaderMaterialOptions {
 - **`SpotLight`**（`new SpotLight(options?: SpotLightOptions)`）：
   - 参数与属性：`color`、`intensity`（默认 `15.0`）、`position`（默认 `[0, 5, 5]`）、`direction`（默认 `[0, -0.7, -0.7]`）、`range`（默认 `25.0`）、`innerConeAngleRad`（默认 `0.3`）、`outerConeAngleRad`（默认 `0.55`）。
 
----
-
 ## 数学原语（Math Primitives）
 
 - **`Vec3`**：`new Vec3(x = 0, y = 0, z = 0, onChange?)` — 响应式 `x`、`y`、`z`、`set(x, y, z)`、`copy(other)`。
 - **`Quat`**：`new Quat(x = 0, y = 0, z = 0, w = 1, onChange?)` — `x`、`y`、`z`、`w`、`set(x, y, z, w)`、`normalize()`、`setFromEulerXYZ(x, y, z, notify?)`、`setFromLookAt(eye, target, up)`。
 - **`Euler`**：`new Euler(x = 0, y = 0, z = 0, onChange?)` — 响应式内旋 XYZ 欧拉角（弧度）`x`、`y`、`z`、`set(x, y, z)`。
 
----
-
 ## 相机控制器（Controls）
 
 - **`OrbitControls`**：`new OrbitControls(camera: Camera, domElement: HTMLElement, options?: OrbitControlsOptions)`
   - 属性：`enabled`、`enableDamping`、`dampingFactor`、`rotateSpeed`、`panSpeed`、`zoomSpeed`、`minDistance`、`maxDistance`、`minPolarAngle`、`maxPolarAngle`、`target: [number, number, number]`。
   - 方法：`update(dt: number)`、`setTarget(x, y, z)`、`syncFromCamera()`、`dispose()`。
-
----
 
 ## 错误处理（Errors）
 

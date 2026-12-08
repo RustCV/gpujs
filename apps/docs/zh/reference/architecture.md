@@ -19,7 +19,7 @@
                    ▼                          (完全跳过 .wasm 下载！)
 ┌──────────────────────────────────────┐    ┌─────────────────────────────┐
 │     gpujs-wasm (wasm-bindgen)        │    │ 物理隔离 WebGL2 兼容后端     │
-│  328.7 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
+│  328.3 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
 └──────────────────┬───────────────────┘    │  backends/webgl2/)          │
                    ▼                        │ • 复用同一套二进制命令解码   │
 ┌──────────────────────────────────────┐    │ • 纯 TS GLSL ES 3.00 PBR    │
@@ -87,6 +87,6 @@
 - **WASM SIMD128 + `wasm-opt`**：启用 `simd128` 向量化指令，并使用 Binaryen `wasm-opt -Oz --enable-simd --converge --strip-debug --strip-producers` 做深度后处理优化。
 - **编译期 WGSL 压缩**：构建脚本（`build.rs`）在编译期剥离内嵌 WGSL 着色器的注释与多余空白，在保持 100% 语义等价的前提下进一步减小二进制体积。
 - **v0.1.1 实测产物体积**（由 CI 中的 `npm run check:budgets` 自动门禁校验）：
-  - 核心 `.wasm`（原始 / gzip-9 / Brotli-11）：**`1,053.7 KB`** / **`418.7 KB`**（`< 500 KB` 上限） / **`328.7 KB`**
+  - 核心 `.wasm`（原始 / gzip-9 / Brotli-11）：**`1,053.7 KB`** / **`418.7 KB`**（`< 500 KB` 上限） / **`328.3 KB`**
   - 懒加载 WebGL2 分包（原始 / gzip-9 / Brotli-11）：**`125.4 KB`** / **`28.2 KB`**（`< 60 KB` 上限） / **`23.8 KB`**（WebGPU 浏览器 `0 KB` 下载）
   - 运行时 npm 依赖数：**`0`**

@@ -6,7 +6,7 @@ Instead of porting legacy WebGL state machines forward, `gpujs` is designed from
 
 ## Key Capabilities
 
-- **Compact, Zero-Dependency Distribution**: The entire engine ships as a single `@gpujs-org/core` package with **`0` runtime npm dependencies** and a **`328.7 KB` Brotli-11** (`418.7 KB` gzip-9 / `1,053.7 KB` raw) SIMD128 WASM binary with minified WGSL shaders.
+- **Compact, Zero-Dependency Distribution**: The entire engine ships as a single `@gpujs-org/core` package with **`0` runtime npm dependencies** and a **`328.3 KB` Brotli-11** (`418.7 KB` gzip-9 / `1,053.7 KB` raw) SIMD128 WASM binary with minified WGSL shaders.
 - **Isolated Lazy WebGL2 Compatibility Backend**: On mobile WebViews, Android devices without a WebGPU adapter, or older browsers, `WebGPURenderer.create()` detects WebGPU availability **before** downloading `.wasm`, skips the ~1 MB WASM download entirely, and lazy-loads a **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 compatibility backend. WebGPU-capable browsers download **`0 KB`** of WebGL2 code.
 - **Batched Binary Command Buffer**: Reactive scene mutations (`position`, `rotation`, `scale`, materials, lights, cameras) are encoded into a 4-byte-aligned binary stream and flushed in **one JS→WASM FFI call per frame**.
 - **Zero-Copy 100k+ Instancing**: `InstancedPool` writes transforms, linear RGBA colors, custom `userData`, and flags directly into `WebAssembly.Memory` without per-frame copies. Compact **48-byte TRS** packing reduces bandwidth to `4.8 MB/frame` (compared to `6.4 MB/frame` for 64-byte `Mat4`), while GPU compute culling trims off-screen instances before rasterization (`70%` culled on 100k cubes — `30,012` drawn vs `100,000`).

@@ -1,6 +1,6 @@
 # 双轨拾取（SAH BVH + GPU ID-Buffer）
 
-在实际 3D 交互应用中，很难用单一拾取算法通吃所有需求：CAD 建模与贴花需要**毫秒级同步的精确三角面、插值法线与 UV**，而十万级动态实例化和矩形框选则需要**与几何复杂度无关的 $O(1)$ 像素级拾取**。
+在实际 3D 交互应用中，很难用单一拾取算法通吃所有需求：CAD 建模与贴花需要**毫秒级同步的精确三角面、插值法线与 UV**，而十万级动态实例化和矩形框选则需要**与几何复杂度无关的 O(1) 像素级拾取**。
 
 因此 `gpujs` 原生内置了**双轨拾取系统**，你可以在同一个场景中按需自由组合。直接体验可前往 [双轨拾取在线演示](https://gpujs.org/playground/?demo=picking&lang=zh)。
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | **底层实现** | Rust 8-Bin SAH BVH + Möller–Trumbore 求交（按几何体懒构建缓存） | 离屏 `Rgba32Uint` ID+Reverse-Z 深度位打包缓冲 + 异步只读回读 |
 | **调用方式** | **完全同步**，零异步延迟 | 异步 `Promise`（内置 FIFO 队列防并发 Staging Buffer 冲突） |
-| **典型耗时** | 5 万面网格单次求交 **`< 0.5 ms`** | $O(1)$ 与实例数量无关，天然支持 10 万级 `InstancedPool` |
+| **典型耗时** | 5 万面网格单次求交 **`< 0.5 ms`** | `O(1)` 与实例数量无关，天然支持 10 万级 `InstancedPool` |
 | **返回字段** | `nodeId`、`distance`、`point`、`normal`、`uv`、`triangleIndex` | `pick`: `nodeId`、`instanceId`、`worldPosition`<br>`pickRect`: 去重后的 `{ nodeId, instanceId }[]` |
 | **典型场景** | 鼠标悬停实时吸附、表面法线放置、精准三角面检测、射线遮挡判定 | 海量 `InstancedPool` 点选、Shift+拖拽矩形框选、含顶点形变物体的屏幕命中 |
 

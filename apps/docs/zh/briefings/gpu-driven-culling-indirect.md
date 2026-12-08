@@ -35,3 +35,7 @@
 为了在 HUD 上实时显示 `Visible Instances` 和 `Culled Ratio`，**绝对不能在每帧同步 `await mapAsync`**（那会强制 CPU 等 GPU 冲刷完整个队列，帧率腰斩！）。
 - `InstancedPoolRecord` 配备 2 块 4 字节 `MAP_READ` Staging Buffer（Ping-Pong 双缓冲）与 `Arc<AtomicU8>` 状态机。
 - 第 `N` 帧异步拷贝 `indirect_args.instance_count` 到槽位 `0` 并触发 `map_async`；第 `N+1` 帧非阻塞轮询已完成的槽位读出可见数并 `unmap`——**Native Metal 与 WebGPU 浏览器零停顿通用！**
+
+## 5. 延伸阅读
+
+继续阅读 [Render Graph、阴影与 Bloom](/zh/briefings/render-graph-shadows-bloom)，深入 5-Pass HDR 渲染图、Reverse-Z 软阴影与 Karis 防闪烁泛光。

@@ -89,7 +89,7 @@ const renderer = await WebGPURenderer.create(canvas, { wasmUrl });
 ::: warning 服务端 MIME 类型与压缩头配置
 自托管 `.wasm` 文件时，请确保 HTTP 服务器返回：
 - `Content-Type: application/wasm`（允许浏览器启用流式编译 `WebAssembly.instantiateStreaming`）
-- `Content-Encoding: br`（Brotli-11 仅 `328.7 KB`）或 `Content-Encoding: gzip`（gzip-9 仅 `418.7 KB`）
+- `Content-Encoding: br`（Brotli-11 仅 `328.3 KB`）或 `Content-Encoding: gzip`（gzip-9 仅 `418.7 KB`）
 - 跨域托管时配置 `Access-Control-Allow-Origin` 响应头
 - 降级到 WebGL2 的设备不会请求 `.wasm`，仅按需拉取 `28.2 KB` gzip（`23.8 KB` Brotli）的兼容 JS 分包
 :::

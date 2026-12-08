@@ -56,4 +56,5 @@ WGSL 对 `uniform` 缓冲区的 `std140` 对齐要求极严：
 - 同时用 `FinalizationRegistry` + 显式 `dispose()` 双保险自动向命令队列写入 `DESTROY_*`，兼顾可控释放与防 OOM 兜底。
 
 ## 5. 延伸阅读：PBR 与 Compute HDR IBL
-下一篇简报将继续深入 `Group 1` 绑定层，剖析完整 Metallic-Roughness PBR、多光源 StorageBuffer、纯 GPU Compute Shader 预滤波 HDR IBL 环境贴图与 Rust 原生 `.glb` 加载器。
+
+继续阅读 [WGSL PBR 与 Compute HDR IBL](/zh/briefings/wgsl-pbr-and-ibl-compute)，深入 `@group(1)` 材质绑定层、Cook-Torrance GGX 数学、WebGPU 纹理格式避坑以及纯 GPU Compute Shader 预滤波 HDR 环境贴图。

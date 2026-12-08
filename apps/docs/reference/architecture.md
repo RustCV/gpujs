@@ -19,7 +19,7 @@
                    ▼                          (Skips .wasm download completely!)
 ┌──────────────────────────────────────┐    ┌─────────────────────────────┐
 │     gpujs-wasm (wasm-bindgen)        │    │ Isolated WebGL2 Backend     │
-│  328.7 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
+│  328.3 KB Brotli / 418.7 KB gzip-9   │    │ (packages/gpujs/src/        │
 └──────────────────┬───────────────────┘    │  backends/webgl2/)          │
                    ▼                        │ • Same binary cmd decoder   │
 ┌──────────────────────────────────────┐    │ • Pure-TS GLSL ES 3.00 PBR  │
@@ -86,6 +86,6 @@ Release builds of `gpujs-wasm` are tuned for fast web startup without sacrificin
 - **WASM SIMD128 + `wasm-opt`**: Compiled with `simd128` vectorization and post-processed with Binaryen `wasm-opt -Oz --enable-simd`.
 - **Build-time WGSL minification**: Comments and redundant whitespace are stripped from embedded WGSL shaders at compile time (`build.rs`) while preserving exact shader semantics.
 - **Verified v0.1.1 artifact sizes** (enforced automatically in CI via `npm run check:budgets`):
-  - Core `.wasm` (raw / gzip-9 / Brotli-11): **`1,053.7 KB`** / **`418.7 KB`** (`< 500 KB` ceiling) / **`328.7 KB`**
+  - Core `.wasm` (raw / gzip-9 / Brotli-11): **`1,053.7 KB`** / **`418.7 KB`** (`< 500 KB` ceiling) / **`328.3 KB`**
   - Lazy WebGL2 chunk (raw / gzip-9 / Brotli-11): **`125.4 KB`** / **`28.2 KB`** (`< 60 KB` ceiling) / **`23.8 KB`** (`0 KB` on WebGPU browsers)
   - Runtime npm dependencies: **`0`**

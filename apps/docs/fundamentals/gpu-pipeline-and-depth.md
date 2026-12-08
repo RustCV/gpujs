@@ -130,4 +130,4 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 
 ## Next Steps Unlocked
 - Continue to **[Lighting, PBR Materials & HDR Post-Processing](/fundamentals/lighting-pbr-and-hdr)**
-- You can now comfortably read: [Geometry, Materials & Textures](/concepts/geometry-materials-textures) · [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z)
+- You can now comfortably read: [Geometry, Materials & Textures](/concepts/geometry-materials-textures) · [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z) · [wgpu Resource Model & Reverse-Z Briefing](/briefings/wgpu-and-reverse-z)

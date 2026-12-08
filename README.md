@@ -401,13 +401,13 @@ npm run publish:check
 - **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](./CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](./SECURITY.md) · [Changelog (`CHANGELOG.md`)](./packages/gpujs/CHANGELOG.md)
 - [Architecture Decision Records (`docs/architecture-adr.md`)](./docs/architecture-adr.md)
 - [Strategy & Roadmap (`docs/strategy-and-roadmap.md`)](./docs/strategy-and-roadmap.md)
-- **Technical Briefings**:
-  1. [wgpu Resource Model & Reverse-Z](./docs/briefings/01-wgpu-and-reverse-z.md)
-  2. [WGSL PBR & Compute HDR IBL](./docs/briefings/02-wgsl-pbr-and-ibl-compute.md)
-  3. [GPU-Driven Compute Culling & Indirect Draw](./docs/briefings/03-gpu-driven-culling-indirect.md)
-  4. [Declarative Render Graph, Reverse-Z PCF Shadows & Karis Bloom](./docs/briefings/04-render-graph-shadows-bloom.md)
-  5. [Dual-Track Picking (SAH BVH + GPU ID-Buffer) & Custom WGSL](./docs/briefings/05-dual-picking-and-custom-wgsl.md)
-  6. [WASM Size Budgeting & Multi-Package-Manager Distribution](./docs/briefings/06-wasm-perf-and-release.md)
+- **WebGPU Deep-Dive Briefings** (Online: [English](https://gpujs.org/docs/reference/briefings.html) · [简体中文](https://gpujs.org/docs/zh/reference/briefings.html)):
+  - [wgpu Resource Model & Reverse-Z](https://gpujs.org/docs/briefings/wgpu-and-reverse-z.html)
+  - [WGSL PBR & Compute HDR IBL](https://gpujs.org/docs/briefings/wgsl-pbr-and-ibl-compute.html)
+  - [GPU-Driven Compute Culling & Indirect Draw](https://gpujs.org/docs/briefings/gpu-driven-culling-indirect.html)
+  - [Declarative Render Graph, Reverse-Z PCF Shadows & Karis Bloom](https://gpujs.org/docs/briefings/render-graph-shadows-bloom.html)
+  - [Dual-Track Picking (SAH BVH + GPU ID-Buffer) & Custom WGSL](https://gpujs.org/docs/briefings/dual-picking-and-custom-wgsl.html)
+  - [WASM Size Budgeting & Multi-Package-Manager Distribution](https://gpujs.org/docs/briefings/wasm-perf-and-release.html)
 
 ---
 

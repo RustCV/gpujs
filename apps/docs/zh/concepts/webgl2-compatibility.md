@@ -5,7 +5,7 @@
 它的核心设计原则非常明确：
 
 - **对 WebGPU 零妥协、零包体污染**：Rust 内核（`gpujs-core`、`gpujs-wasm`、`gpujs-native`）保持 100% 纯净的 WebGPU / 原生 `wgpu` 架构，不含任何 WebGL2 代码；在支持 WebGPU 的浏览器上，WebGL2 兼容代码下载量为 **`0 KB`**。
-- **移动端与旧设备秒级启动**：`WebGPURenderer.create()` 在加载 `~1 MB`（`418.7 KB` gzip / `328.7 KB` Brotli）`.wasm` 二进制之前，会先执行极轻量的 **Pre-WASM 能力探测**。当设备不支持 WebGPU 或无法获取适配器时，引擎**直接跳过 `.wasm` 下载**，仅按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TypeScript WebGL2 兼容分包。
+- **移动端与旧设备秒级启动**：`WebGPURenderer.create()` 在加载 `~1 MB`（`418.7 KB` gzip / `328.3 KB` Brotli）`.wasm` 二进制之前，会先执行极轻量的 **Pre-WASM 能力探测**。当设备不支持 WebGPU 或无法获取适配器时，引擎**直接跳过 `.wasm` 下载**，仅按需懒加载 **`28.2 KB` gzip（`23.8 KB` Brotli）** 的纯 TypeScript WebGL2 兼容分包。
 - **完全统一的上层 SDK**：你的业务代码（`Scene`、`Mesh`、`PbrMaterial`、`InstancedPool`、`OrbitControls`、`scene.loadGltf()`、`scene.setEnvironmentHdr()`、`renderer.pick()`）无需任何条件分支，即可在双后端透明运行。
 
 ## 架构设计：物理双轨隔离
@@ -31,7 +31,7 @@
           ▼                                                     ▼
   WasmWebGpuBackend                                  动态 import('./webgl2-*.js')
   ├─ 拉取 gpujs_wasm_bg.wasm                         ├─ 完全跳过 .wasm 下载！
-  │  （418.7 KB gzip / 328.7 KB Brotli）             ├─ 仅加载 28.2 KB gzip 兼容分包
+  │  （418.7 KB gzip / 328.3 KB Brotli）             ├─ 仅加载 28.2 KB gzip 兼容分包
   ├─ 0 KB WebGL2 代码下载                            ├─ 纯 TS WebGL2 + GLSL ES 3.00
   ├─ Reverse-Z [1, 0] Depth32Float                   ├─ 标准 WebGL2 深度 + GLSL 着色器
   ├─ Compute 视锥剔除 + Indirect Draw                ├─ CPU 视锥剔除 + 硬件实例化绘制

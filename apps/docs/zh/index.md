@@ -37,7 +37,7 @@ features:
     details: 支持 Raw WGSL 全管线编写与 PBR-Hook 轻量扩展双模式；顶点位移钩子自动同步注入阴影深度管线，内置非破坏性编译错误隔离与精确行号定位。
   - icon: 📦
     title: 零依赖 WASM 核心 + 隔离式 WebGL2 兼容
-    details: 0 外部运行时依赖；完整 WebGPU 核心仅 328.7 KB Brotli-11（418.7 KB gzip-9）。不支持 WebGPU 的移动端自动跳过 .wasm 下载，按需懒加载 28.2 KB gzip 纯 TS WebGL2 后端（WebGPU 浏览器 0 KB 开销）。
+    details: 0 外部运行时依赖；完整 WebGPU 核心仅 328.3 KB Brotli-11（418.7 KB gzip-9）。不支持 WebGPU 的移动端自动跳过 .wasm 下载，按需懒加载 28.2 KB gzip 纯 TS WebGL2 后端（WebGPU 浏览器 0 KB 开销）。
 ---
 
 ## 极速安装

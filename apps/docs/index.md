@@ -25,7 +25,7 @@ features:
     details: Zero-copy WASM linear memory views with compact 48-byte TRS layout (4.8 MB/frame vs 6.4 MB/frame for Mat4), compute frustum culling (70% culled in real workloads), and indirect draws.
   - icon: 🦀
     title: Rust + wgpu Core + Isolated WebGL2 Fallback
-    details: Shared Rust SIMD128 WASM core (328.7 KB Brotli-11 / 418.7 KB gzip-9) with zero runtime deps, plus an isolated 28.2 KB gzip lazy WebGL2 backend (0 KB downloaded on WebGPU browsers; skips .wasm on mobile fallback).
+    details: Shared Rust SIMD128 WASM core (328.3 KB Brotli-11 / 418.7 KB gzip-9) with zero runtime deps, plus an isolated 28.2 KB gzip lazy WebGL2 backend (0 KB downloaded on WebGPU browsers; skips .wasm on mobile fallback).
   - icon: 🎨
     title: HDR Render Graph, PBR & Post-FX
     details: Declarative 5-pass HDR pipeline featuring glTF 2.0 Metallic-Roughness PBR, Compute IBL, Reverse-Z PCF soft shadows, dynamic 4× MSAA, 6-level Karis Bloom, and ACES / AgX tone mapping.

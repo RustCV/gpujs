@@ -401,13 +401,13 @@ npm run publish:check
 - **开源协作与安全**：[贡献指南（`CONTRIBUTING.md`）](./CONTRIBUTING.md) · [安全策略（`SECURITY.md`）](./SECURITY.md) · [更新日志（`CHANGELOG.md`）](./packages/gpujs/CHANGELOG.md)
 - [架构决策记录（`docs/architecture-adr.md`）](./docs/architecture-adr.md)
 - [产品战略与路线图（`docs/strategy-and-roadmap.md`）](./docs/strategy-and-roadmap.md)
-- **WebGPU 与现代图形学技术简报**：
-  1. [wgpu 资源模型与 Reverse-Z](./docs/briefings/01-wgpu-and-reverse-z.md)
-  2. [WGSL PBR 与 Compute HDR IBL](./docs/briefings/02-wgsl-pbr-and-ibl-compute.md)
-  3. [GPU-Driven Compute 视锥剔除与 Indirect Draw](./docs/briefings/03-gpu-driven-culling-indirect.md)
-  4. [声明式 Render Graph、Reverse-Z PCF 阴影与 Karis Bloom](./docs/briefings/04-render-graph-shadows-bloom.md)
-  5. [双轨拾取（SAH BVH + GPU ID-Buffer）与自定义 WGSL](./docs/briefings/05-dual-picking-and-custom-wgsl.md)
-  6. [WASM 体积预算控制与多包管理器分发](./docs/briefings/06-wasm-perf-and-release.md)
+- **WebGPU 深度技术简报**（在线阅读：[简体中文](https://gpujs.org/docs/zh/reference/briefings.html) · [English](https://gpujs.org/docs/reference/briefings.html)）：
+  - [wgpu 资源模型与 Reverse-Z](https://gpujs.org/docs/zh/briefings/wgpu-and-reverse-z.html)
+  - [WGSL PBR 与 Compute HDR IBL](https://gpujs.org/docs/zh/briefings/wgsl-pbr-and-ibl-compute.html)
+  - [GPU-Driven Compute 视锥剔除与 Indirect Draw](https://gpujs.org/docs/zh/briefings/gpu-driven-culling-indirect.html)
+  - [声明式 Render Graph、Reverse-Z PCF 阴影与 Karis Bloom](https://gpujs.org/docs/zh/briefings/render-graph-shadows-bloom.html)
+  - [双轨拾取（SAH BVH + GPU ID-Buffer）与自定义 WGSL](https://gpujs.org/docs/zh/briefings/dual-picking-and-custom-wgsl.html)
+  - [WASM 体积预算控制与多包管理器分发](https://gpujs.org/docs/zh/briefings/wasm-perf-and-release.html)
 
 ---
 

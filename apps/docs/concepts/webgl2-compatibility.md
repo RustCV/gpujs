@@ -5,7 +5,7 @@ Starting in **v0.1.1**, `@gpujs-org/core` ships an **isolated, lazy-loaded pure-
 Its design goal is uncompromising:
 
 - **Zero compromise on WebGPU**: Rust crates (`gpujs-core`, `gpujs-wasm`, `gpujs-native`) remain 100% WebGPU/Native-only. WebGPU browsers download **`0 KB`** of WebGL2 code.
-- **Instant startup on mobile & legacy devices**: Before fetching the `~1 MB` (`418.7 KB` gzip / `328.7 KB` Brotli) `.wasm` binary, `WebGPURenderer.create()` performs a lightweight **pre-WASM WebGPU probe**. When WebGPU is missing or cannot provide an adapter, `gpujs` skips downloading `.wasm` entirely and lazy-loads only the **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 chunk.
+- **Instant startup on mobile & legacy devices**: Before fetching the `~1 MB` (`418.7 KB` gzip / `328.3 KB` Brotli) `.wasm` binary, `WebGPURenderer.create()` performs a lightweight **pre-WASM WebGPU probe**. When WebGPU is missing or cannot provide an adapter, `gpujs` skips downloading `.wasm` entirely and lazy-loads only the **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 chunk.
 - **Single Scene & SDK API**: Your application code (`Scene`, `Mesh`, `PbrMaterial`, `InstancedPool`, `OrbitControls`, `scene.loadGltf()`, `scene.setEnvironmentHdr()`, `renderer.pick()`) runs unchanged across both backends.
 
 ## Architecture: Physical Dual-Backend Isolation
@@ -31,7 +31,7 @@ Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `
           ▼                                                     ▼
   WasmWebGpuBackend                                  Dynamic import('./webgl2-*.js')
   ├─ Fetches gpujs_wasm_bg.wasm                      ├─ Skips .wasm download completely!
-  │  (418.7 KB gzip / 328.7 KB Brotli)               ├─ Downloads only 28.2 KB gzip chunk
+  │  (418.7 KB gzip / 328.3 KB Brotli)               ├─ Downloads only 28.2 KB gzip chunk
   ├─ 0 KB WebGL2 code downloaded                     ├─ Pure-TS WebGL2 + GLSL ES 3.00
   ├─ Reverse-Z [1, 0] Depth32Float                   ├─ Standard WebGL2 depth + GLSL shaders
   ├─ Compute Frustum Culling + Indirect Draw         ├─ CPU Frustum Culling + Instanced Draw

@@ -40,3 +40,7 @@
   1. `Opaque / AlphaMask`：按 `(Pipeline, Material, view_z 降序近->远)` 排序（最小化状态切换与 Overdraw）。
   2. `Skybox`：填满剩余 `z = 0.0` 背景像素。
   3. `AlphaBlend`：按 `view_z` 严格 **升序（远->近）** 排序，关深度写入、开深度测试，确保从 360° 任意角度观察多层半透明玻璃都混合正确。
+
+## 5. 延伸阅读
+
+继续阅读 [GPU-Driven 剔除与间接绘制](/zh/briefings/gpu-driven-culling-indirect)，了解如何通过单次 `draw_indexed_indirect` 绘制 10 万+ 动态实例。

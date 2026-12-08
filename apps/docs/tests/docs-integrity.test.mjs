@@ -47,15 +47,30 @@ const REQUIRED_PAGES = [
   'reference/briefings.md',
 ];
 
-/** Deep-dive WebGPU/WGSL engineering briefings integrated under `/zh/briefings/` (unnumbered slugs). */
+/** Deep-dive WebGPU/WGSL engineering briefings required in BOTH EN and ZH (unnumbered slugs). */
 const BRIEFING_PAGES = [
-  'zh/briefings/wgpu-and-reverse-z.md',
-  'zh/briefings/wgsl-pbr-and-ibl-compute.md',
-  'zh/briefings/gpu-driven-culling-indirect.md',
-  'zh/briefings/render-graph-shadows-bloom.md',
-  'zh/briefings/dual-picking-and-custom-wgsl.md',
-  'zh/briefings/wasm-perf-and-release.md',
+  'briefings/wgpu-and-reverse-z.md',
+  'briefings/wgsl-pbr-and-ibl-compute.md',
+  'briefings/gpu-driven-culling-indirect.md',
+  'briefings/render-graph-shadows-bloom.md',
+  'briefings/dual-picking-and-custom-wgsl.md',
+  'briefings/wasm-perf-and-release.md',
 ];
+
+function collectMarkdownFiles(dir, prefix = '') {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', '.vitepress', 'dist', 'cache', 'public'].includes(entry.name)) continue;
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectMarkdownFiles(full, rel));
+    } else if (entry.name.endsWith('.md')) {
+      out.push(rel);
+    }
+  }
+  return out.sort();
+}
 
 test('all English and Simplified Chinese developer docs pages exist with meaningful content', () => {
   for (const rel of REQUIRED_PAGES) {
@@ -71,39 +86,167 @@ test('all English and Simplified Chinese developer docs pages exist with meaning
   }
 });
 
-test('all 6 deep-dive technical briefings are integrated into docs without sequence prefixes', () => {
+test('all 6 deep-dive technical briefings exist in both EN and ZH without sequence prefixes', () => {
   const vitepressConfig = fs.readFileSync(path.join(docsRoot, '.vitepress/config.mts'), 'utf8');
   assert.equal(
     vitepressConfig.includes('WebGPU 深度简报（'),
     false,
     'Chinese sidebar title for WebGPU 深度简报 must omit parenthetical range suffix',
   );
+  assert.equal(
+    vitepressConfig.includes('WebGPU Deep-Dive Briefings ('),
+    false,
+    'English sidebar title for WebGPU Deep-Dive Briefings must omit parenthetical range suffix',
+  );
   assert.doesNotMatch(
     vitepressConfig,
-    /text:\s*'0[1-6]\s*·[^']*',\s*link:\s*'\/zh\/briefings\//,
+    /text:\s*'0[1-6]\s*·[^']*',\s*link:\s*'\/(?:zh\/)?briefings\//,
     'Briefings sidebar child items must omit leading 01..06 sequence numbers',
   );
 
-  // Ensure no legacy numbered markdown files remain in zh/briefings/
-  const briefingEntries = fs.readdirSync(path.join(docsRoot, 'zh/briefings'));
-  for (const name of briefingEntries) {
-    assert.doesNotMatch(
-      name,
-      /^0[1-6]-/,
-      `Briefing filename must not carry a leading numeric prefix: zh/briefings/${name}`,
-    );
+  // Ensure no legacy numbered markdown files remain in briefings/ or zh/briefings/
+  for (const dirRel of ['briefings', 'zh/briefings']) {
+    const dirAbs = path.join(docsRoot, dirRel);
+    assert.ok(fs.existsSync(dirAbs), `Missing briefings directory: ${dirRel}`);
+    for (const name of fs.readdirSync(dirAbs)) {
+      assert.doesNotMatch(
+        name,
+        /^0[1-6]-/,
+        `Briefing filename must not carry a leading numeric prefix: ${dirRel}/${name}`,
+      );
+    }
   }
 
   for (const rel of BRIEFING_PAGES) {
-    const full = path.join(docsRoot, rel);
-    assert.ok(fs.existsSync(full), `Missing integrated briefing: ${rel}`);
-    const content = fs.readFileSync(full, 'utf8');
-    assert.ok(content.trim().length >= 500, `Briefing too short: ${rel}`);
-    assert.doesNotMatch(
-      content,
-      /^#.*(?:简报\s*0[1-6]|Briefing\s*0[1-6])/m,
-      `Briefing H1 must omit numeric sequence prefix: ${rel}`,
+    const slug = rel.replace(/\.md$/, '');
+    assert.ok(
+      vitepressConfig.includes(`/${slug}`),
+      `English VitePress config must link /${slug}`,
     );
+    assert.ok(
+      vitepressConfig.includes(`/zh/${slug}`),
+      `Chinese VitePress config must link /zh/${slug}`,
+    );
+
+    for (const localeRel of [rel, `zh/${rel}`]) {
+      const full = path.join(docsRoot, localeRel);
+      assert.ok(fs.existsSync(full), `Missing integrated briefing: ${localeRel}`);
+      const content = fs.readFileSync(full, 'utf8');
+      assert.ok(content.trim().length >= 1200, `Briefing too short: ${localeRel}`);
+      assert.doesNotMatch(
+        content,
+        /^#.*(?:简报\s*0[1-6]|Briefing\s*0[1-6])/m,
+        `Briefing H1 must omit numeric sequence prefix: ${localeRel}`,
+      );
+    }
+  }
+});
+
+test('100% EN/ZH file-tree parity, zero cross-locale links, zero broken GitHub blob links, zero redundant dividers, zero raw LaTeX, and current v0.1.1 metrics', () => {
+  const repoRoot = path.resolve(docsRoot, '..', '..');
+  const enFiles = collectMarkdownFiles(docsRoot).filter((rel) => !rel.startsWith('zh/'));
+  const zhFiles = collectMarkdownFiles(path.join(docsRoot, 'zh'));
+  assert.deepEqual(
+    enFiles,
+    zhFiles,
+    'English and Simplified Chinese docs file trees must have 100% 1:1 parity',
+  );
+
+  const allDocPaths = [
+    ...enFiles.map((rel) => ({ rel, isZh: false, full: path.join(docsRoot, rel) })),
+    ...zhFiles.map((rel) => ({ rel: `zh/${rel}`, isZh: true, full: path.join(docsRoot, 'zh', rel) })),
+  ];
+
+  const staleMetricsRe =
+    /328\.[012456789]\s*KB|418\.[0-689]\s*KB|1,053\.[012345689]\s*KB|1,129\.0\s*KB|443\.9\s*KB|51\s*\/\s*51|gpujs-0\.1\.0\.tgz|\bwgpu\s+31\b/;
+
+  for (const { rel, isZh, full } of allDocPaths) {
+    const text = fs.readFileSync(full, 'utf8');
+    const lines = text.split(/\r?\n/);
+
+    // 1. Zero redundant --- dividers outside YAML frontmatter & code fences
+    let inFront = false;
+    let inFence = false;
+    lines.forEach((raw, idx) => {
+      if (idx === 0 && raw.trim() === '---') {
+        inFront = true;
+        return;
+      }
+      if (inFront && raw.trim() === '---') {
+        inFront = false;
+        return;
+      }
+      if (inFront) return;
+      if (/^\s*```/.test(raw)) {
+        inFence = !inFence;
+        return;
+      }
+      if (inFence) return;
+
+      assert.doesNotMatch(
+        raw,
+        /^---\s*$/,
+        `Redundant "---" horizontal rule found (VitePress already styles h2 borders): ${rel}:${idx + 1}`,
+      );
+
+      // 2. Zero unrendered $...$ LaTeX math (VitePress math plugin is not enabled)
+      const withoutInlineCode = raw.replace(/`[^`]+`/g, '');
+      assert.doesNotMatch(
+        withoutInlineCode,
+        /\$[^$\s][^$]*\$/,
+        `Unrendered LaTeX math syntax "$...$" found in ${rel}:${idx + 1}: ${raw.trim()}`,
+      );
+
+      // 3. Zero stale metrics or pinned wgpu major version
+      assert.doesNotMatch(
+        raw,
+        staleMetricsRe,
+        `Stale metric/version string found in ${rel}:${idx + 1}: ${raw.trim()}`,
+      );
+    });
+
+    // 4. Zero cross-locale internal doc links
+    for (const m of text.matchAll(/\]\((\/[^)\s]+)\)/g)) {
+      const url = m[1];
+      if (url.startsWith('/images/')) continue;
+      if (isZh) {
+        assert.ok(
+          url.startsWith('/zh/'),
+          `Chinese doc page ${rel} links to English route "${url}" instead of "/zh/..."`,
+        );
+      } else {
+        assert.equal(
+          url.startsWith('/zh/'),
+          false,
+          `English doc page ${rel} links to Chinese route "${url}" instead of English route`,
+        );
+      }
+    }
+
+    // 5. Chinese playground links carry lang=zh; English links do not
+    for (const m of text.matchAll(/https:\/\/gpujs\.org\/playground\/[^\s)"']*/g)) {
+      if (isZh) {
+        assert.ok(
+          m[0].includes('lang=zh'),
+          `Chinese doc page ${rel} playground link should include lang=zh: ${m[0]}`,
+        );
+      } else {
+        assert.equal(
+          m[0].includes('lang=zh'),
+          false,
+          `English doc page ${rel} playground link must not force lang=zh: ${m[0]}`,
+        );
+      }
+    }
+
+    // 6. Every GitHub blob/main/ link must point to a real existing file in the repo
+    for (const m of text.matchAll(/https:\/\/github\.com\/gpujs-org\/gpujs\/blob\/main\/([^\s)"'<>]*)/g)) {
+      const target = m[1].split('#')[0];
+      assert.ok(
+        target.length > 0 && fs.existsSync(path.join(repoRoot, target)),
+        `Broken or truncated GitHub blob link in ${rel}: ${m[0]}`,
+      );
+    }
   }
 });
 
@@ -336,6 +479,7 @@ test('all docs pages and READMEs satisfy CommonMark §6.2 bold flanking rules (n
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
     ...BRIEFING_PAGES.map((p) => path.join(docsRoot, p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
     path.join(repoRoot, 'README.md'),
     path.join(repoRoot, 'README.zh-CN.md'),
   ];
@@ -393,6 +537,7 @@ test('public documentation pages avoid internal governance jargon (Constitution,
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
     ...BRIEFING_PAGES.map((p) => path.join(docsRoot, p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
   ];
 
   const leaks = [];

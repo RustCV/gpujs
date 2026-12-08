@@ -45,6 +45,10 @@ With Reverse-Z, the dense floating-point exponents near `0.0` cancel out the `1/
 `frame.proj` and `frame.view_proj` in `@group(0) @binding(0)` already embed the Reverse-Z projection matrix. When authoring a `'raw'` [CustomShaderMaterial](/tutorials/custom-wgsl), multiplying by `frame.view_proj` automatically produces Reverse-Z clip positions compatible with the engine's depth buffer—no manual depth remapping is needed.
 :::
 
+::: tip Further Reading
+For the underlying floating-point proof and `wgpu` pipeline configuration, see the [wgpu Resource Model & Reverse-Z briefing](/briefings/wgpu-and-reverse-z).
+:::
+
 ## Cameras
 
 Both camera classes inherit from `Camera`, which provides reactive `position` (`Vec3`), `quaternion` (`Quat`), `rotation` (`Euler`), `layers` (32-bit bitmask, default `1`), `lookAt(target, up?)`, `screenPointToRay(x, y, viewportWidth, viewportHeight)`, and `dispose()`.

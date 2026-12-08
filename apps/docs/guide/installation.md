@@ -84,7 +84,7 @@ const renderer = await WebGPURenderer.create(canvas, { wasmUrl });
 
 ### Optimizing First-Frame Latency
 
-To start downloading the `328.6 KB` Brotli-compressed WASM binary in parallel with your application JavaScript, add a `<link rel="preload">` hint in your `index.html`:
+To start downloading the `328.3 KB` Brotli-compressed WASM binary in parallel with your application JavaScript, add a `<link rel="preload">` hint in your `index.html`:
 
 ```html
 <!doctype html>
@@ -109,7 +109,7 @@ To start downloading the `328.6 KB` Brotli-compressed WASM binary in parallel wi
 ```
 
 ::: tip Server MIME Type & Compression
-Ensure your static host or CDN serves `.wasm` files with `Content-Type: application/wasm` (required for streaming compilation via `WebAssembly.instantiateStreaming`) and enables **Brotli (`br`)** or **gzip** compression (`328.7 KB` Brotli-11 / `418.7 KB` gzip-9 vs `1,053.7 KB` uncompressed). On devices that fall back to WebGL2, `.wasm` is never requested—only the `28.2 KB` gzip (`23.8 KB` Brotli) compatibility JS chunk is downloaded.
+Ensure your static host or CDN serves `.wasm` files with `Content-Type: application/wasm` (required for streaming compilation via `WebAssembly.instantiateStreaming`) and enables **Brotli (`br`)** or **gzip** compression (`328.3 KB` Brotli-11 / `418.7 KB` gzip-9 vs `1,053.7 KB` uncompressed). On devices that fall back to WebGL2, `.wasm` is never requested—only the `28.2 KB` gzip (`23.8 KB` Brotli) compatibility JS chunk is downloaded.
 :::
 
 ## Next Step

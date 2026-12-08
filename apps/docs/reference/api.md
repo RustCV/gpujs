@@ -6,8 +6,6 @@ Complete public API reference for `@gpujs-org/core`, organized by module. All sy
 import { WebGPURenderer, Scene, PerspectiveCamera, ... } from '@gpujs-org/core';
 ```
 
----
-
 ## Renderer
 
 ### `WebGPURenderer`
@@ -91,8 +89,6 @@ export interface GpuPickId {
   instanceId: number;
 }
 ```
-
----
 
 ## Scene Graph & Cameras
 
@@ -184,8 +180,6 @@ Shared `Camera` members: `id`, `position: Vec3`, `quaternion: Quat`, `rotation: 
 - **`new OrthographicCamera(left = -1, right = 1, top = 1, bottom = -1, near = 0.1, far = 1000)`**
   - Method: `setBounds(left: number, right: number, top: number, bottom: number): this`.
 
----
-
 ## GPU-Driven Instancing
 
 ### `InstancedPool` & `DirtyMask`
@@ -226,8 +220,6 @@ export const DirtyMask = {
 | `markDirtyRange` | `(start: number, count: number, mask?: number) => void` | Explicitly marks `[start, start + count)` dirty for incremental GPU upload. |
 | `dispose` | `() => void` | Enqueues `DESTROY_INSTANCED_POOL` and clears cached views. Idempotent. |
 
----
-
 ## Geometry
 
 - **`Geometry.fromAttributes(attrs: GeometryAttributes): Geometry`**
@@ -240,8 +232,6 @@ export const DirtyMask = {
 - **`CylinderGeometry.create(radiusTop = 0.5, radiusBottom = 0.5, height = 1, radialSegments = 24, openEnded = false): Geometry`**
 - **`TorusGeometry.create(radius = 0.6, tube = 0.2, radialSegments = 16, tubularSegments = 32): Geometry`**
 - **`FullScreenQuadGeometry.create(): Geometry`**
-
----
 
 ## Textures
 
@@ -259,8 +249,6 @@ export interface TextureOptions {
 - `Texture.fromTypedArray(width: number, height: number, rgba: Uint8Array, options?: TextureOptions): Texture`
 - Properties: `id`, `width`, `height`, `colorSpace`, `generateMipmaps`, `data: Uint8Array`, `disposed`
 - Method: `dispose()`
-
----
 
 ## Materials
 
@@ -315,8 +303,6 @@ export interface CustomShaderMaterialOptions {
 - Methods: `setUniform(nameOrSlot: string | number, value: CustomUniformValue): this`, `dispose()`.
 - Properties: `id`, `mode`, `vertexWgsl`, `fragmentWgsl`, `vertexGlsl`, `fragmentGlsl`, `baseColor`, `metallic`, `roughness`, `alphaMode`, `cullMode`, `disposed`.
 
----
-
 ## Lights
 
 Base class **`Light`**: `id`, `position: Vec3`, `direction: Vec3`, `color: [number, number, number]`, `intensity: number`, `enabled: boolean`, `disposed: boolean`, `dispose()`.
@@ -328,23 +314,17 @@ Base class **`Light`**: `id`, `position: Vec3`, `direction: Vec3`, `color: [numb
 - **`SpotLight`** (`new SpotLight(options?: SpotLightOptions)`):
   - Options/properties: `color`, `intensity` (default `15.0`), `position` (default `[0, 5, 5]`), `direction` (default `[0, -0.7, -0.7]`), `range` (default `25.0`), `innerConeAngleRad` (default `0.3`), `outerConeAngleRad` (default `0.55`).
 
----
-
 ## Math Primitives
 
 - **`Vec3`**: `new Vec3(x = 0, y = 0, z = 0, onChange?)` — reactive `x`, `y`, `z`, `set(x, y, z)`, `copy(other)`.
 - **`Quat`**: `new Quat(x = 0, y = 0, z = 0, w = 1, onChange?)` — `x`, `y`, `z`, `w`, `set(x, y, z, w)`, `normalize()`, `setFromEulerXYZ(x, y, z, notify?)`, `setFromLookAt(eye, target, up)`.
 - **`Euler`**: `new Euler(x = 0, y = 0, z = 0, onChange?)` — reactive `x`, `y`, `z`, `set(x, y, z)` (intrinsic XYZ, radians).
 
----
-
 ## Controls
 
 - **`OrbitControls`**: `new OrbitControls(camera: Camera, domElement: HTMLElement, options?: OrbitControlsOptions)`
   - Properties: `enabled`, `enableDamping`, `dampingFactor`, `rotateSpeed`, `panSpeed`, `zoomSpeed`, `minDistance`, `maxDistance`, `minPolarAngle`, `maxPolarAngle`, `target: [number, number, number]`.
   - Methods: `update(dt: number)`, `setTarget(x, y, z)`, `syncFromCamera()`, `dispose()`.
-
----
 
 ## Errors
 

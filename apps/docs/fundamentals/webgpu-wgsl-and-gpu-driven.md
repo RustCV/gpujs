@@ -115,4 +115,4 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 
 ## Next Steps Unlocked
 - Continue to **[3D Interaction & Dual-Track Picking: Raycasting, SAH BVH & GPU ID-Buffer](/fundamentals/raycasting-bvh-and-picking)**
-- You can now comfortably read: [100k GPU-Driven Instancing](/tutorials/instancing-100k) · [Custom WGSL Shaders](/tutorials/custom-wgsl)
+- You can now comfortably read: [100k GPU-Driven Instancing](/tutorials/instancing-100k) · [Custom WGSL Shaders](/tutorials/custom-wgsl) · [GPU-Driven Culling & Indirect Draw Briefing](/briefings/gpu-driven-culling-indirect)

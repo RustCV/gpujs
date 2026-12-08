@@ -114,4 +114,4 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 
 ## Next Steps Unlocked
 - Continue to **[Modern GPU & The GPU-Driven Revolution](/fundamentals/webgpu-wgsl-and-gpu-driven)**
-- You can now comfortably read: [Lighting, HDR IBL & Transparency](/concepts/lighting-ibl-transparency) · [Render Graph, Shadows & Post-FX](/concepts/render-graph-shadows-post) · [Loading glTF 2.0 & HDR](/tutorials/gltf-and-hdr)
+- You can now comfortably read: [Lighting, HDR IBL & Transparency](/concepts/lighting-ibl-transparency) · [Render Graph, Shadows & Post-FX](/concepts/render-graph-shadows-post) · [WGSL PBR & Compute IBL Briefing](/briefings/wgsl-pbr-and-ibl-compute) · [Render Graph, Shadows & Bloom Briefing](/briefings/render-graph-shadows-bloom)
