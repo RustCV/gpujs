@@ -39,6 +39,10 @@ Hold up your right hand:
 - Your **middle finger** naturally points back toward your face (`+Z`).
 - Therefore, looking **forward** into the screen means looking down **`-Z`**.
 
+![Left-Handed vs Right-Handed Y-Up Coordinate System](/images/coordinate-system.jpg)
+
+*Left-Handed vs Right-Handed coordinate systems — **`gpujs` uses the Right-Handed Y-Up system (right side)**, where `+X` points right, `+Y` points up, and `+Z` points out of the screen toward the viewer.*
+
 ::: tip Why `gpujs` Uses Right-Handed Y-Up
 99% of web 3D assets (`.glb` / glTF 2.0 models from Blender, Sketchfab, Khronos) and Three.js tutorials are authored in Right-Handed Y-Up. Adopting the exact same convention means zero axis-flipping surprises when you load `DamagedHelmet.glb` or port Three.js scenes to `@gpujs-org/core`.
 :::

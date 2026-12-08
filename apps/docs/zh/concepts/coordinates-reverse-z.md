@@ -13,6 +13,10 @@
 - **正面缠绕顺序（Front Face Winding）**：逆时针（CCW），默认开启背面剔除（`cullMode: 'back'`）
 - **旋转角度单位**：`Euler`、`rotateX/Y/Z`、`SpotLight` 锥角与 `scene.environmentRotation` 统一使用**弧度（radians）**；唯有 `PerspectiveCamera` 的垂直视场角 `fov` 使用**角度（degrees）**，贴合图形学与日常直觉。
 
+![左手坐标系与右手坐标系对比图示](/images/coordinate-system.jpg)
+
+*左手坐标系（左）与右手坐标系（右）对比：`gpujs` 采用右侧的 **右手 Y-up 坐标系**（`+X` 向右、`+Y` 向上、`+Z` 朝向观察者，相机沿 `-Z` 向前看）。*
+
 ## 为什么采用 Reverse-Z `[1, 0]` 浮点深度？
 
 在传统的 OpenGL / WebGL 管线中，NDC 深度范围为 `[-1, 1]`，写入深度缓冲后近平面对应 `0.0`，远平面对应 `1.0`。透视投影的非线性变换遵循 $z_{\text{ndc}} \propto 1 / z_{\text{view}}$，这意味着场景中绝大部分远景几何体都会被压缩在 `[0.99, 1.0]` 这一极窄区间内。

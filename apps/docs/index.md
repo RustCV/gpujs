@@ -89,7 +89,7 @@ renderer.setAnimationLoop((dt) => {
 });
 ```
 
-- **New to 3D graphics?** Start with our 6-lesson **[3D Fundamentals (Zero to One)](/fundamentals/01-3d-math-and-transforms)** curriculum to understand 3D math, Reverse-Z, PBR, GPU-driven culling, BVH/ID picking, and how `gpujs` was architected from scratch.
+- **New to 3D graphics?** Start with our **[3D Fundamentals](/fundamentals/01-3d-math-and-transforms)** curriculum to understand 3D math, Reverse-Z, PBR, GPU-driven culling, BVH/ID picking, and how `gpujs` was architected from scratch.
 - Follow the [5-Minute Quick Start](/guide/quick-start) to build a full PBR scene with Reverse-Z soft shadows and interactive camera controls.
 - Launch the [Live Playground (PBR Showcase)](https://gpujs.org/playground/?demo=pbr) or [100k Instancing Benchmark](https://gpujs.org/playground/?demo=benchmark) right in your browser.
 - Dive into [Core Concepts](/concepts/coordinates-reverse-z), [WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility), and [Engine Architecture](/reference/architecture).

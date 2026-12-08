@@ -225,4 +225,40 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
       `${entry} must link beginners to /zh/fundamentals/01-3d-math-and-transforms`,
     );
   }
+
+  // Sidebar group & child labels stay concise (no parenthetical suffix or 01..06 numeric prefixes)
+  assert.equal(
+    vitepressConfig.includes('零基础 3D 必修（'),
+    false,
+    'Chinese sidebar title for 零基础 3D 必修 must omit parenthetical suffix',
+  );
+  assert.equal(
+    vitepressConfig.includes('3D Fundamentals ('),
+    false,
+    'English sidebar title for 3D Fundamentals must omit parenthetical suffix',
+  );
+  assert.doesNotMatch(
+    vitepressConfig,
+    /text:\s*'0[1-6]\s*·[^']*',\s*link:\s*'\/(?:zh\/)?fundamentals\//,
+    'Fundamentals sidebar child items must omit leading 01..06 sequence numbers',
+  );
+
+  // Right-Handed Y-up coordinate diagram asset must be mirrored in VitePress public/ and embedded
+  const coordImgPublic = path.join(docsRoot, 'public/images/coordinate-system.jpg');
+  assert.ok(
+    fs.existsSync(coordImgPublic),
+    'Missing VitePress public coordinate diagram: apps/docs/public/images/coordinate-system.jpg',
+  );
+  for (const rel of [
+    'fundamentals/01-3d-math-and-transforms.md',
+    'zh/fundamentals/01-3d-math-and-transforms.md',
+    'concepts/coordinates-reverse-z.md',
+    'zh/concepts/coordinates-reverse-z.md',
+  ]) {
+    const text = fs.readFileSync(path.join(docsRoot, rel), 'utf8');
+    assert.ok(
+      text.includes('/images/coordinate-system.jpg'),
+      `${rel} must embed the Right-Handed Y-up coordinate diagram (/images/coordinate-system.jpg)`,
+    );
+  }
 });

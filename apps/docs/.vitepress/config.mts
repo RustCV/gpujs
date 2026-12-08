@@ -46,14 +46,14 @@ export default defineConfig({
             ],
           },
           {
-            text: '3D Fundamentals (Zero to One)',
+            text: '3D Fundamentals',
             items: [
-              { text: '01 · 3D Space, Math & MVP', link: '/fundamentals/01-3d-math-and-transforms' },
-              { text: '02 · GPU Pipeline & Reverse-Z', link: '/fundamentals/02-gpu-pipeline-and-depth' },
-              { text: '03 · Lighting, PBR & HDR Graph', link: '/fundamentals/03-lighting-pbr-and-hdr' },
-              { text: '04 · WebGPU, WGSL & GPU-Driven', link: '/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
-              { text: '05 · Raycasting, BVH & Picking', link: '/fundamentals/05-raycasting-bvh-and-picking' },
-              { text: '06 · Inside the Creation of gpujs', link: '/fundamentals/06-how-gpujs-was-built' },
+              { text: '3D Space, Math & MVP', link: '/fundamentals/01-3d-math-and-transforms' },
+              { text: 'GPU Pipeline & Reverse-Z', link: '/fundamentals/02-gpu-pipeline-and-depth' },
+              { text: 'Lighting, PBR & HDR Graph', link: '/fundamentals/03-lighting-pbr-and-hdr' },
+              { text: 'WebGPU, WGSL & GPU-Driven', link: '/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
+              { text: 'Raycasting, BVH & Picking', link: '/fundamentals/05-raycasting-bvh-and-picking' },
+              { text: 'Inside the Creation of gpujs', link: '/fundamentals/06-how-gpujs-was-built' },
             ],
           },
           {
@@ -122,14 +122,14 @@ export default defineConfig({
             ],
           },
           {
-            text: '零基础 3D 必修（6 课通关）',
+            text: '零基础 3D 必修',
             items: [
-              { text: '01 · 3D 空间、数学与 MVP', link: '/zh/fundamentals/01-3d-math-and-transforms' },
-              { text: '02 · 像素诞生与 Reverse-Z', link: '/zh/fundamentals/02-gpu-pipeline-and-depth' },
-              { text: '03 · 光影、PBR 与 HDR 管线', link: '/zh/fundamentals/03-lighting-pbr-and-hdr' },
-              { text: '04 · WebGPU、WGSL 与 GPU-Driven', link: '/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
-              { text: '05 · 射线、SAH BVH 与 GPU 拾取', link: '/zh/fundamentals/05-raycasting-bvh-and-picking' },
-              { text: '06 · 拆解 gpujs 0→1 开发全景', link: '/zh/fundamentals/06-how-gpujs-was-built' },
+              { text: '3D 空间、数学与 MVP', link: '/zh/fundamentals/01-3d-math-and-transforms' },
+              { text: '像素诞生与 Reverse-Z', link: '/zh/fundamentals/02-gpu-pipeline-and-depth' },
+              { text: '光影、PBR 与 HDR 管线', link: '/zh/fundamentals/03-lighting-pbr-and-hdr' },
+              { text: 'WebGPU、WGSL 与 GPU-Driven', link: '/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
+              { text: '射线、SAH BVH 与 GPU 拾取', link: '/zh/fundamentals/05-raycasting-bvh-and-picking' },
+              { text: '拆解 gpujs 0→1 开发全景', link: '/zh/fundamentals/06-how-gpujs-was-built' },
             ],
           },
           {

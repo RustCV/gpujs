@@ -22,6 +22,10 @@ Understanding `gpujs`'s coordinate conventions and depth buffer layout ensures y
       +Z (Toward viewer; camera looks down -Z)
 ```
 
+![Left-Handed vs Right-Handed Y-Up Coordinate System](/images/coordinate-system.jpg)
+
+*Left-Handed vs Right-Handed coordinate systems: `gpujs` adopts the **Right-Handed Y-Up** convention shown on the right (`+X` right, `+Y` up, `+Z` out of the screen).*
+
 Because glTF 2.0 uses the exact same right-handed Y-up convention, models loaded with `scene.loadGLB()` require zero handedness flipping or axis swapping.
 
 ## Why Reverse-Z (`[1, 0]` `Depth32Float`)?
