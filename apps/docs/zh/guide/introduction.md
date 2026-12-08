@@ -53,7 +53,7 @@ WebGPU 属于安全上下文 API（需 HTTPS 或 `http://localhost`）。若业�
 
 ## 下一步
 
-- **[零基础 3D 必修](/zh/fundamentals/01-3d-math-and-transforms)**：没有 3D 图形学基础？先用 6 节图文课程打通坐标、Reverse-Z、PBR/HDR、GPU-Driven、拾取与 `gpujs` 从 0 到 1 的设计全貌。
+- **[零基础 3D 必修](/zh/fundamentals/3d-math-and-transforms)**：没有 3D 图形学基础？先用 6 节图文课程打通坐标、Reverse-Z、PBR/HDR、GPU-Driven、拾取与 `gpujs` 从 0 到 1 的设计全貌。
 - [安装与工程配置](/zh/guide/installation)：了解如何在 Vite、TypeScript 和自定义 CDN 环境下接入 `@gpujs-org/core`。
 - [5 分钟快速上手](/zh/guide/quick-start)：从零完成你的第一个带软阴影的交互式 PBR 场景。
 - [在线演示台](https://gpujs.org/playground/?demo=pbr&lang=zh)：在浏览器中直接体验全部 6 个官方交互示例。

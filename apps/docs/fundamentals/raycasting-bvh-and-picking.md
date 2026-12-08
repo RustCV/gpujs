@@ -103,5 +103,5 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 | **ID-Buffer** | Offscreen integer texture storing object/instance IDs per pixel for O(1) GPU picking and marquee selection. |
 
 ## Next Steps Unlocked
-- Continue to **[Inside the Creation of `gpujs`: Architecture, Trade-Offs & Evolution](/fundamentals/06-how-gpujs-was-built)**
+- Continue to **[Inside the Creation of `gpujs`: Architecture, Trade-Offs & Evolution](/fundamentals/how-gpujs-was-built)**
 - You can now comfortably read: [Dual-Track Picking (BVH + GPU)](/tutorials/dual-picking)

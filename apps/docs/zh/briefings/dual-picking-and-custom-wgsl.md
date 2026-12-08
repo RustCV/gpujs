@@ -1,4 +1,4 @@
-# Technical Briefing 05 — Dual-Track Picking (SAH BVH + GPU ID-Buffer), Dual-Mode Custom WGSL & OrbitControls
+# 双轨拾取（SAH BVH + GPU ID-Buffer）、自定义 WGSL 与 OrbitControls
 
 > **主题模块**：双轨拾取（CPU SAH BVH + GPU ID-Buffer）、双模式自定义 WGSL 与 OrbitControls
 > **面向读者**：希望构建高精度 3D 交互拾取与安全用户自定义 WGSL 着色器管线的开发者。

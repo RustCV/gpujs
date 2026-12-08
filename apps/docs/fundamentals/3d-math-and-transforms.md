@@ -132,5 +132,5 @@ camera.lookAt([0, 0, 0]);
 | **Frustum** | The truncated 3D pyramid representing everything currently inside the camera's field of view. |
 
 ## Next Steps Unlocked
-- Continue to **[How a Pixel Is Born: Meshes, Rasterization & Reverse-Z](/fundamentals/02-gpu-pipeline-and-depth)**
+- Continue to **[How a Pixel Is Born: Meshes, Rasterization & Reverse-Z](/fundamentals/gpu-pipeline-and-depth)**
 - You can now comfortably read: [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z) · [Scene Graph & Lifecycle](/concepts/scene-and-lifecycle) · [OrbitControls & Error Handling](/tutorials/controls-and-errors)

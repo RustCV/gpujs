@@ -29,7 +29,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
-          { text: '3D Fundamentals', link: '/fundamentals/01-3d-math-and-transforms', activeMatch: '/fundamentals/' },
+          { text: '3D Fundamentals', link: '/fundamentals/3d-math-and-transforms', activeMatch: '/fundamentals/' },
           { text: 'Concepts', link: '/concepts/coordinates-reverse-z', activeMatch: '/concepts/' },
           { text: 'Tutorials', link: '/tutorials/gltf-and-hdr', activeMatch: '/tutorials/' },
           { text: 'API Reference', link: '/reference/api', activeMatch: '/reference/' },
@@ -48,12 +48,12 @@ export default defineConfig({
           {
             text: '3D Fundamentals',
             items: [
-              { text: '3D Space, Math & MVP', link: '/fundamentals/01-3d-math-and-transforms' },
-              { text: 'GPU Pipeline & Reverse-Z', link: '/fundamentals/02-gpu-pipeline-and-depth' },
-              { text: 'Lighting, PBR & HDR Graph', link: '/fundamentals/03-lighting-pbr-and-hdr' },
-              { text: 'WebGPU, WGSL & GPU-Driven', link: '/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
-              { text: 'Raycasting, BVH & Picking', link: '/fundamentals/05-raycasting-bvh-and-picking' },
-              { text: 'Inside the Creation of gpujs', link: '/fundamentals/06-how-gpujs-was-built' },
+              { text: '3D Space, Math & MVP', link: '/fundamentals/3d-math-and-transforms' },
+              { text: 'GPU Pipeline & Reverse-Z', link: '/fundamentals/gpu-pipeline-and-depth' },
+              { text: 'Lighting, PBR & HDR Graph', link: '/fundamentals/lighting-pbr-and-hdr' },
+              { text: 'WebGPU, WGSL & GPU-Driven', link: '/fundamentals/webgpu-wgsl-and-gpu-driven' },
+              { text: 'Raycasting, BVH & Picking', link: '/fundamentals/raycasting-bvh-and-picking' },
+              { text: 'Inside the Creation of gpujs', link: '/fundamentals/how-gpujs-was-built' },
             ],
           },
           {
@@ -104,11 +104,11 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '快速开始', link: '/zh/guide/introduction', activeMatch: '/zh/guide/' },
-          { text: '零基础 3D 必修', link: '/zh/fundamentals/01-3d-math-and-transforms', activeMatch: '/zh/fundamentals/' },
+          { text: '零基础 3D 必修', link: '/zh/fundamentals/3d-math-and-transforms', activeMatch: '/zh/fundamentals/' },
           { text: '核心概念', link: '/zh/concepts/coordinates-reverse-z', activeMatch: '/zh/concepts/' },
           { text: '实战教程', link: '/zh/tutorials/gltf-and-hdr', activeMatch: '/zh/tutorials/' },
           { text: 'API 与架构', link: '/zh/reference/api', activeMatch: '/zh/reference/' },
-          { text: '技术简报', link: '/zh/briefings/01-wgpu-and-reverse-z', activeMatch: '/zh/briefings/' },
+          { text: '技术简报', link: '/zh/briefings/wgpu-and-reverse-z', activeMatch: '/zh/briefings/' },
           { text: '在线演示台', link: 'https://gpujs.org/playground/?lang=zh', target: '_self' },
           { text: '返回官网', link: 'https://gpujs.org/', target: '_self' },
         ],
@@ -124,12 +124,12 @@ export default defineConfig({
           {
             text: '零基础 3D 必修',
             items: [
-              { text: '3D 空间、数学与 MVP', link: '/zh/fundamentals/01-3d-math-and-transforms' },
-              { text: '像素诞生与 Reverse-Z', link: '/zh/fundamentals/02-gpu-pipeline-and-depth' },
-              { text: '光影、PBR 与 HDR 管线', link: '/zh/fundamentals/03-lighting-pbr-and-hdr' },
-              { text: 'WebGPU、WGSL 与 GPU-Driven', link: '/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven' },
-              { text: '射线、SAH BVH 与 GPU 拾取', link: '/zh/fundamentals/05-raycasting-bvh-and-picking' },
-              { text: '拆解 gpujs 0→1 开发全景', link: '/zh/fundamentals/06-how-gpujs-was-built' },
+              { text: '3D 空间、数学与 MVP', link: '/zh/fundamentals/3d-math-and-transforms' },
+              { text: '像素诞生与 Reverse-Z', link: '/zh/fundamentals/gpu-pipeline-and-depth' },
+              { text: '光影、PBR 与 HDR 管线', link: '/zh/fundamentals/lighting-pbr-and-hdr' },
+              { text: 'WebGPU、WGSL 与 GPU-Driven', link: '/zh/fundamentals/webgpu-wgsl-and-gpu-driven' },
+              { text: '射线、SAH BVH 与 GPU 拾取', link: '/zh/fundamentals/raycasting-bvh-and-picking' },
+              { text: '拆解 gpujs 0→1 开发全景', link: '/zh/fundamentals/how-gpujs-was-built' },
             ],
           },
           {
@@ -162,15 +162,15 @@ export default defineConfig({
             ],
           },
           {
-            text: 'WebGPU 深度简报（01–06）',
+            text: 'WebGPU 深度简报',
             collapsed: false,
             items: [
-              { text: '01 · wgpu 资源模型与 Reverse-Z', link: '/zh/briefings/01-wgpu-and-reverse-z' },
-              { text: '02 · WGSL PBR 与 Compute IBL', link: '/zh/briefings/02-wgsl-pbr-and-ibl-compute' },
-              { text: '03 · GPU-Driven 剔除与间接绘制', link: '/zh/briefings/03-gpu-driven-culling-indirect' },
-              { text: '04 · Render Graph、阴影与 Bloom', link: '/zh/briefings/04-render-graph-shadows-bloom' },
-              { text: '05 · 双轨拾取与自定义 WGSL', link: '/zh/briefings/05-dual-picking-and-custom-wgsl' },
-              { text: '06 · WASM 体积审计与分发', link: '/zh/briefings/06-wasm-perf-and-release' },
+              { text: 'wgpu 资源模型与 Reverse-Z', link: '/zh/briefings/wgpu-and-reverse-z' },
+              { text: 'WGSL PBR 与 Compute IBL', link: '/zh/briefings/wgsl-pbr-and-ibl-compute' },
+              { text: 'GPU-Driven 剔除与间接绘制', link: '/zh/briefings/gpu-driven-culling-indirect' },
+              { text: 'Render Graph、阴影与 Bloom', link: '/zh/briefings/render-graph-shadows-bloom' },
+              { text: '双轨拾取与自定义 WGSL', link: '/zh/briefings/dual-picking-and-custom-wgsl' },
+              { text: 'WASM 体积审计与分发', link: '/zh/briefings/wasm-perf-and-release' },
             ],
           },
         ],

@@ -114,5 +114,5 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 | **WGSL** | WebGPU 原生着色语言，强类型、安全且语法贴近 Rust。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer](/zh/fundamentals/05-raycasting-bvh-and-picking)**
-- 已解锁的进阶文档：[10 万级 GPU-Driven 实例化](/zh/tutorials/instancing-100k) · [自定义 WGSL 着色器](/zh/tutorials/custom-wgsl) · [技术简报 03](/zh/briefings/03-gpu-driven-culling-indirect)
+- 下一课：**[3D 交互与拾取原理：射线反投影、SAH BVH 与 GPU ID-Buffer](/zh/fundamentals/raycasting-bvh-and-picking)**
+- 已解锁的进阶文档：[10 万级 GPU-Driven 实例化](/zh/tutorials/instancing-100k) · [自定义 WGSL 着色器](/zh/tutorials/custom-wgsl) · [GPU-Driven 剔除与间接绘制简报](/zh/briefings/gpu-driven-culling-indirect)

@@ -130,5 +130,5 @@ camera.lookAt([0, 0, 0]);
 | **视锥体（Frustum）** | 相机镜头能看到的空间范围，形状像一个切掉尖头的四棱锥。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[一个像素的诞生：网格、光栅化与 Reverse-Z](/zh/fundamentals/02-gpu-pipeline-and-depth)**
+- 下一课：**[一个像素的诞生：网格、光栅化与 Reverse-Z](/zh/fundamentals/gpu-pipeline-and-depth)**
 - 已解锁的进阶文档：[坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [场景图、渲染循环与资源释放](/zh/concepts/scene-and-lifecycle) · [OrbitControls 与错误处理](/zh/tutorials/controls-and-errors)

@@ -103,5 +103,5 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 | **ID-Buffer** | 离屏整数纹理，每个像素直接存物体与实例 ID，实现 O(1) GPU 点击与框选。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[拆解 `gpujs` 从 0 到 1 的完整开发过程与架构取舍](/zh/fundamentals/06-how-gpujs-was-built)**
-- 已解锁的进阶文档：[双轨拾取（SAH BVH + GPU）](/zh/tutorials/dual-picking) · [技术简报 05](/zh/briefings/05-dual-picking-and-custom-wgsl)
+- 下一课：**[拆解 `gpujs` 从 0 到 1 的完整开发过程与架构取舍](/zh/fundamentals/how-gpujs-was-built)**
+- 已解锁的进阶文档：[双轨拾取（SAH BVH + GPU）](/zh/tutorials/dual-picking) · [双轨拾取与自定义 WGSL 简报](/zh/briefings/dual-picking-and-custom-wgsl)

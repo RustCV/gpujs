@@ -47,7 +47,7 @@ Prefer strict WebGPU-only mode without fallback? Pass `{ fallback: 'none' }` to 
 
 ## Next Steps
 
-- **New to 3D rendering?** Read the [3D Fundamentals](/fundamentals/01-3d-math-and-transforms) track first to master every graphics concept and engineering decision behind `gpujs`.
+- **New to 3D rendering?** Read the [3D Fundamentals](/fundamentals/3d-math-and-transforms) track first to master every graphics concept and engineering decision behind `gpujs`.
 - Follow [Installation & Setup](/guide/installation) to install `@gpujs-org/core` and configure Vite or TypeScript.
 - Build your first lit, shadowed PBR scene in [Quick Start (5 Min)](/guide/quick-start).
 - Explore the live interactive demos in the [gpujs Playground](https://gpujs.org/playground/?demo=pbr).

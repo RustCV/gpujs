@@ -1,4 +1,4 @@
-# Technical Briefing 06 — WASM Size Budgeting, Packaging Matrix & Release Engineering
+# WASM 体积预算优化、多包管理器分发与发布工程
 
 > **主题模块**：WASM 体积极致优化、多包管理器分发与发布工程实践
 > **面向读者**：需要在严苛体积预算与多包管理器生态下交付生产级 WebGPU 引擎的工程师。

@@ -1,4 +1,4 @@
-# WebGPU & 现代图形学原理简报 02：Cook-Torrance PBR、Compute HDR IBL 与 WebGPU 纹理格式实战
+# Cook-Torrance PBR、Compute HDR IBL 与 WebGPU 纹理格式实战
 
 > **主题模块**：Cook-Torrance PBR、glTF 2.0 原生加载与 Compute HDR IBL
 > **核心代码**：`crates/gpujs-core/src/shaders/common/brdf.wgsl`、`pbr.wgsl`、`renderer/ibl.rs`、`resource/texture.rs`

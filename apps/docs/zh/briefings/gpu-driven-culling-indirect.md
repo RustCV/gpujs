@@ -1,4 +1,4 @@
-# WebGPU & 现代图形学原理简报 03：GPU-Driven Rendering、Compute 视锥剔除与 WASM 零拷桥接
+# GPU-Driven Rendering、Compute 视锥剔除与 WASM 零拷桥接
 
 > **主题模块**：10 万级 GPU-Driven 实例化、Compute 视锥剔除与零拷贝内存桥接
 > **核心代码**：`crates/gpujs-core/src/scene/instanced_pool.rs`、`shaders/compute/cull_instances.wgsl`、`renderer/culling.rs`、`packages/gpujs/src/scene/instanced-pool.ts`

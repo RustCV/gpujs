@@ -129,5 +129,5 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 | **Reverse-Z `[1, 0]`** | Mapping `near → 1.0` and `far → 0.0` in `Depth32Float` for uniform floating-point precision across vast worlds. |
 
 ## Next Steps Unlocked
-- Continue to **[Lighting, PBR Materials & HDR Post-Processing](/fundamentals/03-lighting-pbr-and-hdr)**
+- Continue to **[Lighting, PBR Materials & HDR Post-Processing](/fundamentals/lighting-pbr-and-hdr)**
 - You can now comfortably read: [Geometry, Materials & Textures](/concepts/geometry-materials-textures) · [Coordinates & Reverse-Z](/concepts/coordinates-reverse-z)

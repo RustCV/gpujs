@@ -14,14 +14,14 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const docsRoot = path.resolve(__dirname, '..');
 
-/** Zero-to-One 3D Fundamentals curriculum lessons (Spec 008) required in BOTH EN and ZH. */
+/** Zero-to-One 3D Fundamentals curriculum lessons required in BOTH EN and ZH (unnumbered slugs). */
 const FUNDAMENTALS_PAGES = [
-  'fundamentals/01-3d-math-and-transforms.md',
-  'fundamentals/02-gpu-pipeline-and-depth.md',
-  'fundamentals/03-lighting-pbr-and-hdr.md',
-  'fundamentals/04-webgpu-wgsl-and-gpu-driven.md',
-  'fundamentals/05-raycasting-bvh-and-picking.md',
-  'fundamentals/06-how-gpujs-was-built.md',
+  'fundamentals/3d-math-and-transforms.md',
+  'fundamentals/gpu-pipeline-and-depth.md',
+  'fundamentals/lighting-pbr-and-hdr.md',
+  'fundamentals/webgpu-wgsl-and-gpu-driven.md',
+  'fundamentals/raycasting-bvh-and-picking.md',
+  'fundamentals/how-gpujs-was-built.md',
 ];
 
 /** Pages that MUST exist in both English (`apps/docs/`) and Simplified Chinese (`apps/docs/zh/`). */
@@ -47,14 +47,14 @@ const REQUIRED_PAGES = [
   'reference/briefings.md',
 ];
 
-/** Deep-dive WebGPU/WGSL engineering briefings integrated under `/zh/briefings/`. */
+/** Deep-dive WebGPU/WGSL engineering briefings integrated under `/zh/briefings/` (unnumbered slugs). */
 const BRIEFING_PAGES = [
-  'zh/briefings/01-wgpu-and-reverse-z.md',
-  'zh/briefings/02-wgsl-pbr-and-ibl-compute.md',
-  'zh/briefings/03-gpu-driven-culling-indirect.md',
-  'zh/briefings/04-render-graph-shadows-bloom.md',
-  'zh/briefings/05-dual-picking-and-custom-wgsl.md',
-  'zh/briefings/06-wasm-perf-and-release.md',
+  'zh/briefings/wgpu-and-reverse-z.md',
+  'zh/briefings/wgsl-pbr-and-ibl-compute.md',
+  'zh/briefings/gpu-driven-culling-indirect.md',
+  'zh/briefings/render-graph-shadows-bloom.md',
+  'zh/briefings/dual-picking-and-custom-wgsl.md',
+  'zh/briefings/wasm-perf-and-release.md',
 ];
 
 test('all English and Simplified Chinese developer docs pages exist with meaningful content', () => {
@@ -71,11 +71,39 @@ test('all English and Simplified Chinese developer docs pages exist with meaning
   }
 });
 
-test('all 6 deep-dive technical briefings are integrated into docs', () => {
+test('all 6 deep-dive technical briefings are integrated into docs without sequence prefixes', () => {
+  const vitepressConfig = fs.readFileSync(path.join(docsRoot, '.vitepress/config.mts'), 'utf8');
+  assert.equal(
+    vitepressConfig.includes('WebGPU 深度简报（'),
+    false,
+    'Chinese sidebar title for WebGPU 深度简报 must omit parenthetical range suffix',
+  );
+  assert.doesNotMatch(
+    vitepressConfig,
+    /text:\s*'0[1-6]\s*·[^']*',\s*link:\s*'\/zh\/briefings\//,
+    'Briefings sidebar child items must omit leading 01..06 sequence numbers',
+  );
+
+  // Ensure no legacy numbered markdown files remain in zh/briefings/
+  const briefingEntries = fs.readdirSync(path.join(docsRoot, 'zh/briefings'));
+  for (const name of briefingEntries) {
+    assert.doesNotMatch(
+      name,
+      /^0[1-6]-/,
+      `Briefing filename must not carry a leading numeric prefix: zh/briefings/${name}`,
+    );
+  }
+
   for (const rel of BRIEFING_PAGES) {
     const full = path.join(docsRoot, rel);
     assert.ok(fs.existsSync(full), `Missing integrated briefing: ${rel}`);
-    assert.ok(fs.readFileSync(full, 'utf8').trim().length >= 500, `Briefing too short: ${rel}`);
+    const content = fs.readFileSync(full, 'utf8');
+    assert.ok(content.trim().length >= 500, `Briefing too short: ${rel}`);
+    assert.doesNotMatch(
+      content,
+      /^#.*(?:简报\s*0[1-6]|Briefing\s*0[1-6])/m,
+      `Briefing H1 must omit numeric sequence prefix: ${rel}`,
+    );
   }
 });
 
@@ -225,19 +253,30 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
     }
   }
 
-  // Ensure beginner entry points link straight to Lesson 01
+  // Ensure no legacy numbered markdown files remain in fundamentals/ or zh/fundamentals/
+  for (const dirRel of ['fundamentals', 'zh/fundamentals']) {
+    for (const name of fs.readdirSync(path.join(docsRoot, dirRel))) {
+      assert.doesNotMatch(
+        name,
+        /^0[1-6]-/,
+        `Fundamentals filename must not carry a leading numeric prefix: ${dirRel}/${name}`,
+      );
+    }
+  }
+
+  // Ensure beginner entry points link straight to the first fundamentals page
   for (const entry of ['index.md', 'guide/introduction.md']) {
     const text = fs.readFileSync(path.join(docsRoot, entry), 'utf8');
     assert.ok(
-      text.includes('/fundamentals/01-3d-math-and-transforms'),
-      `${entry} must link beginners to /fundamentals/01-3d-math-and-transforms`,
+      text.includes('/fundamentals/3d-math-and-transforms'),
+      `${entry} must link beginners to /fundamentals/3d-math-and-transforms`,
     );
   }
   for (const entry of ['zh/index.md', 'zh/guide/introduction.md']) {
     const text = fs.readFileSync(path.join(docsRoot, entry), 'utf8');
     assert.ok(
-      text.includes('/zh/fundamentals/01-3d-math-and-transforms'),
-      `${entry} must link beginners to /zh/fundamentals/01-3d-math-and-transforms`,
+      text.includes('/zh/fundamentals/3d-math-and-transforms'),
+      `${entry} must link beginners to /zh/fundamentals/3d-math-and-transforms`,
     );
   }
 
@@ -265,8 +304,8 @@ test('6-lesson bilingual 3D Fundamentals curriculum is deeply authored and wired
     'Missing VitePress public coordinate diagram: apps/docs/public/images/coordinate-system.jpg',
   );
   for (const rel of [
-    'fundamentals/01-3d-math-and-transforms.md',
-    'zh/fundamentals/01-3d-math-and-transforms.md',
+    'fundamentals/3d-math-and-transforms.md',
+    'zh/fundamentals/3d-math-and-transforms.md',
     'concepts/coordinates-reverse-z.md',
     'zh/concepts/coordinates-reverse-z.md',
   ]) {

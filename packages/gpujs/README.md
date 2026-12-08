@@ -396,7 +396,7 @@ npm run publish:check
 ## Documentation & Community
 
 - **Online Developer Documentation**: [English Docs (`gpujs.org/docs/`)](https://gpujs.org/docs/) · [简体中文文档 (`gpujs.org/docs/zh/`)](https://gpujs.org/docs/zh/)
-- **3D Fundamentals**: [English Track](https://gpujs.org/docs/fundamentals/01-3d-math-and-transforms.html) · [零基础 3D 必修](https://gpujs.org/docs/zh/fundamentals/01-3d-math-and-transforms.html)
+- **3D Fundamentals**: [English Track](https://gpujs.org/docs/fundamentals/3d-math-and-transforms.html) · [零基础 3D 必修](https://gpujs.org/docs/zh/fundamentals/3d-math-and-transforms.html)
 - **WebGL2 Compatibility & Mobile Guide**: [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html) · [简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html)
 - **Contributing & Security**: [Contributing Guide (`CONTRIBUTING.md`)](https://github.com/gpujs-org/gpujs/blob/main/CONTRIBUTING.md) · [Security Policy (`SECURITY.md`)](https://github.com/gpujs-org/gpujs/blob/main/SECURITY.md) · [Changelog (`CHANGELOG.md`)](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/CHANGELOG.md)
 - [Architecture Decision Records (`docs/architecture-adr.md`)](https://github.com/gpujs-org/gpujs/blob/main/docs/architecture-adr.md)

@@ -396,7 +396,7 @@ npm run publish:check
 ## 技术文档、社区与深度简报
 
 - **在线开发者文档**：[简体中文文档（`gpujs.org/docs/zh/`）](https://gpujs.org/docs/zh/) · [English Docs（`gpujs.org/docs/`）](https://gpujs.org/docs/)
-- **零基础 3D 必修**：[简体中文专题](https://gpujs.org/docs/zh/fundamentals/01-3d-math-and-transforms.html) · [3D Fundamentals (EN)](https://gpujs.org/docs/fundamentals/01-3d-math-and-transforms.html)
+- **零基础 3D 必修**：[简体中文专题](https://gpujs.org/docs/zh/fundamentals/3d-math-and-transforms.html) · [3D Fundamentals (EN)](https://gpujs.org/docs/fundamentals/3d-math-and-transforms.html)
 - **WebGL2 兼容与移动端指南**：[简体中文](https://gpujs.org/docs/zh/concepts/webgl2-compatibility.html) · [English](https://gpujs.org/docs/concepts/webgl2-compatibility.html)
 - **开源协作与安全**：[贡献指南（`CONTRIBUTING.md`）](./CONTRIBUTING.md) · [安全策略（`SECURITY.md`）](./SECURITY.md) · [更新日志（`CHANGELOG.md`）](./packages/gpujs/CHANGELOG.md)
 - [架构决策记录（`docs/architecture-adr.md`）](./docs/architecture-adr.md)

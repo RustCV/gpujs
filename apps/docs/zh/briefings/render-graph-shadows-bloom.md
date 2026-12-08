@@ -1,4 +1,4 @@
-# Technical Briefing 04 — Declarative Render Graph, Reverse-Z PCF Soft Shadows & Physical HDR Post-Processing
+# 声明式 Render Graph、Reverse-Z PCF 软阴影与物理 HDR 后处理
 
 > **主题模块**：声明式 5-Pass HDR Render Graph、Reverse-Z PCF 软阴影与物理后处理
 > **面向读者**：希望深入理解现代 WebGPU 多通道渲染图、软阴影与 HDR 后处理的系统与图形开发者。

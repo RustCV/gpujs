@@ -123,5 +123,5 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 | **Reverse-Z `[1, 0]`** | 把近平面映射到 `1.0`、远平面映射到 `0.0` 的现代深度系统，彻底解决远景精度灾难。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[光影、物理材质与 HDR 后处理管线](/zh/fundamentals/03-lighting-pbr-and-hdr)**
-- 已解锁的进阶文档：[几何体、材质与纹理](/zh/concepts/geometry-materials-textures) · [坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [技术简报 01](/zh/briefings/01-wgpu-and-reverse-z)
+- 下一课：**[光影、物理材质与 HDR 后处理管线](/zh/fundamentals/lighting-pbr-and-hdr)**
+- 已解锁的进阶文档：[几何体、材质与纹理](/zh/concepts/geometry-materials-textures) · [坐标系与 Reverse-Z 深度](/zh/concepts/coordinates-reverse-z) · [wgpu 资源模型与 Reverse-Z 简报](/zh/briefings/wgpu-and-reverse-z)

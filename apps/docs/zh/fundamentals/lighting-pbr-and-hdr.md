@@ -113,5 +113,5 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 | **色调映射（Tone Mapping）** | 将无上限 HDR 亮度优雅压进 `[0, 1]` 显示器范围的电影曲线（ACES / AgX）。 |
 
 ## 学完本课可直接继续阅读
-- 下一课：**[现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制](/zh/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
-- 已解锁的进阶文档：[光照、HDR IBL 与透明画布](/zh/concepts/lighting-ibl-transparency) · [Render Graph、阴影与后处理](/zh/concepts/render-graph-shadows-post) · [加载 glTF 2.0 与 HDR 环境](/zh/tutorials/gltf-and-hdr) · [技术简报 02](/zh/briefings/02-wgsl-pbr-and-ibl-compute) · [技术简报 04](/zh/briefings/04-render-graph-shadows-bloom)
+- 下一课：**[现代 GPU 与 GPU-Driven 革命：WebGPU、WGSL 与间接绘制](/zh/fundamentals/webgpu-wgsl-and-gpu-driven)**
+- 已解锁的进阶文档：[光照、HDR IBL 与透明画布](/zh/concepts/lighting-ibl-transparency) · [Render Graph、阴影与后处理](/zh/concepts/render-graph-shadows-post) · [加载 glTF 2.0 与 HDR 环境](/zh/tutorials/gltf-and-hdr) · [WGSL PBR 与 Compute IBL 简报](/zh/briefings/wgsl-pbr-and-ibl-compute) · [Render Graph、阴影与 Bloom 简报](/zh/briefings/render-graph-shadows-bloom)

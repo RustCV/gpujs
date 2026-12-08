@@ -113,5 +113,5 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 | **Tone Mapping** | Photographic curve (ACES / AgX) compressing unbounded HDR light gracefully into `[0, 1]` monitor colors. |
 
 ## Next Steps Unlocked
-- Continue to **[Modern GPU & The GPU-Driven Revolution](/fundamentals/04-webgpu-wgsl-and-gpu-driven)**
+- Continue to **[Modern GPU & The GPU-Driven Revolution](/fundamentals/webgpu-wgsl-and-gpu-driven)**
 - You can now comfortably read: [Lighting, HDR IBL & Transparency](/concepts/lighting-ibl-transparency) · [Render Graph, Shadows & Post-FX](/concepts/render-graph-shadows-post) · [Loading glTF 2.0 & HDR](/tutorials/gltf-and-hdr)

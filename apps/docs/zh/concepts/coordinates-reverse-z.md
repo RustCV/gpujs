@@ -42,7 +42,7 @@
 通过将近平面映射到 `1.0`、远平面映射到 `0.0`，透视投影的 `1 / z` 远距压缩恰好与 `f32` 接近 `0.0` 的超高浮点精度相互抵消，使得从几厘米到数万米范围内的深度分辨率都近乎均匀。
 
 ::: tip 延伸阅读
-如果你想进一步了解底层数学推导与 `wgpu` 渲染状态配置，请参阅 [技术简报 01：wgpu 资源模型与 Reverse-Z](/zh/briefings/01-wgpu-and-reverse-z)。
+如果你想进一步了解底层数学推导与 `wgpu` 渲染状态配置，请参阅 [wgpu 资源模型与 Reverse-Z 深度简报](/zh/briefings/wgpu-and-reverse-z)。
 :::
 
 ## 透视相机（`PerspectiveCamera`）最佳实践
