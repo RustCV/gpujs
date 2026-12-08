@@ -1,6 +1,6 @@
 # Render Graph, Shadows & Post-Processing
 
-Every frame in `gpujs` executes through a declarative **5-pass HDR Render Graph** inside `gpujs-core`. You configure MSAA, shadows, physical Mipmap Bloom, exposure, and tone mapping directly on `WebGPURenderer` and `DirectionalLight`—no external post-processing composer required.
+Every frame in `gpujs` executes through a declarative **5-pass HDR Render Graph** inside `mojing-core`. You configure MSAA, shadows, physical Mipmap Bloom, exposure, and tone mapping directly on `WebGPURenderer` and `DirectionalLight`—no external post-processing composer required.
 
 ## The 5-Pass HDR Render Graph
 

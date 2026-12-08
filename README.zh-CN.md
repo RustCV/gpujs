@@ -6,15 +6,16 @@
 
 **基于 Rust、`wgpu` 与 WebGPU 的下一代 GPU-Driven 现代 3D 渲染引擎**
 
-[![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
+[![CI](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
+[![Rust 内核: mojing](https://img.shields.io/crates/v/mojing.svg?label=mojing%20core)](https://crates.io/crates/mojing)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu-orange.svg)](https://wgpu.rs/)
 [![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.3%20KB%20br-brightgreen.svg)](#体积与分发指标)
 [![WebGL2 兼容](https://img.shields.io/badge/WebGL2%20兼容-28.2%20KB%20gzip%20按需懒加载-7c3aed.svg)](#浏览器支持与隔离式-webgl2-兼容后端)
 [![TypeScript](https://img.shields.io/badge/TypeScript-零运行时依赖-3178c6.svg)](#安装方式)
 
-[English](./README.md) | **简体中文** | [官方网站（`gpujs.org`）](https://gpujs.org) | [中文开发文档](https://gpujs.org/docs/zh/) | [在线演示台](https://gpujs.org/playground/?lang=zh)
+[English](./README.md) | **简体中文** | [独立 Rust 内核（`mojing`）](https://github.com/mojing-org/mojing) | [官方网站（`gpujs.org`）](https://gpujs.org) | [中文开发文档](https://gpujs.org/docs/zh/) | [在线演示台](https://gpujs.org/playground/?lang=zh)
 
 </div>
 
@@ -28,9 +29,9 @@
 
 ## 简介
 
-**gpujs** 是一款面向开源社区的通用现代 3D 渲染引擎，将贴近 Three.js 的直观 TypeScript 开发心智模型（`Scene`、`Camera`、`Mesh`、`Material`、`OrbitControls`）与 **Rust + WebGPU GPU-Driven 渲染内核**融为一体。
+**gpujs** 是一款面向开源社区的通用现代 3D 渲染引擎，将贴近 Three.js 的直观 TypeScript 开发心智模型（`Scene`、`Camera`、`Mesh`、`Material`、`OrbitControls`）与独立开源的 [**Mojing（《墨经》）**](https://github.com/mojing-org/mojing) **GPU-Driven Rust + `wgpu` 渲染内核**（[`crates.io/crates/mojing`](https://crates.io/crates/mojing)）融为一体。
 
-`gpujs` 彻底摒弃历史 WebGL 状态机包袱，基于 `wgpu` 实现**浏览器 WebGPU（WASM）与桌面原生（Metal / Vulkan / DX12）双端同构**，原生内置 Reverse-Z 深度精度、Compute Shader 视锥剔除与间接绘制、WASM 线性内存零拷贝实例化、声明式 HDR Render Graph、CPU/GPU 双轨拾取以及双模式自定义 WGSL 着色器。
+底层内核取名自公元前 4 世纪战国时期的 **《墨经·经下》**——人类历史上最早系统记载小孔成像、本影半影与平面/曲面镜反射的光学几何典籍。`Mojing` 内核在 [`mojing-org/mojing`](https://github.com/mojing-org/mojing) 支撑**桌面原生（Metal / Vulkan / DX12）**，在 `gpujs` 支撑**浏览器 WebGPU（WASM）**，原生内置 Reverse-Z 深度精度、Compute Shader 视锥剔除与间接绘制、WASM 线性内存零拷贝实例化、声明式 HDR Render Graph、CPU/GPU 双轨拾取以及双模式自定义 WGSL 着色器。
 
 ---
 
@@ -307,7 +308,7 @@ TypeScript SDK (packages/gpujs — 零运行时依赖)
  └── InstancedPool（Float32Array 视图）       ──► 零拷贝 WebAssembly.Memory 线性内存直写
                                                        │
                                                        ▼
-Rust 核心引擎 (crates/gpujs-core — wgpu + glam + SlotMap)
+Mojing Rust 核心引擎 (crates.io/crates/mojing — wgpu + glam + SlotMap)
  ├── 场景图（扁平拓扑排序 + 按需 SAH BVH 缓存）
  ├── 资产管线（glTF 2.0、Radiance HDR、PNG/JPEG/WebP、Compute IBL 与 Mipmap 生成）
  └── 声明式 Render Graph：
@@ -324,18 +325,18 @@ Rust 核心引擎 (crates/gpujs-core — wgpu + glam + SlotMap)
 ```text
 gpujs/
 ├── crates/
-│   ├── gpujs-core/        # 平台无关的 Rust / wgpu 核心渲染引擎与 WGSL 着色器
-│   ├── gpujs-wasm/        # wasm-bindgen WebGPU 桥接层（target: wasm32-unknown-unknown）
-│   └── gpujs-native/      # Metal / Vulkan / DX12 原生桌面程序与无头 Golden Image 回归测试
+│   └── gpujs-wasm/        # wasm-bindgen WebGPU 桥接层（直接依赖 crates.io 上的 mojing）
 ├── packages/
-│   └── gpujs/             # 零运行时依赖的 TypeScript SDK 与打包 WASM 产物
+│   └── gpujs/             # 零运行时依赖的 TypeScript SDK（@gpujs-org/core）与懒加载 WebGL2
 ├── apps/
-│   └── playground/        # 含 6 大演示场景的交互式 WebGPU 演示台（支持中英文切换）
+│   ├── playground/        # 含 6 大演示场景的交互式 WebGPU 演示台（支持中英文切换）
+│   ├── website/           # 官方网站（https://gpujs.org/）
+│   └── docs/              # 中英双语 VitePress 开发文档
 ├── docs/
 │   ├── architecture-adr.md
 │   ├── strategy-and-roadmap.md
 │   ├── assets/            # 实机演示截图
-│   └── briefings/         # 6 篇 WebGPU / PBR / GPU 剔除 / 拾取 / WASM 深度技术简报
+│   └── briefings/         # 历史里程碑技术简报存档
 └── scripts/
     └── build-wasm.mjs     # wasm-pack + wasm-opt -Oz 构建脚本与 gzip 体积预算检查
 ```
@@ -368,14 +369,14 @@ npm run build:playground
 # 3. 启动交互式 WebGPU 演示台（含 6 个 Demo，支持中文/英文切换）
 npm run dev
 
-# 4. 运行原生桌面窗口演示（Metal / Vulkan / DX12）
-cargo run -p gpujs-native
+# 4. 原生桌面窗口演示（Metal / Vulkan / DX12）请前往独立 Rust 核心仓库 mojing-org/mojing：
+#    cargo run -p mojing-native --example desktop_demo
 ```
 
 ### 运行测试套件与 CI 质量门禁
 
 ```bash
-# 1. Rust 核心单元测试（52 个）
+# 1. WASM 桥接层 Rust 单元测试（直接从 crates.io 解析 mojing）
 cargo test --workspace --lib
 
 # 2. TypeScript 严格类型检查与全部 JS / 文档 / 工程工具测试套件
@@ -389,7 +390,7 @@ npm run check:budgets
 npm run publish:check
 ```
 
-> 如需在有意调整画质后刷新无头 Golden Image 基准截图，请运行 `UPDATE_GOLDEN=1 cargo test -p gpujs-native`。
+> 全部 52 个 Rust 内核单元测试与 7 组无头 Golden Image 像素级视觉回归测试位于独立仓库 [`mojing-org/mojing`](https://github.com/mojing-org/mojing)（`cargo test --workspace`）。
 
 ---
 

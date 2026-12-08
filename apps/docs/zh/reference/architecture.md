@@ -1,6 +1,6 @@
 # 底层架构总览
 
-`gpujs` 采用**双层现代 WebGPU 引擎架构**：上层是零运行时依赖、符合 Web 开发者直觉的 TypeScript SDK，底层是共享同一套 **Rust + `wgpu`** 的渲染内核，能够从单一代码库同时编译并运行在 **WebAssembly（浏览器 WebGPU）** 与 **Native（Vulkan / Metal / DX12）** 平台上。
+`gpujs` 采用**双仓双层现代 WebGPU 引擎架构**（隶属 **`mojing-org`**）：上层是零运行时依赖、符合 Web 开发者直觉的 TypeScript SDK（[`mojing-org/gpujs`](https://github.com/mojing-org/gpujs)），底层是独立发布至 `crates.io` 的 [**Mojing（《墨经》）**](https://github.com/mojing-org/mojing) **Rust + `wgpu`** 渲染内核。内核得名于公元前 4 世纪战国光学典籍《墨经》（最早系统阐述小孔成像、本影半影与镜面反射），从单一纯 Rust 代码库同时支撑 **WebAssembly（浏览器 WebGPU）** 与 **Native（Vulkan / Metal / DX12）**。
 
 ## 系统全景图
 
@@ -23,7 +23,7 @@
 └──────────────────┬───────────────────┘    │  backends/webgl2/)          │
                    ▼                        │ • 复用同一套二进制命令解码   │
 ┌──────────────────────────────────────┐    │ • 纯 TS GLSL ES 3.00 PBR    │
-│      gpujs-core (Rust + wgpu)        │    │ • 纯 TS glTF / HDR / BVH    │
+│  Mojing / mojing-core (Rust + wgpu)  │    │ • 纯 TS glTF / HDR / BVH    │
 │ • SlotMap 资源池与拓扑场景图          │    │ • CPU 视锥剔除 + 硬件实例化  │
 │ • 原生 glTF / HDR 与 SAH BVH         │    └─────────────────────────────┘
 │ • Compute IBL 与 Compute Mipmaps     │
@@ -32,7 +32,7 @@
 └──────────┬───────────────────┬───────┘
            │ WebGPU (浏览器)    │ Vulkan / Metal / DX12
            ▼                   ▼
-   Browser <canvas>     gpujs-native (桌面端 & 无头 Golden Image 回归)
+   Browser <canvas>     mojing-native (桌面端 & 无头 Golden Image 回归)
 ```
 
 ## 物理隔离的懒加载 WebGL2 兼容后端
@@ -52,17 +52,18 @@
 2. **WASM 线性内存零拷贝视图（`InstancedPool`）**：针对 10 万级以上动态实例，`InstancedPool` 直接把 Rust 端 `WebAssembly.Memory.buffer` 中的缓冲区映射为 `Float32Array` / `Uint32Array` 视图。每次进入写入回调都会校验 `memory.buffer` 引用身份（防范 `WebAssembly.Memory.grow()` 引起的缓冲区脱钩）以及 Rust `Vec` 底层指针，再结合 `DirtyMask` 仅将修改过的字节区间增量上传到 WebGPU。
 3. **大体积二进制资产直通流**：`.glb` 模型、`.hdr` 环境贴图和 RGBA 纹理绕过小包命令编码器，直接流式送入 Rust 原生解码器，彻底避免将百万级顶点或像素留在 JavaScript GC 堆上。
 
-## Rust Workspace 模块划分
+## Rust Crate 分层架构（`mojing-org/mojing` 与 `mojing-org/gpujs`）
 
-| Crate | 核心职责 |
-| --- | --- |
-| **`crates/gpujs-core`** | 平台无关的核心渲染引擎，基于 `wgpu`、`glam`、`bytemuck`、`slotmap`、`gltf` 与 `image`。负责场景图拓扑求值、SAH BVH、HDR Render Graph、PBR/IBL/剔除/Bloom/ToneMap WGSL 着色器、GPU ID-Buffer 拾取器以及自定义 WGSL 预处理器与编译器。 |
-| **`crates/gpujs-wasm`** | 轻薄的浏览器端 `wasm-bindgen` 适配层：从 `<canvas>` 创建 WebGPU Surface、转发 `DEVICE_LOST` 回调、暴露 `submit_commands`、零拷贝 `pool_*_ptr/len` 访问器以及异步拾取/着色器编译 Promise。 |
-| **`crates/gpujs-native`** | 原生桌面与无头（Headless）`wgpu` 运行器（`winit` + 离屏纹理回读），支撑 Vulkan、Metal、DX12 上的自动化 Golden Image 像素级回归测试。 |
+| Crate | 所属仓库 | 核心职责 |
+| --- | --- | --- |
+| **`mojing`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | 发布在 `crates.io` 的统一顶层 Rust Facade 伞包（`default = []`，可选 `features = ["native"]`），同时无缝支持原生与 `wasm32` 编译。 |
+| **`mojing-core`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | 平台无关的核心渲染引擎，基于 `wgpu`、`glam`、`bytemuck`、`slotmap`、`gltf` 与 `image`。负责场景图拓扑求值、SAH BVH、HDR Render Graph、PBR/IBL/剔除/Bloom/ToneMap WGSL 着色器、GPU ID-Buffer 拾取器以及自定义 WGSL 预处理器与编译器。 |
+| **`mojing-native`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | 原生 Metal / Vulkan / DX12 无头离屏渲染器（`HeadlessRenderer`），支撑自动化 Golden Image 像素级回归测试，并附带独立桌面演示示例。 |
+| **`crates/gpujs-wasm`** | [`mojing-org/gpujs`](https://github.com/mojing-org/gpujs) | 直接依赖 `crates.io` 上 `mojing` 的轻薄浏览器端 `wasm-bindgen` 适配层：从 `<canvas>` 创建 WebGPU Surface、转发 `DEVICE_LOST` 回调、暴露 `submit_commands`、零拷贝 `pool_*_ptr/len` 访问器以及异步拾取/着色器编译 Promise。 |
 
 ## 声明式 5-Pass HDR Render Graph
 
-每一帧都会在 `gpujs-core` 内部按确定的拓扑顺序执行 5 个渲染阶段：
+每一帧都会在 `mojing-core` 内部按确定的拓扑顺序执行 5 个渲染阶段：
 
 1. **`ShadowMapPass`**：将投射阴影的普通网格与实例化池渲染到方向光 Reverse-Z `Depth32Float` 阴影贴图（`512²`–`4096²`）中，并自动支持带顶点位移的 `'pbr-hook'` 自定义着色器。
 2. **`ComputeCullingPass`**：在 GPU Compute Shader 中将紧凑的 48 字节 TRS 实例记录（10 万实例每帧仅 `4.8 MB`，相较 64 字节 `Mat4` 的 `6.4 MB` 节省 25% 带宽）展开为 `ObjectGpuData`，相对相机 6 个视锥平面执行包围球剔除（10 万立方体基准中剔除率约 `70%`：实绘 `30,012` vs 总计 `100,000`），并原子压缩可见索引到单一间接绘制缓冲区。
@@ -72,10 +73,10 @@
 
 ## WebGPU 与 Native 同构验证（Golden Image）
 
-由于 `gpujs-core` 不含任何浏览器专属 API，完全相同的 WGSL 着色器、命令解码器、Reverse-Z 数学、PBR BRDF、阴影、Bloom 与拾取逻辑会一字不差地同时运行在：
+由于 `mojing-core` 不含任何浏览器专属 API，完全相同的 WGSL 着色器、命令解码器、Reverse-Z 数学、PBR BRDF、阴影、Bloom 与拾取逻辑会一字不差地同时运行在：
 
 - **浏览器端**：通过 `gpujs-wasm` + WebGPU
-- **无头 CI 环境**：通过 `gpujs-native` + 离屏 `wgpu` 渲染
+- **无头 CI 环境**：通过 `mojing-native` + 离屏 `wgpu` 渲染
 
 所有核心渲染特性——PBR 材质、HDR IBL、Reverse-Z 深度精度、PCF 软阴影、透明物体排序、Bloom 与 AgX 色调映射、GPU 视锥剔除以及自定义 WGSL 着色器——均受自动化 **Golden Image** 像素回归测试保护。
 

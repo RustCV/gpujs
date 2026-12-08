@@ -98,8 +98,8 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 ```
 
 - **Where this lives in the repo**:
-  - PBR & IBL WGSL shaders: `crates/gpujs-core/src/shader/pbr.wgsl`, `ibl.wgsl`
-  - 5-Pass Render Graph, Shadows & Post-FX: `crates/gpujs-core/src/renderer/{graph,shadow,postprocess}.rs`
+  - PBR & IBL WGSL shaders: `crates/mojing-core/src/shader/pbr.wgsl`, `ibl.wgsl`
+  - 5-Pass Render Graph, Shadows & Post-FX: `crates/mojing-core/src/renderer/{graph,shadow,postprocess}.rs`
 
 ## Key Terms Glossary
 

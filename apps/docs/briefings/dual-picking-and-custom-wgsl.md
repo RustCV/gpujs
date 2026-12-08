@@ -16,7 +16,7 @@ No single picking algorithm excels at both sub-millimeter CAD triangle inspectio
 
 ## 2. CPU Track: Flat 32-Byte SAH BVH & Lazy Per-Geometry Caching
 
-In [bvh.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/math/bvh.rs) and [raycast.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/scene/raycast.rs):
+In [bvh.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/math/bvh.rs) and [raycast.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/scene/raycast.rs):
 
 1. **Cache-friendly 32-byte flat nodes (`BvhNode`)**:
    - Instead of pointer-chasing `Box<Node>` trees, all nodes live contiguously in a `Vec<BvhNode>` at 32 bytes each (`min: [f32; 3]`, `left_or_first: u32`, `max: [f32; 3]`, `tri_count: u32`)—fitting two nodes per 64-byte CPU cache line.
@@ -29,7 +29,7 @@ In [bvh.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/m
 
 ## 3. GPU Track: `Rgba32Uint` Depth Bit-Packing & Borrow-Safe Async Readback
 
-In [picking.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/picking.wgsl) and [picking.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/picking.rs), `gpujs` resolves a subtle cross-platform WebGPU constraint:
+In [picking.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/picking.wgsl) and [picking.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/picking.rs), `gpujs` resolves a subtle cross-platform WebGPU constraint:
 
 1. **Bypassing Chrome Dawn's `Depth32Float` copy restriction**:
    - Core WebGPU forbids calling `copy_texture_to_buffer` directly on a `Depth32Float` attachment.
@@ -43,11 +43,11 @@ In [picking.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core
    - WebGPU requires `bytes_per_row` to align to `256` bytes (`wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`). Both single-pixel `1×1` and marquee `w×h` queries share `aligned_bytes_per_row(w * 16)`, deduplicating hits via `HashSet<(u32, u32)>` while filtering out background `(0, 0)`.
 3. **Zero-borrow-conflict WASM async readbacks**:
    - In `wasm-bindgen`, an `async fn pick_async(&mut self, ...)` that holds `&mut self` across an `.await` crashes with `recursive use of an object detected` as soon as `requestAnimationFrame` invokes `wasm.render()`.
-   - In [crates/gpujs-wasm/src/lib.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-wasm/src/lib.rs), `pick_async` and `pick_rect_async` **synchronously return `js_sys::Promise`**: they encode and submit the picking pass, release `&mut self` immediately, and move only the owned `staging: wgpu::Buffer` into `wasm_bindgen_futures::future_to_promise(...)` to await `map_async`.
+   - In [crates/gpujs-wasm/src/lib.rs](https://github.com/mojing-org/gpujs/blob/main/crates/gpujs-wasm/src/lib.rs), `pick_async` and `pick_rect_async` **synchronously return `js_sys::Promise`**: they encode and submit the picking pass, release `&mut self` immediately, and move only the owned `staging: wgpu::Buffer` into `wasm_bindgen_futures::future_to_promise(...)` to await `map_async`.
 
 ## 4. Dual-Mode `CustomShaderMaterial` & Non-Destructive Error Isolation
 
-In [custom_material.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/resource/custom_material.rs), shader authors can pick between two levels of abstraction:
+In [custom_material.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/resource/custom_material.rs), shader authors can pick between two levels of abstraction:
 
 1. **Raw WGSL Mode (`mode: 'raw'`)**:
    - Automatically injects `FrameUniforms` (`@group(0)`), `ObjectUniforms` + `visible_indices` (`@group(1)`), and a `custom: array<vec4<f32>, 16>` dynamic uniform block (`@group(2)`).
@@ -63,7 +63,7 @@ In [custom_material.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpuj
 
 ## 5. Zero-Dependency Damped `OrbitControls`
 
-[orbit-controls.ts](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/src/controls/orbit-controls.ts) implements spherical coordinates (`radius`, `theta`, `phi`) in pure TypeScript:
+[orbit-controls.ts](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/src/controls/orbit-controls.ts) implements spherical coordinates (`radius`, `theta`, `phi`) in pure TypeScript:
 
 - Left-drag orbit (polar angle clamped to `[0.01, π - 0.01]` to avoid gimbal lock), right-drag / Shift+left-drag screen-space pan, logarithmic wheel zoom, and two-finger touch pinch/pan.
 - Frame-rate-independent exponential damping (`1 - exp(-dampingFactor * 60 * dt)`) keeps camera feel identical on 60 Hz, 120 Hz, and 144 Hz displays.

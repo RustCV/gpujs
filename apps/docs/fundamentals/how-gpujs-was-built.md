@@ -12,10 +12,10 @@ When a JavaScript frontend talks to a Rust WebAssembly engine, crossing the **JS
 
 Every seemingly unusual design choice in `gpujs` exists to solve a concrete, measurable bottleneck:
 
-### Decision 1: Rust + `wgpu` Core, Zero-Dependency TypeScript SDK
+### Decision 1: Standalone Rust + `wgpu` Core (`Mojing` / 《墨经》), Zero-Dependency TypeScript SDK
 - **Problem**: Heavy 3D workloads (binary `.glb` parsing, `.hdr` decoding, 50k-tri SAH BVH traversal, scene matrix updates, command encoding) create severe garbage-collection (GC) pauses and memory overhead in pure JavaScript. Meanwhile, desktop & CI verification needs headless GPU testing without launching a flaky browser.
-- **Solution**: Put the entire platform-agnostic rendering core in **`crates/gpujs-core`** (Rust + `wgpu`), compile it to **WASM SIMD128** (`crates/gpujs-wasm`, `328.3 KB` Brotli) for browsers, and wrap it with a familiar Three.js-style **0-dependency TypeScript SDK** (`packages/gpujs`).
-- **Bonus**: The exact same Rust code compiles to **`crates/gpujs-native`** (Metal / Vulkan / DX12), enabling automated **Headless Golden Image** pixel regression tests!
+- **Solution**: Extract the entire platform-agnostic rendering core into the standalone [**Mojing (`《墨经》`)**](https://github.com/mojing-org/mojing) Rust workspace (`mojing`, `mojing-core`, `mojing-native`, named after the 4th-century BCE Mohist classic that recorded humanity's earliest treatise on pinhole optics, shadows, and mirror reflection). `gpujs` consumes `mojing` directly from `crates.io`, compiles it to **WASM SIMD128** (`crates/gpujs-wasm`), and wraps it with a familiar Three.js-style **0-dependency TypeScript SDK** (`packages/gpujs`).
+- **Bonus**: The exact same Rust code powers **`mojing-native`** (Metal / Vulkan / DX12), enabling automated **Headless Golden Image** pixel regression tests!
 
 ### Decision 2: Two-Tier Zero-Overhead JS ↔ WASM Bridge
 ```text
@@ -33,17 +33,17 @@ Every seemingly unusual design choice in `gpujs` exists to solve a concrete, mea
 Why did `gpujs` stay rock-solid even as shaders, shadows, Bloom, picking, and custom WGSL piled up?
 1. **Hard Technical Budgets**: Every release enforces strict non-negotiable engineering targets — Right-Handed Y-Up, Reverse-Z `[1, 0]`, `< 500 KB` gzip WASM budget, `< 60 KB` gzip WebGL2 lazy chunk budget, zero runtime npm dependencies, and compile-time 16-byte GPU struct layout assertions.
 2. **Design-First Architecture**: Every subsystem begins with explicit API contracts, binary wire protocols, and memory layouts before implementation, ensuring modules fit together cleanly without patchwork refactors.
-3. **Pixel-Level Golden Images**: Headless `gpujs-native` renders deterministic reference scenes (PBR, Reverse-Z, PCF shadows, Bloom/AgX, GPU culling, Custom WGSL) and diffs pixels automatically so rendering regressions are caught immediately.
+3. **Pixel-Level Golden Images**: Headless `mojing-native` renders deterministic reference scenes (PBR, Reverse-Z, PCF shadows, Bloom/AgX, GPU culling, Custom WGSL) and diffs pixels automatically so rendering regressions are caught immediately.
 
 ### Decision 4: Ruthless WASM Size Engineering (`328.3 KB` Brotli)
 A common fear with Rust/WASM is *"won't the download be 5 MB?"* `gpujs` stays at **`418.7 KB` gzip-9 / `328.3 KB` Brotli-11** (including glTF, HDR, PNG/JPEG/WebP, PBR, IBL, Shadows, Bloom, BVH, Picking, and Custom WGSL!) by combining:
 - Cargo release tuning (`lto = true`, `opt-level = "z"`, `codegen-units = 1`, `panic = "abort"`)
-- Build-time WGSL comment/whitespace minifier (`crates/gpujs-core/build.rs`)
+- Build-time WGSL comment/whitespace minifier (`crates/mojing-core/build.rs`)
 - Binaryen `wasm-opt -Oz --enable-simd --strip-debug --converge`
 - Automated CI enforcement (`npm run check:budgets`)
 
 ### Decision 5: Physically Isolated Lazy WebGL2 Backend for Mobile
-- **Problem**: Many Android/HarmonyOS browsers and mobile WebViews either lack `navigator.gpu` or return `null` from `requestAdapter()`. Compiling `wgpu`'s GLES backend into Rust would bloat `.wasm` and pollute `gpujs-core` with OpenGL constraints.
+- **Problem**: Many Android/HarmonyOS browsers and mobile WebViews either lack `navigator.gpu` or return `null` from `requestAdapter()`. Compiling `wgpu`'s GLES backend into Rust would bloat `.wasm` and pollute `mojing-core` with OpenGL constraints.
 - **Solution**: Run a tiny **pre-WASM WebGPU probe** before downloading `.wasm`:
   - **WebGPU browser**: Downloads `0 KB` of WebGL2 code; runs full Rust/WASM WebGPU.
   - **Non-WebGPU mobile browser**: **Skips downloading the ~1 MB `.wasm` completely** and dynamically imports a **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 compatibility chunk (`packages/gpujs/src/backends/webgl2/`) that decodes the **exact same Binary Command Buffer**!
@@ -112,4 +112,4 @@ You now understand the complete mental model behind modern 3D graphics **and** t
 - Build your first scene in 5 minutes: **[Quick Start](/guide/quick-start)**
 - Explore the deep architecture & specs: **[Engine Architecture](/reference/architecture)** · **[WebGL2 Compatibility & Mobile](/concepts/webgl2-compatibility)** · **[API Reference](/reference/api)**
 - Play with live 100k GPU culling, picking, and custom WGSL in your browser: **[Live Playground](https://gpujs.org/playground/?demo=pbr)**
-- Want to contribute? Read **[CONTRIBUTING.md](https://github.com/gpujs-org/gpujs/blob/main/CONTRIBUTING.md)**!
+- Want to contribute? Read **[CONTRIBUTING.md](https://github.com/mojing-org/gpujs/blob/main/CONTRIBUTING.md)**!

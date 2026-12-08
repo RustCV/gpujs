@@ -9,10 +9,10 @@
 - 透视投影后的深度分布与 `1 / z` 成正比：**几乎所有远距离物体都挤在 `[0.99, 1.0]` 之间**。
 - 而 IEEE 754 `f32` 浮点数的尾数精度恰好在 **`1.0` 附近最粗糙**，在 **`0.0` 附近指数级密集**！两个非线性叠加导致远距离大场景（CAD、数字孪生、户外地形）必然出现严重的 Z-Fighting 闪烁。
 
-**Reverse-Z 的绝妙反转**（见 `crates/gpujs-core/src/math/mod.rs`）：
+**Reverse-Z 的绝妙反转**（见 `crates/mojing-core/src/math/mod.rs`）：
 - 将近平面映射到 `1.0`，远平面映射到 `0.0`（支持 `far = f32::INFINITY` 无限远平面！）。
 - `1 / z` 的远距离压缩效应，恰好落在了 `f32` 接近 `0.0` 的超高指数精度区——**两者互相抵消，全深度范围精度近乎均匀！**
-- 配套渲染状态改变（见 `crates/gpujs-core/src/renderer/mod.rs`）：
+- 配套渲染状态改变（见 `crates/mojing-core/src/renderer/mod.rs`）：
   1. 深度缓冲格式：`wgpu::TextureFormat::Depth32Float`（绝不用 `Depth24Plus` 整型，整数没有接近 0 的指数精度优势）。
   2. 深度比较函数：`CompareFunction::GreaterEqual`（离相机越近，深度值越**大**）。
   3. 每帧清屏深度值：`LoadOp::Clear(0.0)`（最远背景深度为 `0.0`）。
@@ -42,7 +42,7 @@ WGSL 对 `uniform` 缓冲区的 `std140` 对齐要求极严：
 - `vec3<f32>` 对齐是 **16 字节**（不是 12 字节）。
 - `array<T, N>` 在 `uniform` 中元素步长必须是 **16 字节的倍数**（这就是为何在测试中 `encase` 立刻拦下了把 `[f32; 4]` 视为 4 个 stride=4 元素的数组！）。
 
-**`gpujs` 采用的生产级零开销解法**（见 `crates/gpujs-core/src/renderer/mod.rs`）：
+**`gpujs` 采用的生产级零开销解法**（见 `crates/mojing-core/src/renderer/mod.rs`）：
 - 所有 GPU 结构体统一采用 16 字节天然对齐类型（`[[f32; 4]; 4]`、`[f32; 4]`、`[u32; 4]`），杜绝任何 `vec3`。
 - 配合 `#[repr(C)]` + `bytemuck::Pod` + Rust 2024 编译期 `const _: () = { assert!(size_of::<...>() == ...); assert!(offset_of!(...) == ...); };`：
   - **0 堆内存分配**：每帧直接 `bytemuck::bytes_of(&frame_uniform)` 零拷贝写入 GPU；

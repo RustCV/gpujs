@@ -16,7 +16,7 @@
 
 ## 2. CPU 轨道：Flat SAH BVH 与懒构建缓存
 
-在 [bvh.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/math/bvh.rs) 与 [raycast.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/scene/raycast.rs) 中：
+在 [bvh.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/math/bvh.rs) 与 [raycast.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/scene/raycast.rs) 中：
 
 1. **缓存友好的 32 字节扁平节点 (`BvhNode`)**：
    - 不使用指针树（`Box<Node>`），所有节点连续排布在 `Vec<BvhNode>` 中，每个节点仅占 32 字节（`min: [f32; 3]`, `left_or_first: u32`, `max: [f32; 3]`, `tri_count: u32`），一条缓存行即可容纳 2 个节点。
@@ -29,7 +29,7 @@
 
 ## 3. GPU 轨道：`Rgba32Uint` 深度位打包与零冲突异步读回
 
-在 [picking.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/picking.wgsl) 与 [picking.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/picking.rs) 中，我们解决了一个 WebGPU 规范中非常隐蔽的跨端陷阱：
+在 [picking.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/picking.wgsl) 与 [picking.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/picking.rs) 中，我们解决了一个 WebGPU 规范中非常隐蔽的跨端陷阱：
 
 1. **绕过 Chrome Dawn 对 `Depth32Float` 拷贝的限制**：
    - WebGPU 核心规范禁止直接对 `Depth32Float` 纹理执行 `copy_texture_to_buffer`。
@@ -43,11 +43,11 @@
    - WebGPU 要求 `bytes_per_row` 必须对齐到 `256` 字节（`wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`）。单像素 `1×1` 与矩形框选 `w×h` 均由 `aligned_bytes_per_row(w * 16)` 统一计算，读回后按 `HashSet<(u32, u32)>` 去重并过滤背景 `(0, 0)`。
 3. **无 Borrow 冲突的 WASM 异步读回**：
    - 在 `wasm-bindgen` 中，如果 `pub async fn pick_async(&mut self, ...)` 跨越 `await` 持有 `&mut self`，同时 `requestAnimationFrame` 调用 `wasm.render()` 就会触发致命的 `recursive use of an object detected`！
-   - 我们在 [crates/gpujs-wasm/src/lib.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-wasm/src/lib.rs) 中将 `pick_async` / `pick_rect_async` 设计为**同步返回 `js_sys::Promise`**：先同步编码并提交 Picking Pass，立即释放 `&mut self`，仅把拥有所有权的 `staging: wgpu::Buffer` move 进 `wasm_bindgen_futures::future_to_promise(...)` 完成异步 `map_async`，彻底根除并发借用崩溃。
+   - 我们在 [crates/gpujs-wasm/src/lib.rs](https://github.com/mojing-org/gpujs/blob/main/crates/gpujs-wasm/src/lib.rs) 中将 `pick_async` / `pick_rect_async` 设计为**同步返回 `js_sys::Promise`**：先同步编码并提交 Picking Pass，立即释放 `&mut self`，仅把拥有所有权的 `staging: wgpu::Buffer` move 进 `wasm_bindgen_futures::future_to_promise(...)` 完成异步 `map_async`，彻底根除并发借用崩溃。
 
 ## 4. 双模式 `CustomShaderMaterial` 与非破坏性 WGSL 编译保护
 
-在 [custom_material.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/resource/custom_material.rs) 中，开发者可按需在两种模式之间自由选择：
+在 [custom_material.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/resource/custom_material.rs) 中，开发者可按需在两种模式之间自由选择：
 
 1. **Raw WGSL 模式 (`mode: 'raw'`)**：
    - 引擎自动注入内置 `FrameUniforms` (`@group(0)`)、`ObjectUniforms` + `visible_indices` (`@group(1)`) 与 `array<vec4<f32>, 16>` 的 `custom` 动态 Uniform 块 (`@group(2)`)。
@@ -63,7 +63,7 @@
 
 ## 5. 零依赖阻尼 `OrbitControls`
 
-[orbit-controls.ts](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/src/controls/orbit-controls.ts) 采用纯 TypeScript 球面坐标（`radius`, `theta`, `phi`）实现：
+[orbit-controls.ts](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/src/controls/orbit-controls.ts) 采用纯 TypeScript 球面坐标（`radius`, `theta`, `phi`）实现：
 
 - 左键旋转（极角钳制在 `[0.01, π - 0.01]` 杜绝万向锁）、右键/Shift+左键屏幕空间平移、滚轮对数平滑缩放、双指触摸缩放/平移。
 - 指数衰减阻尼（`1 - exp(-dampingFactor * 60 * dt)`）确保在 60Hz / 120Hz / 144Hz 显示器上手感一致。

@@ -98,9 +98,9 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 ```
 
 - **Where this lives in the repo**:
-  - Compute culling shader: `crates/gpujs-core/src/shader/cull.wgsl`
+  - Compute culling shader: `crates/mojing-core/src/shader/cull.wgsl`
   - Zero-copy `InstancedPool` TS view rebinding: `packages/gpujs/src/scene/instanced-pool.ts`
-  - Dirty range coalescing in Rust: `crates/gpujs-core/src/scene/instanced_pool.rs`
+  - Dirty range coalescing in Rust: `crates/mojing-core/src/scene/instanced_pool.rs`
 
 ## Key Terms Glossary
 

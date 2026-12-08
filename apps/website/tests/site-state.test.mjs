@@ -229,4 +229,17 @@ test('website briefing cards use locale-aware data-docs-path links and footer av
     false,
     'Public website footer should link to user-facing Architecture docs rather than internal "ADR" jargon',
   );
+  assert.equal(
+    indexHtml.includes('github.com/gpujs-org/gpujs'),
+    false,
+    'Website HTML must point GitHub links to mojing-org/gpujs',
+  );
+  assert.ok(
+    indexHtml.includes('https://github.com/mojing-org/gpujs'),
+    'Website HTML must link to https://github.com/mojing-org/gpujs',
+  );
+  assert.ok(
+    SITE_MESSAGES.en.archStage2.includes('Mojing') && SITE_MESSAGES.zh.archStage2.includes('Mojing'),
+    'Website architecture layer 2 must highlight the Mojing Rust core in both EN and ZH',
+  );
 });

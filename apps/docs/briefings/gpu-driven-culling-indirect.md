@@ -1,7 +1,7 @@
 # GPU-Driven Rendering, Compute Frustum Culling & Zero-Copy WASM Bridge
 
 > **Topic**: 100k+ GPU-driven instancing, Compute frustum culling, and zero-copy WASM linear memory
-> **Core Source**: [instanced_pool.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/scene/instanced_pool.rs), [cull_instances.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/compute/cull_instances.wgsl), [culling.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/culling.rs), [instanced-pool.ts](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/src/scene/instanced-pool.ts)
+> **Core Source**: [instanced_pool.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/scene/instanced_pool.rs), [cull_instances.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/compute/cull_instances.wgsl), [culling.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/culling.rs), [instanced-pool.ts](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/src/scene/instanced-pool.ts)
 
 ## 1. Why Traditional `InstancedMesh` Hits a Wall at 100k Dynamic Objects
 
@@ -13,7 +13,7 @@ Even with traditional WebGL/WebGPU `InstancedMesh` batching, 100,000 moving obje
 
 ## 2. How `gpujs` Flips the Pipeline (1 Indirect Draw Call for 100k Cubes)
 
-In [cull_instances.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/compute/cull_instances.wgsl) and [culling.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/culling.rs), visibility and draw submission move completely onto the GPU:
+In [cull_instances.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/compute/cull_instances.wgsl) and [culling.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/culling.rs), visibility and draw submission move completely onto the GPU:
 
 1. **Compact 48-byte TRS uploads (25% less bus bandwidth, zero CPU matrix math)**:
    - JavaScript writes only 12 floats (`pos + quat + scale` = `48 bytes`, three naturally 16-byte-aligned `vec4` values) without multiplying any `4×4` matrix on the CPU.
@@ -31,7 +31,7 @@ One of the trickiest runtime failure modes in Rust + WASM browser engines involv
 
 - `@gpujs-org/core` accesses `WebAssembly.Memory` directly via `new Float32Array(wasmMemory.buffer, ptr, len)`, letting JavaScript write straight into Rust's `Vec<f32>` backing allocation (**zero copies, zero GC churn**).
 - **The hidden hazard**: Whenever Rust grows the WASM heap (for example, `pool.reserve(200_000)` triggering `WebAssembly.Memory.grow()`), the previous `ArrayBuffer` becomes **detached (`byteLength === 0`)** and any stale cached `Float32Array` immediately throws a `TypeError`.
-- **`gpujs` safeguard** (see [webgpu-renderer.ts](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/src/renderer/webgpu-renderer.ts)): Before every `writeTransforms` / `writeColors` callback, the bridge verifies `cached.buffer === wasmMemory.buffer && cached.buffer.byteLength > 0 && cached.byteOffset === ptr` and seamlessly rebinds the view if memory grew or reallocated.
+- **`gpujs` safeguard** (see [webgpu-renderer.ts](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/src/renderer/webgpu-renderer.ts)): Before every `writeTransforms` / `writeColors` callback, the bridge verifies `cached.buffer === wasmMemory.buffer && cached.buffer.byteLength > 0 && cached.byteOffset === ptr` and seamlessly rebinds the view if memory grew or reallocated.
 
 ## 4. Non-Blocking Ping-Pong GPU Telemetry Readback
 

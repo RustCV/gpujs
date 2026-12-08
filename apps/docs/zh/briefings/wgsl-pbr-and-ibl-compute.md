@@ -1,7 +1,7 @@
 # Cook-Torrance PBR、Compute HDR IBL 与 WebGPU 纹理格式实战
 
 > **主题模块**：Cook-Torrance PBR、glTF 2.0 原生加载与 Compute HDR IBL
-> **核心代码**：`crates/gpujs-core/src/shaders/common/brdf.wgsl`、`pbr.wgsl`、`renderer/ibl.rs`、`resource/texture.rs`
+> **核心代码**：`crates/mojing-core/src/shaders/common/brdf.wgsl`、`pbr.wgsl`、`renderer/ibl.rs`、`resource/texture.rs`
 
 ## 1. Cook-Torrance 微表面 PBR 的三个本质项（读懂 `brdf.wgsl`）
 

@@ -10,7 +10,7 @@ import { WebGPURenderer, Scene, PerspectiveCamera, ... } from '@gpujs-org/core';
 
 ### `WebGPURenderer`
 
-High-performance WebGPU renderer backed by the Rust/WASM `gpujs-core` engine.
+High-performance WebGPU renderer backed by the Rust/WASM `mojing-core` engine.
 
 | Static / Property / Method | Signature | Description |
 | --- | --- | --- |

@@ -98,9 +98,9 @@ pool.markDirtyRange(0, 100_000, DirtyMask.TRANSFORMS);
 ```
 
 - **对应源码位置**：
-  - GPU 视锥剔除计算着色器：`crates/gpujs-core/src/shader/cull.wgsl`
+  - GPU 视锥剔除计算着色器：`crates/mojing-core/src/shader/cull.wgsl`
   - TS 零拷贝视图安全重绑定：`packages/gpujs/src/scene/instanced-pool.ts`
-  - Rust 脏区间合并与扩容：`crates/gpujs-core/src/scene/instanced_pool.rs`
+  - Rust 脏区间合并与扩容：`crates/mojing-core/src/scene/instanced_pool.rs`
 
 ## 本节速查词汇表
 

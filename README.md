@@ -6,15 +6,16 @@
 
 **A Modern GPU-Driven 3D Rendering Engine Powered by Rust, `wgpu`, and WebGPU**
 
-[![CI](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/gpujs-org/gpujs/actions/workflows/ci.yml)
+[![CI](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml/badge.svg)](https://github.com/mojing-org/gpujs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@gpujs-org/core.svg)](https://www.npmjs.com/package/@gpujs-org/core)
+[![Rust Core: mojing](https://img.shields.io/crates/v/mojing.svg?label=mojing%20core)](https://crates.io/crates/mojing)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](./LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20wgpu-orange.svg)](https://wgpu.rs/)
 [![WebGPU](https://img.shields.io/badge/WebGPU-WASM%20418.7%20KB%20gzip%20%7C%20328.3%20KB%20br-brightgreen.svg)](#footprint--packaging)
 [![WebGL2 Fallback](https://img.shields.io/badge/WebGL2%20Fallback-28.2%20KB%20gzip%20Lazy-7c3aed.svg)](#browser-support--isolated-webgl2-fallback)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Zero%20Runtime%20Deps-3178c6.svg)](#installation)
 
-**English** | [简体中文](./README.zh-CN.md) | [Website (`gpujs.org`)](https://gpujs.org) | [Developer Docs](https://gpujs.org/docs/) | [Live Playground](https://gpujs.org/playground/)
+**English** | [简体中文](./README.zh-CN.md) | [Rust Core (`mojing`)](https://github.com/mojing-org/mojing) | [Website (`gpujs.org`)](https://gpujs.org) | [Developer Docs](https://gpujs.org/docs/) | [Live Playground](https://gpujs.org/playground/)
 
 </div>
 
@@ -28,9 +29,9 @@
 
 ## Overview
 
-**gpujs** is a next-generation, general-purpose 3D rendering engine combining a familiar Three.js-style TypeScript API (`Scene`, `Camera`, `Mesh`, `Material`, `OrbitControls`) with a modern **GPU-Driven Rust/WebGPU core**.
+**gpujs** is a next-generation, general-purpose 3D rendering engine combining a familiar Three.js-style TypeScript API (`Scene`, `Camera`, `Mesh`, `Material`, `OrbitControls`) with the standalone [**Mojing (`《墨经》`)**](https://github.com/mojing-org/mojing) **GPU-Driven Rust + `wgpu` core** ([`crates.io/crates/mojing`](https://crates.io/crates/mojing)).
 
-Instead of carrying legacy WebGL state-machine abstractions, `gpujs` compiles a single `wgpu` engine to both **Browser WebGPU (WASM)** and **Native Desktop (Metal / Vulkan / DX12)**, featuring Reverse-Z depth precision, Compute Shader frustum culling with indirect drawing, zero-copy WASM linear-memory instancing, a declarative HDR Render Graph, dual-track CPU/GPU picking, and dual-mode custom WGSL shaders.
+Named after the 4th-century BCE Mohist classic ***Mojing*** (*Mozi*, *Jing Xia*)—humanity's earliest systematic treatise on geometric optics (pinhole projection, umbra/penumbra shadows, and planar/curved mirror reflection)—the `Mojing` core powers both **Native Desktop (Metal / Vulkan / DX12)** via `mojing-org/mojing` and **Browser WebGPU (WASM)** via `gpujs`, featuring Reverse-Z depth precision, Compute Shader frustum culling with indirect drawing, zero-copy WASM linear-memory instancing, a declarative HDR Render Graph, dual-track CPU/GPU picking, and dual-mode custom WGSL shaders.
 
 ---
 
@@ -307,7 +308,7 @@ TypeScript SDK (packages/gpujs — 0 runtime deps)
  └── InstancedPool (Float32Array views)       ──► Zero-Copy WebAssembly.Memory Linear Views
                                                        │
                                                        ▼
-Rust Core Engine (crates/gpujs-core — wgpu + glam + SlotMap)
+Mojing Rust Core (crates.io/crates/mojing — wgpu + glam + SlotMap)
  ├── Scene Graph (Flat topology + Lazy SAH BVH cache)
  ├── Asset Pipeline (glTF 2.0, Radiance HDR, PNG/JPEG/WebP, Compute IBL & Mipmaps)
  └── Declarative Render Graph:
@@ -324,18 +325,18 @@ Rust Core Engine (crates/gpujs-core — wgpu + glam + SlotMap)
 ```text
 gpujs/
 ├── crates/
-│   ├── gpujs-core/        # Platform-agnostic Rust/wgpu rendering engine & WGSL shaders
-│   ├── gpujs-wasm/        # wasm-bindgen WebGPU bridge (target: wasm32-unknown-unknown)
-│   └── gpujs-native/      # Native Metal/Vulkan/DX12 runner & headless Golden Image tests
+│   └── gpujs-wasm/        # wasm-bindgen WebGPU bridge consuming `mojing` from crates.io
 ├── packages/
-│   └── gpujs/             # Zero-dependency TypeScript SDK & bundled WASM artifacts
+│   └── gpujs/             # Zero-dependency TypeScript SDK (@gpujs-org/core) & lazy WebGL2 fallback
 ├── apps/
-│   └── playground/        # Interactive 6-demo WebGPU Playground (English / Chinese UI)
+│   ├── playground/        # Interactive 6-demo WebGPU Playground (English / Chinese UI)
+│   ├── website/           # Landing page (https://gpujs.org/)
+│   └── docs/              # Bilingual VitePress developer documentation
 ├── docs/
 │   ├── architecture-adr.md
 │   ├── strategy-and-roadmap.md
 │   ├── assets/            # Verified Playground screenshots
-│   └── briefings/         # 6 deep-dive technical notes on WebGPU, PBR, Culling, Picking & WASM
+│   └── briefings/         # Historical milestone technical notes
 └── scripts/
     └── build-wasm.mjs     # wasm-pack + wasm-opt -Oz builder with gzip size budget check
 ```
@@ -368,14 +369,15 @@ npm run build:playground
 # 3. Launch the interactive WebGPU Playground (6 demos, EN/中文 UI)
 npm run dev
 
-# 4. Run the Native desktop demo (Metal / Vulkan / DX12)
-cargo run -p gpujs-native
+# 4. Run the Native desktop demo (Metal / Vulkan / DX12) in the standalone Mojing repo
+#    https://github.com/mojing-org/mojing
+#    cargo run -p mojing-native --example desktop_demo
 ```
 
 ### Test Suite & CI Quality Gates
 
 ```bash
-# 1. Rust core unit tests (52 tests) + Headless Native GPU & Golden Image tests
+# 1. WASM bridge Rust unit tests (resolving `mojing` directly from crates.io)
 cargo test --workspace --lib
 
 # 2. TypeScript strict type checking & ALL JS/tooling test suites (SDK, Playground, Website, Docs, CI/Budgets)
@@ -389,7 +391,7 @@ npm run check:budgets
 npm run publish:check
 ```
 
-> To update headless Golden Image reference baselines after intentional visual changes, run `UPDATE_GOLDEN=1 cargo test -p gpujs-native`.
+> Native Rust core unit tests (52 tests) and all 7 Headless Golden Image regression suites live in [`mojing-org/mojing`](https://github.com/mojing-org/mojing) (`cargo test --workspace`).
 
 ---
 

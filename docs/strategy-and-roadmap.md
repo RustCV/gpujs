@@ -13,7 +13,7 @@
 **`gpujs` 是面向开源社区的下一代通用现代 3D 渲染引擎**：
 - **开发者体验**：心智模型对齐 Three.js（保留 `Scene / Camera / Mesh / Material` 等直观概念），但采用现代异步、Handle 与批处理/Compute 范式重构，零历史包袱。
 - **性能代差**：内核彻底转向 **GPU-Driven Rendering**（Compute Shader 视锥剔除 + `draw_indexed_indirect` + StorageBuffer 零拷贝实例化），在海量动态物体、通用 GPU 计算、点云/3DGS 等现代场景下对 Three.js 形成降维打击。
-- **双端同构**：基于 Rust `wgpu`，一套内核同时编译为 **浏览器 WebGPU + WASM**（前端生态优先）和 **Native（macOS Metal / Vulkan / DX12，用于极速开发调试、离屏视觉回归测试及原生复用）**。
+- **双仓双品牌协同（宪法 v1.3，ADR-012，`mojing-org`）**：底层纯 Rust + `wgpu` 3D 渲染内核独立为 **`mojing-org/mojing`** 仓库与 **`Mojing`（《墨经》）** 品牌（`mojing` 顶层伞包 + `mojing-core` + `mojing-native`，自 `v0.1.0` 独立演进），正式发布至 `crates.io` 服务桌面原生（macOS Metal / Vulkan / DX12）与 Rust 生态；Web 端位于 **`mojing-org/gpujs`** 仓库，继续沿用 **`@gpujs-org/core`** npm 包，通过 `crates/gpujs-wasm` 直接依赖 `crates.io` 上的 `mojing` 版本并配套隔离式懒加载 WebGL2 兼容后端。
 - **全端可达（独立 WebGL2 兼容通道，宪法 v1.2）**：在保持 Rust + `wgpu` 主内核 100% 纯粹零包袱的前提下，TypeScript SDK 提供一套物理独立、零依赖、动态懒加载的 **纯 TS WebGL2 兼容后端（`< 60 KB` gzip）**；仅当移动端或旧浏览器无可用 WebGPU 适配器时跳过 WASM 按需启用，确保开箱全端可渲染（详见 ADR-011）。
 
 ### 2. 团队画像与执行模式（个性化定制）
@@ -67,6 +67,6 @@
 1. **WGSL 对齐红线**：所有 Uniform/Storage 结构体强制由 `encase::ShaderType` 或严格 16 字节对齐（`#[repr(C)]` + 静态断言）生成，禁止手算 `vec3` padding。
 2. **WASM 内存视图失效红线**：WASM 线性内存扩容（`memory.grow`）会使 JS 侧持有的 `Float32Array` 视图 detached，TS 侧 `InstancedPool` 必须封装安全访问器，在 buffer detached 时自动重绑定。
 3. **包体积红线**：`Cargo.toml` 从 Day 1 开启 `lto = true`、`opt-level = "z"`、`codegen-units = 1` + `wasm-opt -Oz`，严格盯死核心 `.wasm` gzip 体积 `< 500KB`。
-4. **画质防回归红线**：利用 `gpujs-native` 的无头离屏渲染（Headless Rendering）建立 **Golden Image 截图回归测试**，每次修改 Shader 或 Render Graph 自动校验像素误差（PSNR/SSIM）。
+4. **画质防回归红线**：利用 `mojing-native` 的无头离屏渲染（Headless Rendering）建立 **Golden Image 截图回归测试**，每次修改 Shader 或 Render Graph 自动校验像素误差（PSNR/SSIM）。
 5. **macOS 高效调试闭环**：日常开发在 Native Metal 后端运行（1~2 秒编译），遇到黑屏或渲染异常直接使用 **Xcode Metal Frame Capture** 抓帧检查 Buffer 字节与着色器输出。
 6. **严格 TDD 测试驱动红线**：后续每个功能任务开工前必须先编写完备的测试用例（Red），再实现代码直至 100% 用例通过（Green），严禁跳过或弱化失败测试。

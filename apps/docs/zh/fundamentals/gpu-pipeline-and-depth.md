@@ -19,7 +19,7 @@
 2. **索引缓冲（Index Buffer，`Uint32Array`）**：相邻三角形共享顶点时，不必重复存多份顶点数据，只需存 3 个整数下标（例如 `[0, 1, 2,  0, 2, 3]`），大幅节省显存与顶点着色计算。
 
 ```text
-  gpujs 统一 48 字节交错顶点布局（packages/gpujs + crates/gpujs-core）
+  gpujs 统一 48 字节交错顶点布局（packages/gpujs + crates/mojing-core）
   ┌──────────────────┬──────────────────┬──────────────┬──────────────────────┐
   │ position (12 B)  │  normal (12 B)   │   uv (8 B)   │    tangent (16 B)    │
   │   f32 × 3        │     f32 × 3      │   f32 × 2    │       f32 × 4        │
@@ -86,7 +86,7 @@
 浮点数在 `0.0` 附近的指数级高密度，刚好与透视投影 `1 / z` 在远处的压缩完美抵消！配合 32 位浮点深度 `Depth32Float`，`gpujs` 默认的 `PerspectiveCamera(50, aspect, 0.05, 50_000)` 拥有 **100 万倍景深比**，大场景数字孪生依然稳如磐石。
 
 ::: warning 为什么 WebGL2 没法直接照搬 Reverse-Z？
-传统 WebGL2 默认裁剪空间深度是 OpenGL 的 `[-1, 1]`，`0.0` 卡在中间而不是远平面。因此 `gpujs` 在内核设计上始终保持 `gpujs-core` 纯净的 WebGPU Reverse-Z `[1, 0]` 管线，仅把 OpenGL `[-1, 1]` 投影矩阵完全隔离在独立兼容层 `packages/gpujs/src/backends/webgl2/math.ts` 中。
+传统 WebGL2 默认裁剪空间深度是 OpenGL 的 `[-1, 1]`，`0.0` 卡在中间而不是远平面。因此 `gpujs` 在内核设计上始终保持 `mojing-core` 纯净的 WebGPU Reverse-Z `[1, 0]` 管线，仅把 OpenGL `[-1, 1]` 投影矩阵完全隔离在独立兼容层 `packages/gpujs/src/backends/webgl2/math.ts` 中。
 :::
 
 ## 4. 最小示例与仓库源码落点
@@ -108,8 +108,8 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 ```
 
 - **对应源码位置**：
-  - 48 字节交错几何构造器：`packages/gpujs/src/geometry/index.ts` 与 `crates/gpujs-core/src/geometry/mod.rs`
-  - Reverse-Z 投影矩阵：`crates/gpujs-core/src/math/mod.rs`
+  - 48 字节交错几何构造器：`packages/gpujs/src/geometry/index.ts` 与 `crates/mojing-core/src/geometry/mod.rs`
+  - Reverse-Z 投影矩阵：`crates/mojing-core/src/math/mod.rs`
   - 隔离的 WebGL2 `[-1, 1]` 投影：`packages/gpujs/src/backends/webgl2/math.ts`
 
 ## 本节速查词汇表

@@ -1,6 +1,10 @@
 # 引擎简介与定位
 
-**gpujs**（npm 包名 `@gpujs-org/core`）是一款面向 WebGPU 与桌面原生双端同构设计的现代 3D 渲染引擎。引擎底层由 **Rust + wgpu** 构建，通过紧凑的二进制命令流与 WASM 线性内存零拷贝桥接向上层提供**零外部运行时依赖**的 TypeScript SDK。
+**gpujs**（npm 包名 `@gpujs-org/core`）是一款面向 WebGPU 与桌面原生双端同构设计的现代 3D 渲染引擎。引擎底层由独立开源的 [**Mojing（《墨经》）**](https://github.com/mojing-org/mojing) **Rust + wgpu** 内核（[`crates.io/crates/mojing`](https://crates.io/crates/mojing)）驱动，通过紧凑的二进制命令流与 WASM 线性内存零拷贝桥接向上层提供**零外部运行时依赖**的 TypeScript SDK。
+
+## 底层内核：Mojing（《墨经》）
+
+`gpujs` 的核心渲染引擎作为独立的纯 Rust 3D 渲染库托管于 [`mojing-org/mojing`](https://github.com/mojing-org/mojing)，取名自公元前 4 世纪战国时期的 **《墨经·经下》**——人类历史上最早系统记载“光沿直线传播、小孔成像、本影与半影、平面镜与球面镜反射”的光学几何典籍。两千多年前的光学洞见与今日现代 GPU 渲染管线形成跨越时空的呼应：小孔透视与 Reverse-Z 深度、软阴影 PCF、Cook-Torrance PBR 镜面反射与 SAH BVH 光线求交。Rust 开发者可直接通过 `cargo add mojing` 在桌面原生或无头环境使用，Web 开发者则通过 `@gpujs-org/core` 零门槛驾驭同一套核心。
 
 ## 为什么选择 gpujs？
 

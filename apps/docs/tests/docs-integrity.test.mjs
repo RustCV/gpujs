@@ -239,27 +239,69 @@ test('100% EN/ZH file-tree parity, zero cross-locale links, zero broken GitHub b
       }
     }
 
-    // 6. Every GitHub blob/main/ link must point to a real existing file in the repo
-    for (const m of text.matchAll(/https:\/\/github\.com\/gpujs-org\/gpujs\/blob\/main\/([^\s)"'<>]*)/g)) {
+    // 6. Zero stale gpujs-org/gpujs or crates/gpujs-core / crates/gpujs-native links;
+    //    verify every mojing-org/gpujs blob link exists locally and every mojing-org/mojing
+    //    blob link is valid (and exists in sibling ../mojing when checked out locally).
+    assert.equal(
+      text.includes('github.com/gpujs-org/gpujs'),
+      false,
+      `Stale GitHub org URL "github.com/gpujs-org/gpujs" in ${rel} (update to mojing-org/gpujs or mojing-org/mojing)`,
+    );
+    assert.equal(
+      /crates\/gpujs-(?:core|native)/.test(text),
+      false,
+      `Stale local crate path "crates/gpujs-core|native" in ${rel} (update to crates/mojing-core|native)`,
+    );
+
+    for (const m of text.matchAll(/https:\/\/github\.com\/mojing-org\/gpujs\/blob\/main\/([^\s)"'<>]*)/g)) {
       const target = m[1].split('#')[0];
       assert.ok(
         target.length > 0 && fs.existsSync(path.join(repoRoot, target)),
-        `Broken or truncated GitHub blob link in ${rel}: ${m[0]}`,
+        `Broken or truncated mojing-org/gpujs blob link in ${rel}: ${m[0]}`,
       );
     }
+
+    const siblingMojingRoot = path.resolve(repoRoot, '..', 'mojing');
+    const hasSiblingMojing = fs.existsSync(path.join(siblingMojingRoot, 'crates/mojing-core/Cargo.toml'));
+    for (const m of text.matchAll(/https:\/\/github\.com\/mojing-org\/mojing\/blob\/main\/([^\s)"'<>]*)/g)) {
+      const target = m[1].split('#')[0];
+      assert.ok(
+        target.length > 0,
+        `Truncated mojing-org/mojing blob link in ${rel}: ${m[0]}`,
+      );
+      if (hasSiblingMojing) {
+        assert.ok(
+          fs.existsSync(path.join(siblingMojingRoot, target)),
+          `Broken mojing-org/mojing blob link in ${rel}: ${m[0]} (not found in ../mojing/${target})`,
+        );
+      }
+    }
+  }
+
+  // 7. Bilingual Mojing (《墨经》) core origin story is documented in EN & ZH key pages
+  for (const enPage of ['guide/introduction.md', 'reference/architecture.md', 'fundamentals/how-gpujs-was-built.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, enPage), 'utf8');
+    assert.ok(content.includes('Mojing'), `${enPage} must introduce the Mojing Rust core`);
+  }
+  for (const zhPage of ['zh/guide/introduction.md', 'zh/reference/architecture.md', 'zh/fundamentals/how-gpujs-was-built.md']) {
+    const content = fs.readFileSync(path.join(docsRoot, zhPage), 'utf8');
+    assert.ok(content.includes('墨经') && content.includes('Mojing'), `${zhPage} must introduce the Mojing (《墨经》) Rust core`);
   }
 });
 
-test('documentation uses @gpujs-org/core package name and gpujs-org GitHub links consistently', () => {
+test('documentation uses @gpujs-org/core package name and mojing-org GitHub links consistently', () => {
   const checkFiles = [
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, p)),
     ...REQUIRED_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, p)),
+    ...BRIEFING_PAGES.map((p) => path.join(docsRoot, 'zh', p)),
   ];
   for (const f of checkFiles) {
     if (!fs.existsSync(f)) continue;
     const text = fs.readFileSync(f, 'utf8');
     assert.equal(text.includes("from 'gpujs'"), false, `Stale import "from 'gpujs'" in ${f}`);
     assert.equal(text.includes('RustCV/gpujs'), false, `Stale RustCV/gpujs link in ${f}`);
+    assert.equal(text.includes('github.com/gpujs-org/gpujs'), false, `Stale gpujs-org/gpujs link in ${f}`);
   }
 });
 

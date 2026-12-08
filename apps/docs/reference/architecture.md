@@ -1,6 +1,6 @@
 # Engine Architecture
 
-`gpujs` is engineered as a **two-tier WebGPU engine**: an ergonomic, zero-dependency TypeScript SDK on the main thread backed by a shared **Rust + `wgpu`** rendering core that targets both **WebAssembly (WebGPU)** and **Native (Vulkan / Metal / DX12)** from a single codebase.
+`gpujs` is engineered as a **two-tier WebGPU engine** split cleanly across two repositories under **`mojing-org`**: an ergonomic, zero-dependency TypeScript SDK ([`mojing-org/gpujs`](https://github.com/mojing-org/gpujs)) backed by the standalone [**Mojing (`《墨经》`)**](https://github.com/mojing-org/mojing) **Rust + `wgpu`** rendering core published on `crates.io`. Named after the 4th-century BCE Mohist optics classic *Mojing* (the earliest treatise on pinhole projection, shadows, and mirror reflection), `Mojing` targets both **WebAssembly (WebGPU)** and **Native (Vulkan / Metal / DX12)** from a single pure-Rust codebase.
 
 ## System Overview
 
@@ -23,7 +23,7 @@
 └──────────────────┬───────────────────┘    │  backends/webgl2/)          │
                    ▼                        │ • Same binary cmd decoder   │
 ┌──────────────────────────────────────┐    │ • Pure-TS GLSL ES 3.00 PBR  │
-│      gpujs-core (Rust + wgpu)        │    │ • Pure-TS glTF / HDR / BVH  │
+│  Mojing / mojing-core (Rust + wgpu)  │    │ • Pure-TS glTF / HDR / BVH  │
 │ • SlotMap Arenas & Topological Scene │    │ • CPU culling + instancing  │
 │ • Native glTF/HDR & SAH BVH          │    └─────────────────────────────┘
 │ • Compute IBL & Compute Mipmaps      │
@@ -32,7 +32,7 @@
 └──────────┬───────────────────┬───────┘
            │ WebGPU (Browser)  │ Vulkan / Metal / DX12
            ▼                   ▼
-   Browser <canvas>     gpujs-native (Desktop & Headless Golden Image CI)
+   Browser <canvas>     mojing-native (Desktop & Headless Golden Image CI)
 ```
 
 ## Isolated Lazy WebGL2 Compatibility Backend
@@ -52,17 +52,18 @@ A naive FFI bridge that invokes a WASM function for every `mesh.position.set()` 
 2. **Zero-Copy WASM Linear Memory (`InstancedPool`)**: For 100k+ instances, `InstancedPool` exposes live `Float32Array` / `Uint32Array` views directly into Rust's `WebAssembly.Memory.buffer`. Every writer entry validates both `memory.buffer` identity (guarding against detachment after `WebAssembly.Memory.grow()`) and Rust's `Vec` pointer before writing, while `DirtyMask` uploads only modified byte slices to WebGPU.
 3. **Bulk Binary Asset Streams**: Large assets (`.glb` models, `.hdr` environments, RGBA textures) bypass the command encoder and stream straight into Rust decoders, keeping decoded geometry, image pixels, and material tables off the JavaScript GC heap.
 
-## Rust Workspace Crates
+## Rust Crates (`mojing-org/mojing` & `mojing-org/gpujs`)
 
-| Crate | Role |
-| --- | --- |
-| **`crates/gpujs-core`** | Platform-agnostic rendering engine built on `wgpu`, `glam`, `bytemuck`, `slotmap`, `gltf`, and `image`. Owns the scene graph, SAH BVH, HDR Render Graph, PBR/IBL/Culling/Bloom/ToneMap WGSL shaders, GPU ID-Buffer picker, and Custom WGSL preprocessor/compiler. |
-| **`crates/gpujs-wasm`** | Thin `wasm-bindgen` adapter wrapping `gpujs-core` for browsers: acquires WebGPU surfaces from `<canvas>`, forwards `DEVICE_LOST` callbacks, exposes `submit_commands`, zero-copy `pool_*_ptr/len` accessors, and async picking/shader compilation promises. |
-| **`crates/gpujs-native`** | Native desktop & headless `wgpu` runner (`winit` + offscreen texture readback) powering automated Golden Image visual regression tests across Vulkan, Metal, and DX12. |
+| Crate | Repository | Role |
+| --- | --- | --- |
+| **`mojing`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | Unified top-level Rust facade crate on `crates.io` (`default = []`, optional `features = ["native"]`), re-exporting `mojing-core` cleanly for both native and `wasm32` targets. |
+| **`mojing-core`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | Platform-agnostic rendering engine built on `wgpu`, `glam`, `bytemuck`, `slotmap`, `gltf`, and `image`. Owns the scene graph, SAH BVH, HDR Render Graph, PBR/IBL/Culling/Bloom/ToneMap WGSL shaders, GPU ID-Buffer picker, and Custom WGSL preprocessor/compiler. |
+| **`mojing-native`** | [`mojing-org/mojing`](https://github.com/mojing-org/mojing) | Native Metal / Vulkan / DX12 headless offscreen renderer (`HeadlessRenderer`) powering automated Golden Image visual regression tests, plus an interactive desktop demo example. |
+| **`crates/gpujs-wasm`** | [`mojing-org/gpujs`](https://github.com/mojing-org/gpujs) | Thin `wasm-bindgen` adapter depending directly on `mojing` from `crates.io`: acquires WebGPU surfaces from `<canvas>`, forwards `DEVICE_LOST` callbacks, exposes `submit_commands`, zero-copy `pool_*_ptr/len` accessors, and async picking/shader compilation promises. |
 
 ## 5-Pass HDR Render Graph
 
-Every frame executes an explicit, topologically ordered pass graph inside `gpujs-core`:
+Every frame executes an explicit, topologically ordered pass graph inside `mojing-core`:
 
 1. **`ShadowMapPass`**: Renders shadow-casting meshes and instanced pools into a directional Reverse-Z `Depth32Float` shadow map (`512²`–`4096²`), including vertex-displaced `'pbr-hook'` custom shaders.
 2. **`ComputeCullingPass`**: Expands 48-byte TRS records (`4.8 MB/frame` for 100k instances vs `6.4 MB/frame` for 64-byte `Mat4`) into `ObjectGpuData`, frustum-culls bounding spheres against the camera's 6 planes (`70%` culled in 100k-cube benchmarks: `30,012` drawn vs `100,000`), and compacts surviving indices into a single indirect draw buffer.
@@ -72,9 +73,9 @@ Every frame executes an explicit, topologically ordered pass graph inside `gpujs
 
 ## Native/Web Isomorphism & Golden Image Verification
 
-Because `gpujs-core` contains zero browser-specific code, the exact same WGSL shaders, command decoder, Reverse-Z math, PBR BRDF, shadows, Bloom, and picking logic execute identically on:
+Because `mojing-core` contains zero browser-specific code, the exact same WGSL shaders, command decoder, Reverse-Z math, PBR BRDF, shadows, Bloom, and picking logic execute identically on:
 - **Browsers** via `gpujs-wasm` + WebGPU
-- **Headless CI runners** via `gpujs-native` + offscreen `wgpu` rendering
+- **Headless CI runners** via `mojing-native` + offscreen `wgpu` rendering
 
 Visual correctness is guarded by automated **Golden Image** tests covering PBR materials, HDR IBL, Reverse-Z depth precision, PCF soft shadows, transparent sorting, Bloom/AgX tone mapping, GPU culling, and Custom WGSL shaders—catching regressions at the pixel level before release.
 

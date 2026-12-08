@@ -98,8 +98,8 @@ scene.add(new DirectionalLight({ direction: [4, 7, 5], intensity: 3.0, castShado
 ```
 
 - **对应源码位置**：
-  - PBR 与 Compute IBL WGSL 着色器：`crates/gpujs-core/src/shader/pbr.wgsl`、`ibl.wgsl`
-  - 5-Pass Render Graph、阴影与后处理：`crates/gpujs-core/src/renderer/{graph,shadow,postprocess}.rs`
+  - PBR 与 Compute IBL WGSL 着色器：`crates/mojing-core/src/shader/pbr.wgsl`、`ibl.wgsl`
+  - 5-Pass Render Graph、阴影与后处理：`crates/mojing-core/src/renderer/{graph,shadow,postprocess}.rs`
 
 ## 本节速查词汇表
 

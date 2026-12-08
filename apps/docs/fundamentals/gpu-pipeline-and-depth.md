@@ -19,7 +19,7 @@ A `Geometry` in `gpujs` consists of two arrays uploaded into GPU memory:
 2. **Index Buffer (`indices: Uint32Array`)**: Instead of repeating shared corner vertices 4–6 times across neighboring triangles, each triangle simply stores 3 integer indices (e.g. `[0, 1, 2,  0, 2, 3]`), saving huge memory and vertex-shader work.
 
 ```text
-  Interleaved 48-Byte Vertex Layout (packages/gpujs + crates/gpujs-core)
+  Interleaved 48-Byte Vertex Layout (packages/gpujs + crates/mojing-core)
   ┌──────────────────┬──────────────────┬──────────────┬──────────────────────┐
   │ position (12 B)  │  normal (12 B)   │   uv (8 B)   │    tangent (16 B)    │
   │   f32 × 3        │     f32 × 3      │   f32 × 2    │       f32 × 4        │
@@ -92,7 +92,7 @@ Flip the mapping! Map **`near → 1.0`** and **`far → 0.0`**, clear depth to `
 Now the dense IEEE-754 exponent distribution around `0.0` **cancels out** the `1 / z` compression at large distances! With 32-bit `Depth32Float`, `PerspectiveCamera` defaults to `near = 0.05` and `far = 50_000` (a **1,000,000 : 1** depth ratio) with virtually zero Z-fighting.
 
 ::: warning Why WebGL2 Cannot Do True Reverse-Z Easily
-Classic WebGL2 uses OpenGL's `[-1, 1]` clip space by default, where `0.0` sits awkwardly in the middle instead of at the far plane. That is why `gpujs` keeps `gpujs-core` 100% pure Reverse-Z `[1, 0]` for WebGPU/Native, and strictly isolates OpenGL `[-1, 1]` projection matrices inside `packages/gpujs/src/backends/webgl2/math.ts`.
+Classic WebGL2 uses OpenGL's `[-1, 1]` clip space by default, where `0.0` sits awkwardly in the middle instead of at the far plane. That is why `gpujs` keeps `mojing-core` 100% pure Reverse-Z `[1, 0]` for WebGPU/Native, and strictly isolates OpenGL `[-1, 1]` projection matrices inside `packages/gpujs/src/backends/webgl2/math.ts`.
 :::
 
 ## 4. Minimal Code Example & Source Map
@@ -114,8 +114,8 @@ const mesh = new Mesh(tri, new PbrMaterial({ cullMode: 'none' }));
 ```
 
 - **Where this lives in the repo**:
-  - 48-byte interleaved vertex builders: `packages/gpujs/src/geometry/index.ts` & `crates/gpujs-core/src/geometry/mod.rs`
-  - Reverse-Z projection matrices: `crates/gpujs-core/src/math/mod.rs`
+  - 48-byte interleaved vertex builders: `packages/gpujs/src/geometry/index.ts` & `crates/mojing-core/src/geometry/mod.rs`
+  - Reverse-Z projection matrices: `crates/mojing-core/src/math/mod.rs`
   - Isolated WebGL2 `[-1, 1]` matrices: `packages/gpujs/src/backends/webgl2/math.ts`
 
 ## Key Terms Glossary

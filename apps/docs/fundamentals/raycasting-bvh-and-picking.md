@@ -89,8 +89,8 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 ```
 
 - **Where this lives in the repo**:
-  - Rust 8-bin flat SAH BVH: `crates/gpujs-core/src/math/bvh.rs` & `crates/gpujs-core/src/scene/raycast.rs`
-  - GPU `Rgba32Uint` ID-Buffer picker: `crates/gpujs-core/src/renderer/picking.rs` & `shader/picking.wgsl`
+  - Rust 8-bin flat SAH BVH: `crates/mojing-core/src/math/bvh.rs` & `crates/mojing-core/src/scene/raycast.rs`
+  - GPU `Rgba32Uint` ID-Buffer picker: `crates/mojing-core/src/renderer/picking.rs` & `shader/picking.wgsl`
   - Isolated WebGL2 fallback BVH & ID picker: `packages/gpujs/src/backends/webgl2/bvh.ts` & `webgl2-backend.ts`
 
 ## Key Terms Glossary

@@ -89,8 +89,8 @@ const selected = await renderer.pickRect(rectX, rectY, rectW, rectH, camera);
 ```
 
 - **对应源码位置**：
-  - Rust 8-bin 扁平 SAH BVH：`crates/gpujs-core/src/math/bvh.rs` 与 `crates/gpujs-core/src/scene/raycast.rs`
-  - GPU `Rgba32Uint` ID-Buffer 拾取：`crates/gpujs-core/src/renderer/picking.rs` 与 `shader/picking.wgsl`
+  - Rust 8-bin 扁平 SAH BVH：`crates/mojing-core/src/math/bvh.rs` 与 `crates/mojing-core/src/scene/raycast.rs`
+  - GPU `Rgba32Uint` ID-Buffer 拾取：`crates/mojing-core/src/renderer/picking.rs` 与 `shader/picking.wgsl`
   - WebGL2 兼容后端纯 TS BVH 与离屏拾取：`packages/gpujs/src/backends/webgl2/bvh.ts` 与 `webgl2-backend.ts`
 
 ## 本节速查词汇表

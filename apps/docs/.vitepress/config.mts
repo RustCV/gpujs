@@ -18,7 +18,7 @@ export default defineConfig({
     search: {
       provider: 'local',
     },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/gpujs-org/gpujs' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/mojing-org/gpujs' }],
   },
   locales: {
     root: {
@@ -100,12 +100,12 @@ export default defineConfig({
           },
         ],
         editLink: {
-          pattern: 'https://github.com/gpujs-org/gpujs/edit/main/apps/docs/:path',
+          pattern: 'https://github.com/mojing-org/gpujs/edit/main/apps/docs/:path',
           text: 'Edit this page on GitHub',
         },
         footer: {
           message: 'Dual-licensed under MIT OR Apache-2.0.',
-          copyright: 'Copyright © gpujs-org Contributors',
+          copyright: 'Copyright © mojing-org Contributors',
         },
       },
     },
@@ -198,12 +198,12 @@ export default defineConfig({
           text: '最后更新于',
         },
         editLink: {
-          pattern: 'https://github.com/gpujs-org/gpujs/edit/main/apps/docs/:path',
+          pattern: 'https://github.com/mojing-org/gpujs/edit/main/apps/docs/:path',
           text: '在 GitHub 上编辑此页',
         },
         footer: {
           message: '采用 MIT OR Apache-2.0 双协议开源。',
-          copyright: 'Copyright © gpujs-org Contributors',
+          copyright: 'Copyright © mojing-org Contributors',
         },
       },
     },

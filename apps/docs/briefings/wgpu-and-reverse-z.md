@@ -10,11 +10,11 @@ In traditional WebGL / OpenGL NDC, clip-space depth maps the near plane to `-1.0
 - Perspective depth varies as `1 / z`, packing **almost every distant surface into `[0.99, 1.0]`**.
 - IEEE-754 `f32` mantissa precision is **coarsest near `1.0`** and **exponentially dense near `0.0`**. Stacking those two non-linearities guarantees distant Z-fighting in large CAD, geospatial, or outdoor scenes.
 
-**How `gpujs` solves it with Reverse-Z** (see [crates/gpujs-core/src/math/mod.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/math/mod.rs)):
+**How `gpujs` solves it with Reverse-Z** (see [crates/mojing-core/src/math/mod.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/math/mod.rs)):
 
 - Maps the near plane to `1.0` and the far plane to `0.0` (naturally supporting `far = f32::INFINITY` as well).
 - The `1 / z` far-distance compression lands directly on the exponentially dense `f32` region near `0.0`—**canceling out the non-linearity for nearly uniform precision across the entire frustum**.
-- Matching GPU pipeline state (see [crates/gpujs-core/src/renderer/mod.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/mod.rs)):
+- Matching GPU pipeline state (see [crates/mojing-core/src/renderer/mod.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/mod.rs)):
   1. Depth texture format: `wgpu::TextureFormat::Depth32Float` (never integer `Depth24Plus`, which lacks floating-point exponent density near `0.0`).
   2. Depth compare op: `CompareFunction::GreaterEqual` (closer objects have **larger** depth values).
   3. Clear value per frame: `LoadOp::Clear(0.0)` (the farthest background depth is `0.0`).
@@ -47,7 +47,7 @@ WGSL enforces strict `std140`-style alignment for `uniform` address spaces:
 - `vec3<f32>` requires **16-byte alignment** (not 12 bytes).
 - `array<T, N>` elements in a `uniform` buffer must have a stride that is a **multiple of 16 bytes**.
 
-**`gpujs`'s zero-overhead solution** (see [crates/gpujs-core/src/renderer/mod.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/mod.rs)):
+**`gpujs`'s zero-overhead solution** (see [crates/mojing-core/src/renderer/mod.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/mod.rs)):
 
 - Every GPU-shared struct uses exclusively 16-byte naturally aligned fields (`[[f32; 4]; 4]`, `[f32; 4]`, `[u32; 4]`) and avoids `vec3` in host-shared layouts.
 - Paired with `#[repr(C)]`, `bytemuck::Pod`, and compile-time `const _: () = { assert!(size_of::<...>() == ...); assert!(offset_of!(...) == ...); };` checks:
@@ -56,7 +56,7 @@ WGSL enforces strict `std140`-style alignment for `uniform` address spaces:
 
 ## 4. Zero-Roundtrip JS ↔ WASM Command Batching
 
-In [packages/gpujs/src/renderer/webgpu-renderer.ts](https://github.com/gpujs-org/gpujs/blob/main/packages/gpujs/src/renderer/webgpu-renderer.ts):
+In [packages/gpujs/src/renderer/webgpu-renderer.ts](https://github.com/mojing-org/gpujs/blob/main/packages/gpujs/src/renderer/webgpu-renderer.ts):
 
 - Calling `new Mesh()`, `node.position.set(x, y, z)`, or `node.add(child)` triggers **0 WASM FFI calls**.
 - TypeScript allocates monotonically increasing `u32` client IDs synchronously and serializes all dirty mutations into a compact 4-byte-aligned binary `CommandEncoder` inside `renderer.render()`, crossing the WASM boundary **exactly once per frame** (`wasm.submit_commands(bytes)`).

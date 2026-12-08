@@ -1,8 +1,12 @@
 # Introduction
 
-**`gpujs`** (`@gpujs-org/core`) is a modern, GPU-driven 3D rendering engine for WebGPU and Native targets. It pairs a high-performance **Rust + `wgpu`** rendering core compiled to WebAssembly (SIMD128) with a lightweight, **zero-dependency TypeScript SDK**.
+**`gpujs`** (`@gpujs-org/core`) is a modern, GPU-driven 3D rendering engine for WebGPU and Native targets. It pairs the standalone [**Mojing (`《墨经》`)**](https://github.com/mojing-org/mojing) **Rust + `wgpu`** rendering core ([`crates.io/crates/mojing`](https://crates.io/crates/mojing)) compiled to WebAssembly (SIMD128) with a lightweight, **zero-dependency TypeScript SDK**.
 
 Instead of porting legacy WebGL state machines forward, `gpujs` is designed from the ground up around WebGPU's architecture: batched binary command submission, compute-driven frustum culling and indirect drawing, Reverse-Z floating-point depth buffers, and a declarative HDR Render Graph.
+
+## Powered by Mojing (`《墨经》`)
+
+The underlying Rust 3D engine lives in its own repository ([`mojing-org/mojing`](https://github.com/mojing-org/mojing)) and is named after the 4th-century BCE Mohist classic ***Mojing*** (*Mozi*, *Jing Xia*)—humanity's earliest systematic treatise on geometric optics. Its classic propositions on rectilinear light propagation, pinhole projection, umbra/penumbra shadows, and planar/curved mirror reflection map directly onto modern GPU rendering: Reverse-Z perspective cameras, PCF soft shadows, Cook-Torrance PBR + HDR IBL, and SAH BVH raycasting. Rust desktop and headless developers can depend on `mojing` directly from `crates.io`, while web developers get the exact same engine through `@gpujs-org/core`.
 
 ## Key Capabilities
 
@@ -13,7 +17,7 @@ Instead of porting legacy WebGL state machines forward, `gpujs` is designed from
 - **Physically-Based HDR Pipeline**: Full glTF 2.0 Metallic-Roughness PBR, GPU Compute HDR IBL (irradiance, GGX prefiltered specular, BRDF LUT), Reverse-Z PCF soft shadows, runtime `4×` / `1×` MSAA switching, 6-level Karis Mipmap Bloom, and ACES / AgX tone mapping.
 - **Dual-Track Picking**: Exact synchronous CPU **SAH BVH** raycasting (`< 0.5 ms` on 50k triangles) alongside O(1) on-demand **GPU ID-Buffer** single-pixel and marquee rectangle selection.
 - **Dual-Mode Custom WGSL**: Author complete `'raw'` WGSL shaders or inject lightweight `'pbr-hook'` vertex and fragment functions directly into the engine's PBR, IBL, and shadow passes with non-destructive validation.
-- **Native & Web Isomorphism**: The exact same Rust core powers both browser WebGPU (`gpujs-wasm`) and desktop Vulkan / Metal / DX12 (`gpujs-native`) for deterministic headless Golden Image verification.
+- **Native & Web Isomorphism**: The exact same Rust core powers both browser WebGPU (`gpujs-wasm`) and desktop Vulkan / Metal / DX12 (`mojing-native`) for deterministic headless Golden Image verification.
 
 ## Coming from Three.js
 

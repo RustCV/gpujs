@@ -11,7 +11,7 @@ Rendering directly into an 8-bit sRGB swapchain (`[0, 1]`) and tone-mapping insi
 2. **Decoupling MSAA from post-processing**: Swapchain surfaces cannot directly combine 4× MSAA resolve with post-processing sampling. Rendering into an offscreen `Rgba16Float` MSAA target and hardware-resolving into a single-sample `Rgba16Float` texture solves this—while setting `StoreOp::Discard` on the MSAA attachment avoids writing 4× memory traffic back to DRAM on Apple Silicon TBDR GPUs.
 3. **Atomic transient resource lifecycles**: Resizing the viewport or toggling `msaa: 4 <-> 1` / `bloom: true <-> false` must rebuild the transient texture set (`hdr_msaa`, `hdr_resolved`, `depth`, `bloom_mips[0..N]`) atomically so WebGPU never sees mismatched dimensions or sample counts.
 
-In [graph.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/graph.rs), each frame's 5 passes register as declarative `RenderPassNode` stages in topological dependency order:
+In [graph.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/graph.rs), each frame's 5 passes register as declarative `RenderPassNode` stages in topological dependency order:
 
 ```text
 ShadowMapPass (conditional) ──► ComputeCullingPass ──► MainHdrPass (Rgba16Float + MSAA 4x/1x)
@@ -25,7 +25,7 @@ ShadowMapPass (conditional) ──► ComputeCullingPass ──► MainHdrPass (
 
 ## 2. Engineering Details Behind Stable Reverse-Z PCF Soft Shadows
 
-In [shadow.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/shadow.rs) and [common/shadow.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/common/shadow.wgsl), the shadow map shares the exact same **Reverse-Z** convention as the main camera (`Depth32Float`, clear `0.0`, compare `GreaterEqual`):
+In [shadow.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/shadow.rs) and [common/shadow.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/common/shadow.wgsl), the shadow map shares the exact same **Reverse-Z** convention as the main camera (`Depth32Float`, clear `0.0`, compare `GreaterEqual`):
 
 1. **Texel Snapping (eliminating shadow edge shimmer)**:
    Sub-pixel shifts in the directional light's orthographic projection cause crawling jagged shadow edges. `gpujs` snaps the world origin in light-space NDC coordinates to integer texel centers (`0.5 * map_size`), locking the shadow grid rock-steady.
@@ -40,7 +40,7 @@ In [shadow.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/sr
 
 ## 3. Physically Based Mipmap Bloom (Karis Average Anti-Firefly)
 
-Inspired by *Call of Duty: Advanced Warfare* (Jorge Jimenez, SIGGRAPH 2014), [postprocess.rs](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/renderer/postprocess.rs) together with [bloom_downsample.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/post/bloom_downsample.wgsl) and [bloom_upsample.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/post/bloom_upsample.wgsl) implements a 6-level bidirectional Mipmap Bloom chain (gracefully skipped on tiny canvases `< 16px`):
+Inspired by *Call of Duty: Advanced Warfare* (Jorge Jimenez, SIGGRAPH 2014), [postprocess.rs](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/renderer/postprocess.rs) together with [bloom_downsample.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/post/bloom_downsample.wgsl) and [bloom_upsample.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/post/bloom_upsample.wgsl) implements a 6-level bidirectional Mipmap Bloom chain (gracefully skipped on tiny canvases `< 16px`):
 
 1. **13-tap Downsample + Soft Knee + Karis Average (Mip 0)**:
    - A soft knee (`threshold` + `knee`) prevents abrupt luminance pops.
@@ -50,7 +50,7 @@ Inspired by *Call of Duty: Advanced Warfare* (Jorge Jimenez, SIGGRAPH 2014), [po
 
 ## 4. ACES vs. AgX & Zero Double-Gamma Protection
 
-In [tonemap.wgsl](https://github.com/gpujs-org/gpujs/blob/main/crates/gpujs-core/src/shaders/post/tonemap.wgsl):
+In [tonemap.wgsl](https://github.com/mojing-org/mojing/blob/main/crates/mojing-core/src/shaders/post/tonemap.wgsl):
 
 - **ACES Filmic**: High-contrast cinematic curve enabled by default.
 - **AgX** (Troy Sobotka): Applies inset/outset chromaticity matrices with a 6th-order sigmoid so extreme saturated highlights desaturate smoothly toward white without the yellow/cyan hue skews of classic ACES.

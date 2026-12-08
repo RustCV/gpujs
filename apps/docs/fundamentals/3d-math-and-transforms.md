@@ -89,7 +89,7 @@ A **`4×4` Matrix (`Mat4`)** packs translation, rotation, and scale into a singl
 
 | Traditional WebGL / JS Engine | How `gpujs` Solves It | Why It Matters |
 | :--- | :--- | :--- |
-| Recursive tree of JS objects with `Rc`/`RefCell` or JS `Object3D.children` traversal + manual `updateMatrixWorld()` | **Flat topologically ordered arrays in Rust** (`crates/gpujs-core/src/scene/`) backed by `SlotMap` generational handles | Parents always precede children in linear RAM — one cache-friendly loop computes all world matrices with zero pointer chasing. |
+| Recursive tree of JS objects with `Rc`/`RefCell` or JS `Object3D.children` traversal + manual `updateMatrixWorld()` | **Flat topologically ordered arrays in Rust** (`crates/mojing-core/src/scene/`) backed by `SlotMap` generational handles | Parents always precede children in linear RAM — one cache-friendly loop computes all world matrices with zero pointer chasing. |
 | Mutating transforms invokes matrix math immediately on JS main thread | Reactive `Vec3`/`Quat`/`Euler` flip a single **dirty bit**; `renderer.render()` batches all deltas into 1 binary Command Buffer | Zero wasted math if you edit `position.x`, `y`, `z` multiple times per frame; only **1 JS→WASM crossing per frame**. |
 | Storing 64-byte `Mat4` per instance (`6.4 MB` / 100k instances) | Compact **48-byte TRS** (`position` + `quat` + `scale`) expanded to `Mat4` on the GPU | Cuts CPU→GPU upload bandwidth by **25%** (`4.8 MB` vs `6.4 MB` per frame). |
 
@@ -118,8 +118,8 @@ camera.lookAt([0, 0, 0]);
 
 - **Where this lives in the repo**:
   - Reactive TS math primitives: `packages/gpujs/src/math/index.ts`
-  - Rust SIMD math & camera projections: `crates/gpujs-core/src/math/mod.rs`
-  - Flat topological scene graph: `crates/gpujs-core/src/scene/mod.rs`
+  - Rust SIMD math & camera projections: `crates/mojing-core/src/math/mod.rs`
+  - Flat topological scene graph: `crates/mojing-core/src/scene/mod.rs`
 
 ## Key Terms Glossary
 

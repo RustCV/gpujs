@@ -12,10 +12,10 @@
 
 你在文档和源码里看到的每一个“反传统”设计，背后都有极其硬核的工程原因：
 
-### 决策一：Rust + `wgpu` 统一内核，上层零依赖 TypeScript SDK
+### 决策一：独立 Rust + `wgpu` 内核（`Mojing` / 《墨经》），上层零依赖 TypeScript SDK
 - **痛点**：纯 JS 做 `.glb` 二进制解析、`.hdr` 解码、5 万面 SAH BVH 遍历和大规模矩阵更新时，极易产生海量临时对象引发 GC 卡顿；同时浏览器环境很难在 CI 中做稳定的像素级回归测试。
-- **解法**：把 100% 平台无关的渲染核心沉淀到 **`crates/gpujs-core`**（Rust + `wgpu`），浏览器端编译为 **WASM SIMD128**（`crates/gpujs-wasm`，仅 `328.3 KB` Brotli），上层提供贴近 Three.js 心智模型、**0 运行时 npm 依赖**的 TypeScript SDK（`packages/gpujs`）。
-- **红利**：同一份 Rust 核心直接编译为 **`crates/gpujs-native`**（Metal / Vulkan / DX12），支撑无头 **Golden Image** 像素回归测试，画质回退一眼抓出！
+- **解法**：把 100% 平台无关的渲染核心独立为 [**Mojing（《墨经》）**](https://github.com/mojing-org/mojing) Rust 引擎仓库（`mojing`、`mojing-core`、`mojing-native`，致敬公元前 4 世纪最早记载小孔成像、阴影与镜面反射的中国光学典籍《墨经》）。`gpujs` 直接依赖发布在 `crates.io` 上的 `mojing`，经 `crates/gpujs-wasm` 编译为 **WASM SIMD128**，上层提供贴近 Three.js 心智模型、**0 运行时 npm 依赖**的 TypeScript SDK（`packages/gpujs`）。
+- **红利**：同一份 Rust 核心直接支撑 **`mojing-native`**（Metal / Vulkan / DX12），驱动无头 **Golden Image** 像素回归测试，画质回退一眼抓出！
 
 ### 决策二：双层零开销 JS ↔ WASM 数据通道
 ```text
@@ -38,7 +38,7 @@
 ### 决策四：极致 WASM 体积工程（`328.3 KB` Brotli）
 很多人担心 Rust/WASM 会动辄几 MB，而 `gpujs` 完整打包了 PBR、Compute IBL、glTF 2.0、HDR/图像解码、软阴影、Bloom、BVH、拾取与自定义 WGSL，实测却只有 **`418.7 KB` gzip-9 / `328.3 KB` Brotli-11**：
 - Cargo 极致瘦身配置（`lto = true`、`opt-level = "z"`、`codegen-units = 1`、`panic = "abort"`）
-- 编译期 WGSL 注释与空白压缩器（`crates/gpujs-core/build.rs`）
+- 编译期 WGSL 注释与空白压缩器（`crates/mojing-core/build.rs`）
 - Binaryen `wasm-opt -Oz --enable-simd --strip-debug --converge`
 - CI 自动守卫（`npm run check:budgets`），超标立即阻断合并。
 
@@ -112,4 +112,4 @@ gpujs/
 - 立刻动手写出你的第一个 3D 场景：**[5 分钟快速上手](/zh/guide/quick-start)**
 - 深入对照核心文档与架构细节：**[底层架构总览](/zh/reference/architecture)** · **[WebGL2 兼容与移动端适配](/zh/concepts/webgl2-compatibility)** · **[核心 API 速查表](/zh/reference/api)**
 - 直接在浏览器里体验 10 万 GPU 剔除、双轨拾取与自定义 WGSL：**[在线演示台](https://gpujs.org/playground/?demo=pbr&lang=zh)**
-- 想参与开源贡献？欢迎阅读 **[CONTRIBUTING.md](https://github.com/gpujs-org/gpujs/blob/main/CONTRIBUTING.md)**！
+- 想参与开源贡献？欢迎阅读 **[CONTRIBUTING.md](https://github.com/mojing-org/gpujs/blob/main/CONTRIBUTING.md)**！

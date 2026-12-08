@@ -87,7 +87,7 @@ Web 3D 生态中 99% 的 `.glb` / glTF 2.0 模型和 Three.js 教程都基于右
 
 | 传统 WebGL / JS 引擎痛点 | `gpujs` 的架构解法 | 带来的真实收益 |
 | :--- | :--- | :--- |
-| 用对象引用树（如 JS `children` 或 Rust `Rc<RefCell>`）递归遍历，且常需手动调用 `updateMatrixWorld()` | **Rust 端扁平拓扑有序数组 + `SlotMap` 代数句柄**（`crates/gpujs-core/src/scene/`） | 保证父节点永远排在子节点前面，单次连续内存线性循环即可算完所有世界矩阵，CPU 缓存命中率拉满。 |
+| 用对象引用树（如 JS `children` 或 Rust `Rc<RefCell>`）递归遍历，且常需手动调用 `updateMatrixWorld()` | **Rust 端扁平拓扑有序数组 + `SlotMap` 代数句柄**（`crates/mojing-core/src/scene/`） | 保证父节点永远排在子节点前面，单次连续内存线性循环即可算完所有世界矩阵，CPU 缓存命中率拉满。 |
 | 每次修改 `position` 立刻在 JS 主线程重算矩阵 | 响应式 `Vec3`/`Quat`/`Euler` 修改时仅置位 1 个**脏标记**，`renderer.render()` 时合批打包为二进制命令流 | 一帧改 10 次坐标也只提交最终值，且**每帧仅跨越 1 次 JS→WASM 边界**。 |
 | 每实例上传 64 字节 `Mat4`（10 万实例需 `6.4 MB/帧`） | 仅上传 **48 字节紧凑 TRS**（位移+四元数+缩放），交给 GPU Compute 并行展开 | CPU→GPU 传输带宽直接降低 **25%**（`4.8 MB` vs `6.4 MB`）。 |
 
@@ -116,8 +116,8 @@ camera.lookAt([0, 0, 0]);
 
 - **对应源码位置**：
   - TypeScript 响应式数学基元：`packages/gpujs/src/math/index.ts`
-  - Rust SIMD 矩阵与相机投影：`crates/gpujs-core/src/math/mod.rs`
-  - 扁平拓扑场景图求值：`crates/gpujs-core/src/scene/mod.rs`
+  - Rust SIMD 矩阵与相机投影：`crates/mojing-core/src/math/mod.rs`
+  - 扁平拓扑场景图求值：`crates/mojing-core/src/scene/mod.rs`
 
 ## 本节速查词汇表
 

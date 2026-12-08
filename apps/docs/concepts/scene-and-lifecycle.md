@@ -12,7 +12,7 @@ Every renderable world is rooted at a `Scene`, which itself extends `ObjectNode`
 
 ### Parent-Child Transforms & Cycle Protection
 
-World matrices are computed entirely in Rust using topologically ordered traversal inside `gpujs-core`—JavaScript only sends compact local TRS tuples (`44` bytes per dirty node).
+World matrices are computed entirely in Rust using topologically ordered traversal inside `mojing-core`—JavaScript only sends compact local TRS tuples (`44` bytes per dirty node).
 
 ```ts
 import { BoxGeometry, Mesh, ObjectNode, PbrMaterial, Scene } from '@gpujs-org/core';

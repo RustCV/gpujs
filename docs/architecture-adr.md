@@ -105,3 +105,25 @@
   2. **零首屏税与零 WASM 浪费**：WebGPU 可用浏览器永不下载 WebGL2 chunk（`0 KB` 额外体积）；无 WebGPU 浏览器在预探测阶段跳过 `gpujs_wasm_bg.wasm`（省去 328.6 KB Brotli 下载与 WASM 编译），仅拉取 `< 60 KB` gzip 的纯 TS WebGL2 兼容模块。
   3. **显式可控与诚实降级**：`WebGPURenderer.create(canvas, { fallback?: 'webgl2' | 'none' })` 默认 `fallback: 'webgl2'`，并暴露只读 `renderer.backend: 'webgpu' | 'webgl2'`；官网首页 Hero 显式传 `fallback: 'none'` 以保留高清录屏降级，Playground 默认走 WebGL2 兼容渲染并展示后端状态徽章。
   4. **严格边界**：OpenGL `[-1, 1]` 投影矩阵与 GLSL ES 3.00 着色器严格隔离在 `backends/webgl2/` 目录内，严禁渗入 `crates/` 或 WebGPU 路径。
+
+---
+
+## ADR-012：升级组织为 `mojing-org`、拆立独立 Rust 引擎仓库 `Mojing`（《墨经》）与 `crates.io` 双仓分发策略（宪法 v1.3 修订）
+- **状态**：已锁定（已落地，`mojing@0.1.0` 已发布至 crates.io）
+- **背景**：当前仓库核心渲染引擎完全采用纯 Rust + `wgpu` 编写，零 JS/WASM 依赖，具备面向桌面原生（Metal/Vulkan/DX12）、无头离屏渲染与嵌入式 Rust 宿主独立分发的实力。原组织名 `gpujs-org` 与 crate 命名 `gpujs-core` / `gpujs-native` 带有强 JavaScript 语义，在 `crates.io` 生态中会造成“仅限前端 WASM 内部桥接”的认知错位，不利于将 Rust 3D 内核建设为一等公民的跨端渲染品牌。
+- **命名与文化渊源**：取名 **`Mojing`（《墨经》）**——公元前 4 世纪战国时期《墨经·经下》“光学八条”是人类历史上最早系统揭示“光沿直线传播、小孔成像、本影半影、平面与球面镜反射”的光学几何典籍，与本引擎的针孔透视相机与 Reverse-Z 深度、PCF 软阴影、Cook-Torrance PBR 镜面反射及 SAH BVH 光线求交形成跨越两千多年的呼应。且 `mojing`、`mojing-core`、`mojing-native` 在 `crates.io` 均未占用。
+- **决策**：
+  1. **统一母组织 `mojing-org` 与双独立仓库**：
+     - **`https://github.com/mojing-org/mojing`**（全新干净初始化，独立 SemVer 首发 `v0.1.0`）：纯 Rust 3D 引擎独立仓库，包含 3 个发布至 `crates.io` 的纯库 Crate（`homepage = "https://github.com/mojing-org/mojing"`）：
+       - `crates/mojing`：统一顶层 Facade 伞包（`default = []`，默认最轻量且在 Native 与 `wasm32` 开箱即编译；通过 `features = ["native"]` 按需启用 `mojing-native`）。
+       - `crates/mojing-core`：平台无关纯 Rust + `wgpu` 渲染内核（核心错误类型 `MojingError` / `MojingResult<T>`，机器错误码保持不变，CI 持续校验 `wasm32-unknown-unknown` 编译）。
+       - `crates/mojing-native`：纯库 crate，提供无头离屏 `HeadlessRenderer` / 7 组 Golden Image 视觉回归层；原 `winit` 交互式窗口演示迁至 `examples/desktop_demo.rs` 并将 `winit` 降为 `dev-dependency`，避免向 `crates.io` 发布演示二进制及强迫离屏用户编译窗口系统依赖。
+     - **`https://github.com/mojing-org/gpujs`**（由原 `gpujs-org/gpujs` 组织更名迁移）：Web / TypeScript SDK、Playground 与 `gpujs.org` 官网文档仓库。移除本地重复的 `core`/`native` 源码，继续保留名副其实的 **`crates/gpujs-wasm`**（`publish = false`，专职为 `@gpujs-org/core` 适配 JS/TS FFI 协议）。
+  2. **纯净 `crates.io` 注册表依赖（零本地路径耦合）**：
+     - 先完成 `mojing-org/mojing`（`v0.1.0`）构建验证、推送、打 Tag，并按序发布 `mojing-core@0.1.0` → `mojing-native@0.1.0` → `mojing@0.1.0` 至 `crates.io`；
+     - `mojing-org/gpujs` 中的 `crates/gpujs-wasm/Cargo.toml` 直接声明标准 `crates.io` 依赖 `mojing = "0.1.0"`（因 `default = []`，无需额外关闭 feature 即天然适配 `wasm32`），**严禁依赖本地相对路径（如 `../mojing`）或临时 git 路径**，确保任意开发者与 CI 环境开箱可复现构建。
+  3. **npm 与 WASM 100% 向后兼容**：
+     - npm 包继续沿用已发布的 **`@gpujs-org/core`**，仅将 `package.json` 的 `repository.url` / `bugs.url` / `author` 同步指向 `https://github.com/mojing-org/gpujs` 与 `mojing-org Contributors`；
+     - `crates/gpujs-wasm` 维持 `--out-name gpujs_wasm` 输出 `gpujs_wasm.js` / `gpujs_wasm_bg.wasm`，TS 侧 `GpuJsError` 与全部公开 API 保持不变。
+  4. **全站源码链接分流与双语《墨经》叙事**：
+     - 核心 Rust/WGSL 源码链接统一指向 `https://github.com/mojing-org/mojing/blob/main/...`，Web SDK / WASM / Docs 链接指向 `https://github.com/mojing-org/gpujs/blob/main/...`；并在两座仓库 README、官网与中英双语文档中记录《墨经》光学起源故事。

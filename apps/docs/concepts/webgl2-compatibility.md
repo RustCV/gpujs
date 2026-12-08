@@ -4,13 +4,13 @@ Starting in **v0.1.1**, `@gpujs-org/core` ships an **isolated, lazy-loaded pure-
 
 Its design goal is uncompromising:
 
-- **Zero compromise on WebGPU**: Rust crates (`gpujs-core`, `gpujs-wasm`, `gpujs-native`) remain 100% WebGPU/Native-only. WebGPU browsers download **`0 KB`** of WebGL2 code.
+- **Zero compromise on WebGPU**: Rust crates (`mojing-core`, `gpujs-wasm`, `mojing-native`) remain 100% WebGPU/Native-only. WebGPU browsers download **`0 KB`** of WebGL2 code.
 - **Instant startup on mobile & legacy devices**: Before fetching the `~1 MB` (`418.7 KB` gzip / `328.3 KB` Brotli) `.wasm` binary, `WebGPURenderer.create()` performs a lightweight **pre-WASM WebGPU probe**. When WebGPU is missing or cannot provide an adapter, `gpujs` skips downloading `.wasm` entirely and lazy-loads only the **`28.2 KB` gzip (`23.8 KB` Brotli)** pure-TypeScript WebGL2 chunk.
 - **Single Scene & SDK API**: Your application code (`Scene`, `Mesh`, `PbrMaterial`, `InstancedPool`, `OrbitControls`, `scene.loadGltf()`, `scene.setEnvironmentHdr()`, `renderer.pick()`) runs unchanged across both backends.
 
 ## Architecture: Physical Dual-Backend Isolation
 
-Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `.wasm` binary and leak OpenGL constraints into `gpujs-core`), `gpujs` separates the two renderers behind a single internal `RenderBackend` command contract:
+Rather than compiling `wgpu`'s `gles` backend into WASM (which would bloat the `.wasm` binary and leak OpenGL constraints into `mojing-core`), `gpujs` separates the two renderers behind a single internal `RenderBackend` command contract:
 
 ```text
                       Your Application (TypeScript SDK)
