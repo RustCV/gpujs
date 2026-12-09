@@ -11,6 +11,14 @@ export default defineConfig({
     ['link', { rel: 'icon', href: '/docs/favicon.svg', type: 'image/svg+xml' }],
     ['link', { rel: 'icon', href: '/docs/favicon.ico', sizes: 'any' }],
     ['link', { rel: 'apple-touch-icon', href: '/docs/apple-touch-icon.png' }],
+    ['script', { async: '', src: 'https://www.googletagmanager.com/gtm.js?id=GTM-KSWST2VL' }],
+    [
+      'script',
+      {},
+      `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`,
+    ],
   ],
   themeConfig: {
     logo: '/favicon.svg',
