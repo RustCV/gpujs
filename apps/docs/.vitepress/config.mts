@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitepress';
 
+const SITE_ORIGIN = 'https://gpujs.org';
+
 export default defineConfig({
   base: '/docs/',
   title: 'gpujs',
-  description: 'Modern GPU-driven 3D rendering engine for WebGPU & Native, powered by Rust and wgpu.',
+  description: 'Modern GPU-driven 3D rendering engine for WebGPU & Native, powered by Mojing (Rust + wgpu).',
   appearance: 'dark',
   lastUpdated: true,
   cleanUrls: false,
@@ -11,6 +13,13 @@ export default defineConfig({
     ['link', { rel: 'icon', href: '/docs/favicon.svg', type: 'image/svg+xml' }],
     ['link', { rel: 'icon', href: '/docs/favicon.ico', sizes: 'any' }],
     ['link', { rel: 'apple-touch-icon', href: '/docs/apple-touch-icon.png' }],
+    ['meta', { name: 'theme-color', content: '#0d1117' }],
+    ['meta', { name: 'author', content: 'Leon Li' }],
+    ['meta', { name: 'robots', content: 'index, follow, max-image-preview:large, max-snippet:-1' }],
+    ['meta', { property: 'og:type', content: 'article' }],
+    ['meta', { property: 'og:site_name', content: 'gpujs Docs' }],
+    ['meta', { property: 'og:image', content: `${SITE_ORIGIN}/assets/pbr-gltf-helmet.png` }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ['script', { async: '', src: 'https://www.googletagmanager.com/gtm.js?id=GTM-KSWST2VL' }],
     [
       'script',
@@ -20,6 +29,52 @@ function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());`,
     ],
   ],
+  transformPageData(pageData) {
+    const relHtml = pageData.relativePath.replace(/\.md$/, '.html').replace(/(^|\/)index\.html$/, '$1');
+    const canonicalUrl = `${SITE_ORIGIN}/docs/${relHtml}`;
+    const isZh = pageData.relativePath.startsWith('zh/');
+    const pageTitle = pageData.title ? `${pageData.title} | gpujs` : 'gpujs Docs';
+    const pageDesc =
+      pageData.description ||
+      (isZh
+        ? 'gpujs（@gpujs-org/core）WebGPU 3D 渲染引擎开发文档：由 Mojing（Rust + wgpu）驱动，涵盖零基础 3D 必修、PBR/IBL、10 万级实例化与自定义 WGSL。'
+        : 'Developer documentation for gpujs (@gpujs-org/core), a WebGPU-first 3D rendering engine powered by Mojing (Rust + wgpu).');
+
+    pageData.frontmatter.head ??= [];
+    pageData.frontmatter.head.push(
+      ['link', { rel: 'canonical', href: canonicalUrl }],
+      ['meta', { property: 'og:url', content: canonicalUrl }],
+      ['meta', { property: 'og:title', content: pageTitle }],
+      ['meta', { property: 'og:description', content: pageDesc }],
+      [
+        'script',
+        { type: 'application/ld+json' },
+        JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'TechArticle',
+          headline: pageData.title || 'gpujs Documentation',
+          description: pageDesc,
+          url: canonicalUrl,
+          inLanguage: isZh ? 'zh-CN' : 'en',
+          author: {
+            '@type': 'Person',
+            name: 'Leon Li',
+            url: 'https://liyang.me',
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: 'mojing-org',
+            url: 'https://github.com/mojing-org',
+          },
+          about: {
+            '@type': 'SoftwareSourceCode',
+            name: 'gpujs',
+            url: `${SITE_ORIGIN}/`,
+          },
+        }),
+      ],
+    );
+  },
   themeConfig: {
     logo: '/favicon.svg',
     siteTitle: 'gpujs',
@@ -42,6 +97,7 @@ gtag('js', new Date());`,
           { text: 'Tutorials', link: '/tutorials/gltf-and-hdr', activeMatch: '/tutorials/' },
           { text: 'API Reference', link: '/reference/api', activeMatch: '/reference/' },
           { text: 'Briefings', link: '/briefings/wgpu-and-reverse-z', activeMatch: '/briefings/' },
+          { text: 'Mojing (Rust)', link: 'https://mojing.gpujs.org/' },
           { text: 'Playground', link: 'https://gpujs.org/playground/', target: '_self' },
           { text: 'Home', link: 'https://gpujs.org/', target: '_self' },
         ],
@@ -113,7 +169,7 @@ gtag('js', new Date());`,
         },
         footer: {
           message: 'Dual-licensed under MIT OR Apache-2.0.',
-          copyright: 'Copyright © mojing-org Contributors',
+          copyright: 'Created by <a href="https://liyang.me" target="_blank" rel="noopener">Leon Li</a> · mojing-org',
         },
       },
     },
@@ -130,6 +186,7 @@ gtag('js', new Date());`,
           { text: '实战教程', link: '/zh/tutorials/gltf-and-hdr', activeMatch: '/zh/tutorials/' },
           { text: 'API 与架构', link: '/zh/reference/api', activeMatch: '/zh/reference/' },
           { text: '技术简报', link: '/zh/briefings/wgpu-and-reverse-z', activeMatch: '/zh/briefings/' },
+          { text: 'Mojing 墨经', link: 'https://mojing.gpujs.org/?lang=zh' },
           { text: '在线演示台', link: 'https://gpujs.org/playground/?lang=zh', target: '_self' },
           { text: '返回官网', link: 'https://gpujs.org/', target: '_self' },
         ],
@@ -211,7 +268,7 @@ gtag('js', new Date());`,
         },
         footer: {
           message: '采用 MIT OR Apache-2.0 双协议开源。',
-          copyright: 'Copyright © mojing-org Contributors',
+          copyright: '作者 <a href="https://liyang.me" target="_blank" rel="noopener">Leon Li</a> · mojing-org',
         },
       },
     },

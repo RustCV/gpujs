@@ -2,7 +2,10 @@
   "name": "@gpujs-org/core",
   "version": "0.1.1",
   "description": "A modern GPU-driven 3D rendering engine for WebGPU & Native, powered by the Mojing (Rust + wgpu) core and a zero-dependency TypeScript SDK.",
-  "author": "mojing-org Contributors",
+  "author": {
+    "name": "Leon Li",
+    "url": "https://liyang.me"
+  },
   "license": "MIT OR Apache-2.0",
   "homepage": "https://gpujs.org",
   "repository": {

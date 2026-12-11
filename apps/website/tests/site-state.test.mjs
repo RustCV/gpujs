@@ -12,6 +12,7 @@ import {
   MobileMenuState,
   SITE_MESSAGES,
   buildDocsUrl,
+  buildMojingUrl,
   buildPlaygroundUrl,
   createSiteI18n,
   resolveInitialSiteLocale,
@@ -242,4 +243,89 @@ test('website briefing cards use locale-aware data-docs-path links and footer av
     SITE_MESSAGES.en.archStage2.includes('Mojing') && SITE_MESSAGES.zh.archStage2.includes('Mojing'),
     'Website architecture layer 2 must highlight the Mojing Rust core in both EN and ZH',
   );
+});
+
+test('gpujs website highlights Powered by Mojing (Rust) and cross-links to mojing.gpujs.org with ?lang= continuity', () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'apps/website/index.html'), 'utf8');
+
+  assert.equal(buildMojingUrl('en'), 'https://mojing.gpujs.org/?lang=en');
+  assert.equal(buildMojingUrl('zh'), 'https://mojing.gpujs.org/?lang=zh');
+
+  assert.ok(
+    SITE_MESSAGES.en.heroBadge.includes('Mojing') && SITE_MESSAGES.zh.heroBadge.includes('Mojing'),
+    'Hero badge must highlight Powered by Mojing in both EN and ZH',
+  );
+  assert.ok(SITE_MESSAGES.en.navMojing.includes('Mojing'));
+  assert.ok(SITE_MESSAGES.zh.navMojing.includes('Mojing'));
+  assert.ok(SITE_MESSAGES.en.archMojingPill.includes('Powered by Mojing'));
+  assert.ok(SITE_MESSAGES.zh.archMojingPill.includes('Mojing'));
+
+  // index.html must cross-link to https://mojing.gpujs.org/ across nav, drawer, architecture, and footer
+  const mojingLinks = indexHtml.match(/data-mojing-link/g) ?? [];
+  assert.ok(
+    mojingLinks.length >= 4,
+    `Expected at least 4 data-mojing-link elements (nav, mobile drawer, architecture, footer), found ${mojingLinks.length}`,
+  );
+  assert.ok(indexHtml.includes('https://mojing.gpujs.org/'));
+
+  // Query parameter ?lang=zh overrides stored/default locale for seamless subdomain arrival
+  const mem = new Map([['gpujs.locale', 'en']]);
+  const i18nFromMojing = createSiteI18n(
+    {
+      getItem: (k) => mem.get(k) ?? null,
+      setItem: (k, v) => mem.set(k, v),
+    },
+    '?lang=zh',
+  );
+  assert.equal(i18nFromMojing.getLocale(), 'zh');
+
+  // Author attribution (dofollow SEO equity: target="_blank" without noreferrer) & 4 animated showcase videos
+  assert.match(
+    indexHtml,
+    /<a[^>]+href="https:\/\/liyang\.me"[^>]+target="_blank"[^>]+rel="noopener"[^>]*>Leon Li<\/a>/,
+    'gpujs website must credit Leon Li with target="_blank" rel="noopener" (no noreferrer)',
+  );
+  assert.ok(
+    !indexHtml.includes('href="https://liyang.me" target="_blank" rel="noreferrer"'),
+    'Leon Li link must not use rel="noreferrer"',
+  );
+  for (const stem of ['hero-pbr', 'hero-wave', 'hero-picking', 'hero-wgsl']) {
+    assert.ok(
+      indexHtml.includes(`./media/${stem}.mp4`),
+      `Showcase section must embed animated video ./media/${stem}.mp4`,
+    );
+  }
+});
+
+test('gpujs website satisfies SEO and GEO structured data requirements (author Leon Li)', () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'apps/website/index.html'), 'utf8');
+  const robotsTxt = fs.readFileSync(path.join(repoRoot, 'apps/website/public/robots.txt'), 'utf8');
+  const llmsTxt = fs.readFileSync(path.join(repoRoot, 'apps/website/public/llms.txt'), 'utf8');
+
+  assert.match(indexHtml, /<link\s+rel="canonical"\s+href="https:\/\/gpujs\.org\/"/);
+  assert.match(indexHtml, /hreflang="en"/);
+  assert.match(indexHtml, /hreflang="zh-CN"/);
+  assert.match(indexHtml, /hreflang="x-default"/);
+  assert.match(indexHtml, /name="author"\s+content="Leon Li"/);
+  assert.match(indexHtml, /property="og:url"\s+content="https:\/\/gpujs\.org\/"/);
+  assert.match(indexHtml, /name="twitter:card"/);
+
+  const ldMatch = indexHtml.match(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ldMatch, 'Missing JSON-LD script in gpujs website index.html');
+  const ld = JSON.parse(ldMatch[1]);
+  assert.ok(Array.isArray(ld['@graph']), 'JSON-LD must contain @graph array');
+  const types = new Set(ld['@graph'].map((node) => node['@type']));
+  for (const requiredType of ['SoftwareSourceCode', 'Organization', 'Person', 'FAQPage']) {
+    assert.ok(types.has(requiredType), `JSON-LD @graph missing ${requiredType}`);
+  }
+  const person = ld['@graph'].find((node) => node['@type'] === 'Person');
+  assert.equal(person.name, 'Leon Li');
+  assert.equal(person.url, 'https://liyang.me');
+
+  assert.ok(robotsTxt.includes('Sitemap: https://gpujs.org/sitemap.xml'));
+  assert.ok(llmsTxt.includes('Leon Li') && llmsTxt.includes('https://liyang.me'));
 });

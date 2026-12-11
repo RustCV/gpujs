@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { dedupeSiteWasmAndInjectPreload } from './site-wasm-opt.mjs';
@@ -43,7 +43,68 @@ cpSync(docsDist, embeddedDocs, { recursive: true });
 writeFileSync(resolve(websiteDist, '.nojekyll'), '');
 writeFileSync(resolve(websiteDist, 'CNAME'), 'gpujs.org\n');
 
-// 5. Inject parallel `<link rel="preload">` for `.wasm` and deduplicate Playground's copy
+// 5. Generate SEO sitemap.xml and GEO llms-full.txt
+const SITE_ORIGIN = 'https://gpujs.org';
+const docsSrcDir = resolve(rootDir, 'apps/docs');
+
+function walkFiles(dir, ext) {
+  const out = [];
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === '.vitepress' || entry.name === 'node_modules') continue;
+      out.push(...walkFiles(full, ext));
+    } else if (entry.name.endsWith(ext)) {
+      out.push(full);
+    }
+  }
+  return out.sort();
+}
+
+const today = new Date().toISOString().slice(0, 10);
+const docsHtmlFiles = walkFiles(embeddedDocs, '.html').filter((f) => basename(f) !== '404.html');
+const sitemapUrls = [
+  { loc: `${SITE_ORIGIN}/`, priority: '1.0' },
+  { loc: `${SITE_ORIGIN}/?lang=zh`, priority: '0.9' },
+  { loc: `${SITE_ORIGIN}/playground/`, priority: '0.9' },
+];
+for (const file of docsHtmlFiles) {
+  const rel = relative(websiteDist, file).split(sep).join('/');
+  const cleanRel = rel.replace(/(^|\/)index\.html$/, '$1');
+  const priority = cleanRel === 'docs/' || cleanRel === 'docs/zh/' ? '0.9' : '0.8';
+  sitemapUrls.push({ loc: `${SITE_ORIGIN}/${cleanRel}`, priority });
+}
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${sitemapUrls
+  .map(
+    (u) => `  <url>
+    <loc>${u.loc}</loc>
+    <lastmod>${today}</lastmod>
+    <priority>${u.priority}</priority>
+  </url>`,
+  )
+  .join('\n')}
+</urlset>
+`;
+writeFileSync(resolve(websiteDist, 'sitemap.xml'), sitemapXml, 'utf8');
+console.log(`[gpujs site] Generated sitemap.xml (${sitemapUrls.length} URLs)`);
+
+const llmsSummary = readFileSync(resolve(websiteDir, 'public/llms.txt'), 'utf8').trim();
+const enDocsMd = walkFiles(docsSrcDir, '.md').filter(
+  (f) => !relative(docsSrcDir, f).split(sep).join('/').startsWith('zh/') && basename(f) !== 'index.md',
+);
+const llmsSections = [llmsSummary];
+for (const file of enDocsMd) {
+  const rel = relative(docsSrcDir, file).split(sep).join('/');
+  const body = readFileSync(file, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '').trim();
+  llmsSections.push(`\n---\nSource: ${SITE_ORIGIN}/docs/${rel.replace(/\.md$/, '.html')}\n\n${body}`);
+}
+writeFileSync(resolve(websiteDist, 'llms-full.txt'), `${llmsSections.join('\n')}\n`, 'utf8');
+console.log(`[gpujs site] Generated llms-full.txt (${enDocsMd.length} EN docs concatenated)`);
+
+// 6. Inject parallel `<link rel="preload">` for `.wasm` and deduplicate Playground's copy
 // so Homepage -> Playground shares 100% browser WASM cache (0 KB repeat download!).
 const opt = dedupeSiteWasmAndInjectPreload(websiteDist);
 if (opt.wasmFile) {

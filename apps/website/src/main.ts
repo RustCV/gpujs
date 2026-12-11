@@ -13,7 +13,10 @@ import {
   resolveInitialSiteLocale,
 } from './site-state.js';
 
-const i18n = createSiteI18n(typeof localStorage !== 'undefined' ? localStorage : null);
+const i18n = createSiteI18n(
+  typeof localStorage !== 'undefined' ? localStorage : null,
+  typeof window !== 'undefined' ? window.location.search : '',
+);
 const carousel = new HeroCarouselState(HERO_SCENES.length);
 const mobileMenu = new MobileMenuState(980);
 
@@ -109,8 +112,8 @@ async function bootstrap() {
     if (isLiveWebGpu) return;
     fallbackVideo.poster = meta.poster;
     fallbackVideo.innerHTML =
-      `<source src="${meta.videoWebm}" type="video/webm" />` +
-      `<source src="${meta.videoMp4}" type="video/mp4" />`;
+      `<source src="${meta.videoMp4}" type="video/mp4" />` +
+      `<source src="${meta.videoWebm}" type="video/webm" />`;
     fallbackVideo.load();
     void fallbackVideo.play().catch(() => {});
   };

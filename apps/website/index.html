@@ -5,15 +5,134 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="gpujs — A modern GPU-driven 3D rendering engine for WebGPU & Native, powered by Rust, wgpu, and a zero-dependency TypeScript SDK."
+      content="gpujs (@gpujs-org/core) — A modern GPU-driven 3D rendering engine for WebGPU & Native, powered by Mojing (Rust + wgpu) with a zero-dependency TypeScript SDK and lazy 24 KB WebGL2 fallback."
     />
+    <meta
+      name="keywords"
+      content="gpujs, @gpujs-org/core, WebGPU 3D engine, WebAssembly 3D, Rust wgpu, Mojing, GPU-driven rendering, Reverse-Z PBR, Compute IBL, 100k instancing, TypeScript 3D SDK"
+    />
+    <meta name="author" content="Leon Li" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#0d1117" />
     <title>gpujs — Modern GPU-Driven 3D Rendering Engine for WebGPU &amp; Native</title>
+
+    <!-- Canonical & Hreflang SEO -->
+    <link rel="canonical" href="https://gpujs.org/" />
+    <link rel="alternate" hreflang="en" href="https://gpujs.org/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://gpujs.org/?lang=zh" />
+    <link rel="alternate" hreflang="x-default" href="https://gpujs.org/" />
+
+    <!-- Favicons -->
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <meta property="og:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine" />
-    <meta property="og:description" content="GPU-driven 3D engine in Rust, wgpu & TypeScript (328.3 KB WASM Brotli, 0 TS runtime deps, isolated lazy WebGL2 fallback)." />
+
+    <!-- OpenGraph & Twitter Cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="gpujs" />
+    <meta property="og:url" content="https://gpujs.org/" />
+    <meta property="og:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine for WebGPU & Native" />
+    <meta
+      property="og:description"
+      content="GPU-driven 3D engine powered by Mojing (Rust + wgpu) & zero-dependency TypeScript SDK (328 KB WASM Brotli, isolated 24 KB lazy WebGL2 fallback)."
+    />
     <meta property="og:image" content="https://gpujs.org/assets/pbr-gltf-helmet.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="gpujs — Modern GPU-Driven 3D Rendering Engine for WebGPU & Native" />
+    <meta
+      name="twitter:description"
+      content="GPU-driven 3D engine powered by Mojing (Rust + wgpu) & zero-dependency TypeScript SDK (328 KB WASM Brotli, isolated 24 KB lazy WebGL2 fallback)."
+    />
+    <meta name="twitter:image" content="https://gpujs.org/assets/pbr-gltf-helmet.png" />
+
+    <!-- GEO Structured Data (JSON-LD: SoftwareSourceCode + Organization + Person + FAQPage) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://gpujs.org/#software",
+            "name": "gpujs",
+            "alternateName": ["@gpujs-org/core", "gpujs.org"],
+            "description": "A modern GPU-driven 3D rendering engine for WebGPU and Native browsers, compiling the Mojing (Rust + wgpu) core to 328 KB Brotli WebAssembly with a zero-dependency TypeScript SDK and an isolated 24 KB lazy WebGL2 fallback.",
+            "url": "https://gpujs.org/",
+            "codeRepository": "https://github.com/mojing-org/gpujs",
+            "programmingLanguage": ["TypeScript", "Rust", "WGSL", "WebAssembly"],
+            "runtimePlatform": ["WebGPU", "WebAssembly", "WebGL2", "Browser"],
+            "softwareVersion": "0.1.1",
+            "license": "https://opensource.org/licenses/MIT",
+            "author": { "@id": "https://liyang.me/#person" },
+            "publisher": { "@id": "https://gpujs.org/#organization" },
+            "isBasedOn": {
+              "@type": "SoftwareSourceCode",
+              "name": "Mojing",
+              "url": "https://mojing.gpujs.org/"
+            },
+            "image": "https://gpujs.org/assets/pbr-gltf-helmet.png",
+            "sameAs": [
+              "https://github.com/mojing-org/gpujs",
+              "https://www.npmjs.com/package/@gpujs-org/core"
+            ]
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://gpujs.org/#organization",
+            "name": "mojing-org",
+            "url": "https://github.com/mojing-org",
+            "logo": "https://gpujs.org/apple-touch-icon.png",
+            "sameAs": [
+              "https://github.com/mojing-org",
+              "https://mojing.gpujs.org/"
+            ]
+          },
+          {
+            "@type": "Person",
+            "@id": "https://liyang.me/#person",
+            "name": "Leon Li",
+            "url": "https://liyang.me"
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://gpujs.org/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is gpujs (@gpujs-org/core)?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "gpujs is a modern WebGPU-first 3D rendering engine for TypeScript and JavaScript. It compiles the pure-Rust Mojing (mojing-core) engine to WebAssembly (~328 KB Brotli) with zero TypeScript runtime dependencies, Reverse-Z PBR, Compute HDR IBL, 100k GPU-culled instancing, dual-track picking, and live custom WGSL shaders."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How is gpujs related to Mojing (《墨经》)?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Mojing (mojing-core) is the shared pure-Rust + wgpu rendering core. Native desktop and headless apps use Mojing directly via crates.io, while gpujs compiles that exact same Rust core to WebAssembly for browsers with a familiar TypeScript API."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does gpujs work on browsers or mobile devices without WebGPU?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. gpujs automatically detects WebGPU availability and, on devices without WebGPU, dynamically lazy-loads a physically isolated ~24 KB WebGL2 fallback backend so WebGPU users pay zero fallback bytes."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does gpujs compare to Three.js for large 3D scenes?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "gpujs is built GPU-driven from day one: 48-byte TRS InstancedPools run WGSL Compute frustum culling into a single draw_indexed_indirect call, Reverse-Z Depth32Float eliminates Z-fighting across 0.05-50,000 unit scenes, and O(1) GPU ID-buffer + SAH BVH picking stays sub-millisecond even at 100k instances."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="stylesheet" href="/src/styles.css" />
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KSWST2VL"></script>
     <script>
@@ -37,6 +156,7 @@
           <a href="#code" data-i18n="navExamples">Code</a>
           <a href="#architecture" data-i18n="navArchitecture">Architecture</a>
           <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
+          <a href="https://mojing.gpujs.org/" data-mojing-link="true" class="nav-mojing-link" data-i18n="navMojing">Mojing (Rust) ↗</a>
         </nav>
         <div class="nav-actions">
           <button
@@ -93,6 +213,7 @@
         <a href="#code" data-i18n="navExamples">Code</a>
         <a href="#architecture" data-i18n="navArchitecture">Architecture</a>
         <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
+        <a href="https://mojing.gpujs.org/" data-mojing-link="true" class="nav-mojing-link" data-i18n="navMojing">Mojing (Rust) ↗</a>
       </div>
       <div class="mobile-nav-actions">
         <a
@@ -144,9 +265,14 @@
       <div class="hero-main">
         <div class="container">
           <div class="hero-copy">
-            <div class="hero-pill" data-i18n="heroBadge">
-              v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli
-            </div>
+            <a
+              href="https://mojing.gpujs.org/"
+              data-mojing-link="true"
+              class="hero-pill"
+              data-i18n="heroBadge"
+            >
+              v0.1.1 · Powered by Mojing (Rust + wgpu) · 328.3 KB WASM Brotli
+            </a>
             <h1>
               <span data-i18n="heroTitleA">GPU-Driven 3D Rendering</span>
               <span class="grad" data-i18n="heroTitleB">Built for WebGPU &amp; Native.</span>
@@ -313,12 +439,19 @@
         </div>
         <div class="grid-2">
           <article class="showcase-card">
-            <img
-              class="showcase-img"
-              src="./assets/pbr-gltf-helmet.png"
-              alt="PBR glTF DamagedHelmet with HDR IBL, PCF shadows, MSAA 4x and Bloom"
-              loading="lazy"
-            />
+            <div class="showcase-media">
+              <span class="showcase-live-badge">60 FPS WebGPU</span>
+              <video
+                class="showcase-img"
+                autoplay
+                loop
+                muted
+                playsinline
+                poster="./assets/pbr-gltf-helmet.png"
+              >
+                <source src="./media/hero-pbr.mp4" type="video/mp4" />
+              </video>
+            </div>
             <div class="showcase-body">
               <h3 data-i18n="showCard1Title">PBR, HDR IBL &amp; glTF 2.0</h3>
               <p data-i18n="showCard1Desc"></p>
@@ -328,12 +461,19 @@
             </div>
           </article>
           <article class="showcase-card">
-            <img
-              class="showcase-img"
-              src="./assets/gpu-culling-100k.png"
-              alt="100k GPU Compute Frustum Culling with Freeze-Frustum inspector"
-              loading="lazy"
-            />
+            <div class="showcase-media">
+              <span class="showcase-live-badge">60 FPS WebGPU</span>
+              <video
+                class="showcase-img"
+                autoplay
+                loop
+                muted
+                playsinline
+                poster="./assets/gpu-culling-100k.png"
+              >
+                <source src="./media/hero-wave.mp4" type="video/mp4" />
+              </video>
+            </div>
             <div class="showcase-body">
               <h3 data-i18n="showCard2Title">100k GPU Compute Culling</h3>
               <p data-i18n="showCard2Desc"></p>
@@ -343,12 +483,19 @@
             </div>
           </article>
           <article class="showcase-card">
-            <img
-              class="showcase-img"
-              src="./assets/dual-picking-100k.png"
-              alt="100k cube GPU ID-buffer picking, marquee select and CPU BVH raycasting"
-              loading="lazy"
-            />
+            <div class="showcase-media">
+              <span class="showcase-live-badge">60 FPS WebGPU</span>
+              <video
+                class="showcase-img"
+                autoplay
+                loop
+                muted
+                playsinline
+                poster="./assets/dual-picking-100k.png"
+              >
+                <source src="./media/hero-picking.mp4" type="video/mp4" />
+              </video>
+            </div>
             <div class="showcase-body">
               <h3 data-i18n="showCard3Title">Dual-Track Picking (100k + BVH)</h3>
               <p data-i18n="showCard3Desc"></p>
@@ -358,12 +505,19 @@
             </div>
           </article>
           <article class="showcase-card">
-            <img
-              class="showcase-img"
-              src="./assets/custom-wgsl-shaders.png"
-              alt="Raw WGSL Fresnel hologram and PBR-Hook wave with displaced soft shadow"
-              loading="lazy"
-            />
+            <div class="showcase-media">
+              <span class="showcase-live-badge">60 FPS WebGPU</span>
+              <video
+                class="showcase-img"
+                autoplay
+                loop
+                muted
+                playsinline
+                poster="./assets/custom-wgsl-shaders.png"
+              >
+                <source src="./media/hero-wgsl.mp4" type="video/mp4" />
+              </video>
+            </div>
             <div class="showcase-body">
               <h3 data-i18n="showCard4Title">Raw WGSL &amp; PBR Hook Shaders</h3>
               <p data-i18n="showCard4Desc"></p>
@@ -483,11 +637,17 @@
             <h3 data-i18n="archStage1">TypeScript SDK</h3>
             <p data-i18n="archStage1Sub"></p>
           </div>
-          <div class="arch-node">
+          <a
+            href="https://mojing.gpujs.org/"
+            data-mojing-link="true"
+            class="arch-node arch-node-mojing"
+          >
             <div class="arch-step">LAYER 02</div>
+            <span class="arch-mojing-pill" data-i18n="archMojingPill">Powered by Mojing (Rust)</span>
             <h3 data-i18n="archStage2">Mojing Core (Rust + wgpu)</h3>
             <p data-i18n="archStage2Sub"></p>
-          </div>
+            <span class="arch-mojing-cta" data-i18n="archMojingCta">Explore Mojing Rust Core →</span>
+          </a>
           <div class="arch-node">
             <div class="arch-step">LAYER 03</div>
             <h3 data-i18n="archStage3">5-Pass HDR Render Graph</h3>
@@ -498,6 +658,19 @@
             <h3 data-i18n="archStage4">WebGPU &amp; Native</h3>
             <p data-i18n="archStage4Sub"></p>
           </div>
+        </div>
+        <div class="arch-rust-callout">
+          <span data-i18n="archRustCallout">
+            Building a native Rust desktop, headless, or embedded 3D app? Use the underlying Mojing core directly via cargo add mojing.
+          </span>
+          <a
+            href="https://mojing.gpujs.org/"
+            data-mojing-link="true"
+            class="btn btn-sm arch-rust-btn"
+            data-i18n="archRustCalloutCta"
+          >
+            Visit mojing.gpujs.org →
+          </a>
         </div>
       </div>
     </section>
@@ -578,9 +751,13 @@
         <div class="footer-links">
           <a href="./docs/" data-docs-path="" data-i18n="navDocs">Docs</a>
           <a href="./playground/" data-i18n="navPlayground">Playground</a>
+          <a href="https://mojing.gpujs.org/" data-mojing-link="true" data-i18n="navMojing">Mojing (Rust) ↗</a>
           <a href="https://github.com/mojing-org/gpujs" target="_blank" rel="noreferrer">GitHub</a>
           <a href="./docs/reference/architecture.html" data-docs-path="reference/architecture.html" data-i18n="navArchitecture">Architecture</a>
-          <span data-i18n="footerLicense">Dual-licensed under MIT OR Apache-2.0</span>
+          <span class="footer-credit">
+            <span data-i18n="footerLicense">Dual-licensed under MIT OR Apache-2.0 · Created by</span>
+            <a href="https://liyang.me" target="_blank" rel="noopener" class="author-link">Leon Li</a>
+          </span>
         </div>
       </div>
     </footer>

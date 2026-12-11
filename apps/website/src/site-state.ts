@@ -44,6 +44,7 @@ const EN_MESSAGES = {
   navExamples: 'Code',
   navArchitecture: 'Architecture',
   navDocs: 'Docs',
+  navMojing: 'Mojing (Rust) ↗',
   navPlayground: 'Playground',
   langToggle: '中文',
   langToggleTitle: '切换为简体中文',
@@ -52,7 +53,7 @@ const EN_MESSAGES = {
   mobileMenuAria: 'Mobile navigation',
 
   // Hero (kept in lockstep with packages/gpujs/package.json version; verified by site-state.test.mjs)
-  heroBadge: 'v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli',
+  heroBadge: 'v0.1.1 · Powered by Mojing (Rust + wgpu) · 328.3 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 3D Rendering',
   heroTitleB: 'Built for WebGPU & Native.',
   heroSubtitle:
@@ -178,6 +179,11 @@ const EN_MESSAGES = {
   archStage1Sub: '0 runtime deps · Command Buffer + Zero-Copy Views',
   archStage2: 'Mojing Core (Rust + wgpu)',
   archStage2Sub: 'Standalone Rust Crate (crates.io/crates/mojing) · SlotMap · SAH BVH · glTF/HDR',
+  archMojingPill: 'Powered by Mojing (Rust)',
+  archMojingCta: 'Explore Mojing Rust Core →',
+  archRustCallout:
+    'Building a native Rust desktop, headless, or embedded 3D app? Use the underlying Mojing core directly via cargo add mojing.',
+  archRustCalloutCta: 'Visit mojing.gpujs.org →',
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: 'Shadow → Compute Cull → MSAA HDR → Karis Bloom → ACES/AgX',
   archStage4: 'WebGPU, Native & Mobile WebGL2',
@@ -219,7 +225,7 @@ const EN_MESSAGES = {
 
   // Footer
   footerTagline: 'Open-source GPU-driven 3D engine in Rust, wgpu & TypeScript.',
-  footerLicense: 'Dual-licensed under MIT OR Apache-2.0',
+  footerLicense: 'Dual-licensed under MIT OR Apache-2.0 · Created by',
 } as const;
 
 export type SiteI18nKey = keyof typeof EN_MESSAGES;
@@ -232,6 +238,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   navExamples: '代码示例',
   navArchitecture: '架构原理',
   navDocs: '文档',
+  navMojing: 'Mojing 墨经 ↗',
   navPlayground: '在线演示台',
   langToggle: 'EN',
   langToggleTitle: 'Switch to English',
@@ -240,7 +247,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   mobileMenuAria: '移动端导航菜单',
 
   // Hero（与 packages/gpujs/package.json 版本号保持强一致，由 site-state.test.mjs 自动校验）
-  heroBadge: 'v0.1.1 · Rust + wgpu · 328.3 KB WASM Brotli',
+  heroBadge: 'v0.1.1 · 由 Mojing（Rust + wgpu）驱动 · 328.3 KB WASM Brotli',
   heroTitleA: 'GPU-Driven 现代 3D 引擎',
   heroTitleB: '原生为 WebGPU 与桌面而生',
   heroSubtitle:
@@ -364,6 +371,11 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
   archStage1Sub: '零运行时依赖 · 批处理 Command Buffer + 零拷贝视图',
   archStage2: 'Mojing 墨经内核（Rust + wgpu）',
   archStage2Sub: '独立 Rust Crate（crates.io/crates/mojing）· SlotMap · SAH BVH · glTF/HDR',
+  archMojingPill: 'Powered by Mojing（Rust 内核）',
+  archMojingCta: '探索 Mojing 墨经引擎 →',
+  archRustCallout:
+    '正在开发 Rust 原生桌面、无头离屏或嵌入式 3D 应用？可直接通过 cargo add mojing 使用独立底层渲染内核。',
+  archRustCalloutCta: '访问 mojing.gpujs.org →',
   archStage3: '5-Pass HDR Render Graph',
   archStage3Sub: '阴影 → Compute 剔除 → MSAA HDR → Karis Bloom → ACES/AgX',
   archStage4: 'WebGPU、桌面原生与移动 WebGL2',
@@ -404,7 +416,7 @@ const ZH_MESSAGES: Record<SiteI18nKey, string> = {
 
   // Footer
   footerTagline: '基于 Rust、wgpu 与 TypeScript 的开源 GPU-Driven 3D 渲染引擎。',
-  footerLicense: 'MIT 或 Apache-2.0 双协议开源',
+  footerLicense: 'MIT 或 Apache-2.0 双协议开源 · 作者',
 };
 
 export const SITE_MESSAGES: Record<SiteLocale, Record<SiteI18nKey, string>> = {
@@ -596,6 +608,10 @@ export function buildDocsUrl(locale: SiteLocale, subPath = ''): string {
   return `${prefix}${clean}`;
 }
 
+export function buildMojingUrl(locale: SiteLocale): string {
+  return `https://mojing.gpujs.org/?lang=${locale === 'zh' ? 'zh' : 'en'}`;
+}
+
 export interface SiteI18nController {
   getLocale(): SiteLocale;
   setLocale(locale: SiteLocale): void;
@@ -605,7 +621,11 @@ export interface SiteI18nController {
   applyToDocument(doc: Document): void;
 }
 
-export function createSiteI18n(storage?: StorageLike | null): SiteI18nController {
+export function createSiteI18n(
+  storage?: StorageLike | null,
+  search = '',
+): SiteI18nController {
+  const queryLang = search ? new URLSearchParams(search).get('lang') : null;
   let saved: string | null = null;
   try {
     saved =
@@ -613,7 +633,14 @@ export function createSiteI18n(storage?: StorageLike | null): SiteI18nController
   } catch {
     saved = null;
   }
-  let locale = resolveInitialSiteLocale(saved);
+  let locale = resolveInitialSiteLocale(queryLang === 'zh' || queryLang === 'en' ? queryLang : saved);
+  if (queryLang === 'zh' || queryLang === 'en') {
+    try {
+      storage?.setItem(SITE_LOCALE_KEY, locale);
+    } catch {
+      // Ignore private-mode storage failures.
+    }
+  }
   const listeners = new Set<(loc: SiteLocale) => void>();
 
   const setLocale = (next: SiteLocale) => {
@@ -663,6 +690,9 @@ export function createSiteI18n(storage?: StorageLike | null): SiteI18nController
       }
       for (const el of doc.querySelectorAll<HTMLAnchorElement>('a[data-docs-path]')) {
         el.href = buildDocsUrl(locale, el.dataset.docsPath ?? '');
+      }
+      for (const el of doc.querySelectorAll<HTMLAnchorElement>('a[data-mojing-link]')) {
+        el.href = buildMojingUrl(locale);
       }
     },
   };

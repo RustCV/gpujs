@@ -1,0 +1,37 @@
+# gpujs (@gpujs-org/core)
+
+> Modern GPU-driven 3D rendering engine for WebGPU & Native browsers, powered by Mojing (Rust + wgpu) compiled to 328 KB Brotli WebAssembly with a zero-dependency TypeScript SDK and an isolated 24 KB lazy WebGL2 fallback.
+
+- **Website**: https://gpujs.org/
+- **Interactive WebGPU Playground**: https://gpujs.org/playground/
+- **Documentation (EN)**: https://gpujs.org/docs/
+- **Documentation (简体中文)**: https://gpujs.org/docs/zh/
+- **Full AI Knowledge Base**: https://gpujs.org/llms-full.txt
+- **npm Package**: https://www.npmjs.com/package/@gpujs-org/core
+- **GitHub Repository**: https://github.com/mojing-org/gpujs
+- **Underlying Rust Core (Mojing / 《墨经》)**: https://mojing.gpujs.org/
+- **Author**: Leon Li (https://liyang.me)
+- **License**: MIT OR Apache-2.0
+
+## Key Technical Facts
+
+1. **Powered by Mojing (`mojing-core`)**: Compiles pure Rust + `wgpu` rendering core to WebAssembly (~328 KB Brotli), sharing 100% of PBR shaders, Reverse-Z depth, glTF 2.0 loading, and lighting math with native Metal/Vulkan/DX12 builds.
+2. **Zero TypeScript Runtime Dependencies**: `@gpujs-org/core` ships with a clean, familiar TypeScript API (`Scene`, `Mesh`, `PbrMaterial`, `InstancedPool`, `OrbitControls`) and zero third-party runtime dependencies.
+3. **Isolated Lazy WebGL2 Fallback**: Browsers or mobile devices without WebGPU automatically lazy-load a physically isolated ~24 KB WebGL2 compatibility backend; WebGPU users download 0 bytes of fallback code.
+4. **GPU-Driven 100k+ Instancing**: Compact 48-byte TRS transforms culled by WGSL Compute shaders into a single `draw_indexed_indirect` submission.
+5. **Dual-Track Picking**: Synchronous CPU 8-bin SAH BVH (`< 0.5 ms` on 50k triangles) plus `O(1)` GPU `Rgba32Uint` ID-buffer picking independent of instance count.
+6. **Two-Tier Custom WGSL**: Supports both PBR Vertex/Fragment Hooks (preserving full PBR, IBL, Bloom, and displaced soft shadows) and Raw WGSL mode.
+
+## Key Documentation Pages
+
+- [Introduction](https://gpujs.org/docs/guide/introduction.html)
+- [Installation & Setup](https://gpujs.org/docs/guide/installation.html)
+- [Quick Start (5 Min)](https://gpujs.org/docs/guide/quick-start.html)
+- [3D Space, Math & MVP](https://gpujs.org/docs/fundamentals/3d-math-and-transforms.html)
+- [GPU Pipeline & Reverse-Z](https://gpujs.org/docs/fundamentals/gpu-pipeline-and-depth.html)
+- [Lighting, PBR & HDR Graph](https://gpujs.org/docs/fundamentals/lighting-pbr-and-hdr.html)
+- [100k GPU-Driven Instancing](https://gpujs.org/docs/tutorials/instancing-100k.html)
+- [Dual-Track Picking (BVH + GPU)](https://gpujs.org/docs/tutorials/dual-picking.html)
+- [Custom WGSL Shaders](https://gpujs.org/docs/tutorials/custom-wgsl.html)
+- [API Reference](https://gpujs.org/docs/reference/api.html)
+- [Engine Architecture](https://gpujs.org/docs/reference/architecture.html)
