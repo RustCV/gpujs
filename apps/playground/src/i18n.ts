@@ -34,6 +34,8 @@ const ZH_MESSAGES = {
   demoBenchmark: 'Demo 3：Three.js 同场性能对比',
   demoPicking: 'Demo 4：双轨拾取（10 万 GPU + BVH）',
   demoCustomWgsl: 'Demo 5：自定义 WGSL（Raw + PBR 钩子）',
+  demoShadowsBloom: 'Demo 6：Reverse-Z 软阴影、Bloom 与 ACES/AgX',
+  demoOffscreenPng: 'Demo 7：离屏 PBR 工作室与高清 PNG 导出',
   demoHierarchy: 'Demo 0：Reverse-Z 场景层级',
 
   // Demo 1
@@ -98,6 +100,16 @@ const ZH_MESSAGES = {
   shaderDiagValidating: '正在 WebGPU 校验作用域内编译故意损坏的 WGSL...',
   shaderDiagUnexpectedPass: '意外通过了编译（未触发预期错误）',
 
+  // Demo 6 & Demo 7
+  labelOrbitOrbs: '发光球环绕动画',
+  sbHint: '拖动下方色调映射（ACES / AgX）与 HDR Bloom 滑块，实时对比高光过渡与软阴影。',
+  labelExportRes: '导出分辨率',
+  resViewport: '当前视口尺寸',
+  labelTurntable: '光环自动旋转',
+  btnExportPng: '导出高清 PNG',
+  pngExportDefault: '点击「导出高清 PNG」直接从 GPU 帧缓冲捕获并下载无损 PNG 图像。',
+  pngExportSaved: '已导出 PNG：',
+
   // Post-processing
   labelMsaa: 'MSAA 抗锯齿',
   msaa4: '4x MSAA',
@@ -116,6 +128,8 @@ const ZH_MESSAGES = {
   hintInstancing: '100,000 个动态 PBR 立方体仅需 1 次间接绘制；勾选「冻结剔除视锥」可观察 GPU 视锥剔除效果。',
   hintPicking: '拖拽旋转视角，左键点击执行 O(1) GPU 拾取，Shift+拖拽执行框选，或开启 BVH 悬停法线。',
   hintCustomWgsl: '拖拽旋转视角。左侧为 Raw WGSL 菲涅尔全息球，右侧为 PBR 钩子波浪与同步形变软阴影。',
+  hintShadowsBloom: '拖拽旋转视角。双 HDR 发光球环绕投射 Reverse-Z PCF 软阴影、4x MSAA 与 6 级 Karis Bloom。',
+  hintOffscreenPng: '拖拽调整构图，点击「导出高清 PNG」一键捕获并下载当前 GPU 渲染帧。',
   hintHierarchy: 'Reverse-Z 层级变换演示（0.05..50,000 超大景深范围）。',
 
   // Error banner & backend badge
@@ -149,6 +163,8 @@ const EN_MESSAGES: Record<I18nKey, string> = {
   demoBenchmark: 'Demo 3: Fair Three.js Benchmark',
   demoPicking: 'Demo 4: Dual Picking (100k GPU + BVH)',
   demoCustomWgsl: 'Demo 5: Custom WGSL (Raw + PBR Hook)',
+  demoShadowsBloom: 'Demo 6: Reverse-Z Shadows, Bloom & ACES/AgX',
+  demoOffscreenPng: 'Demo 7: Offscreen Studio & PNG Export',
   demoHierarchy: 'Demo 0: Reverse-Z Hierarchy',
 
   // Demo 1
@@ -213,6 +229,16 @@ const EN_MESSAGES: Record<I18nKey, string> = {
   shaderDiagValidating: 'Validating intentionally broken WGSL inside WebGPU error scope...',
   shaderDiagUnexpectedPass: 'Unexpectedly compiled without error',
 
+  // Demo 6 & Demo 7
+  labelOrbitOrbs: 'Orbit Emissive Orbs',
+  sbHint: 'Adjust Tone Mapping (ACES / AgX) and HDR Bloom sliders below to inspect highlight roll-off.',
+  labelExportRes: 'Export Resolution',
+  resViewport: 'Current Viewport',
+  labelTurntable: 'Rotate Accent Rings',
+  btnExportPng: 'Export PNG Frame',
+  pngExportDefault: 'Click Export PNG Frame to capture a crisp RGBA8 PNG directly from the GPU framebuffer.',
+  pngExportSaved: 'Exported PNG: ',
+
   // Post-processing
   labelMsaa: 'MSAA',
   msaa4: '4x MSAA',
@@ -234,6 +260,10 @@ const EN_MESSAGES: Record<I18nKey, string> = {
     'Drag to orbit, Click to O(1) GPU pick(), Shift+Drag for marquee pickRect(), or toggle BVH hover.',
   hintCustomWgsl:
     'Drag to orbit. Raw WGSL Fresnel hologram (left) + PBR-Hook wave with displaced shadow (right).',
+  hintShadowsBloom:
+    'Drag to orbit. Orbiting HDR emissive orbs with Reverse-Z PCF soft shadows, 4x MSAA, and 6-level Karis Bloom.',
+  hintOffscreenPng:
+    'Orbit to frame the brushed-gold studio, then click Export PNG Frame to download a GPU-rendered PNG.',
   hintHierarchy: 'Reverse-Z hierarchy demo (0.05..50,000 depth range).',
 
   // Error banner & backend badge

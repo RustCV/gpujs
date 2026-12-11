@@ -45,7 +45,9 @@ import {
 } from './demos/benchmark-store.js';
 import { createCustomWgslDemo } from './demos/custom-wgsl-demo.js';
 import { createInstancing100kDemo } from './demos/instancing-100k.js';
+import { createOffscreenPngDemo } from './demos/offscreen-png-demo.js';
 import { createPickingDemo } from './demos/picking-demo.js';
+import { createShadowsBloomDemo } from './demos/shadows-bloom-demo.js';
 import { type BenchmarkEngineMode, ThreeBenchmarkRunner } from './demos/three-benchmark.js';
 import {
   HudCollapseState,
@@ -150,7 +152,16 @@ async function bootstrap() {
   const secBench = document.getElementById('sec-benchmark')!;
   const secPicking = document.getElementById('sec-picking')!;
   const secCustomWgsl = document.getElementById('sec-custom-wgsl')!;
+  const secShadowsBloom = document.getElementById('sec-shadows-bloom')!;
+  const secOffscreenPng = document.getElementById('sec-offscreen-png')!;
   const secPost = document.getElementById('sec-post')!;
+
+  const toggleSbShadows = document.getElementById('toggle-sb-shadows') as HTMLInputElement;
+  const toggleSbOrbit = document.getElementById('toggle-sb-orbit') as HTMLInputElement;
+  const pngResSelect = document.getElementById('png-res-select') as HTMLSelectElement;
+  const togglePngSpin = document.getElementById('toggle-png-spin') as HTMLInputElement;
+  const btnExportPng = document.getElementById('btn-export-png') as HTMLButtonElement;
+  const pngExportStatus = document.getElementById('png-export-status')!;
 
   const toggleBvh = document.getElementById('toggle-bvh') as HTMLInputElement;
   const btnClearPick = document.getElementById('btn-clear-pick') as HTMLButtonElement;
@@ -333,6 +344,11 @@ async function bootstrap() {
 
   // --- Demo 5: Dual-Mode Custom WGSL (Raw Hologram + PBR Hook Animated Wave) ---
   const customWgslDemo = await createCustomWgslDemo(renderer, gpuCanvas, initialAspect, i18n);
+
+  // --- Demo 6 & Demo 7: Reverse-Z Shadows/Bloom & Offscreen Studio PNG Export ---
+  const shadowsBloomDemo = createShadowsBloomDemo(gpuCanvas);
+  const offscreenPngDemo = createOffscreenPngDemo(gpuCanvas);
+  let pendingPngExport = false;
 
   let threeRunner: ThreeBenchmarkRunner | null = null;
   let activeBenchEngine: BenchmarkEngineMode = 'gpujs';
@@ -629,12 +645,16 @@ async function bootstrap() {
     secBench.classList.toggle('active', demo === 'benchmark');
     secPicking.classList.toggle('active', demo === 'picking');
     secCustomWgsl.classList.toggle('active', demo === 'custom-wgsl');
+    secShadowsBloom.classList.toggle('active', demo === 'shadows-bloom');
+    secOffscreenPng.classList.toggle('active', demo === 'offscreen-png');
     benchBoard.classList.toggle('active', demo === 'benchmark');
     secPost.classList.toggle('bench-locked', demo === 'benchmark');
 
     pbrControls.enabled = demo === 'pbr';
     pickingDemo.setActive(demo === 'picking');
     customWgslDemo.setActive(demo === 'custom-wgsl');
+    shadowsBloomDemo.setActive(demo === 'shadows-bloom');
+    offscreenPngDemo.setActive(demo === 'offscreen-png');
 
     if (demo !== 'benchmark') {
       cancelAutoRun();
@@ -657,6 +677,12 @@ async function bootstrap() {
     } else if (demo === 'custom-wgsl') {
       instancingDemo.setFreezeFrustum(false);
       statusHint.textContent = i18n.t('hintCustomWgsl');
+    } else if (demo === 'shadows-bloom') {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent = i18n.t('hintShadowsBloom');
+    } else if (demo === 'offscreen-png') {
+      instancingDemo.setFreezeFrustum(false);
+      statusHint.textContent = i18n.t('hintOffscreenPng');
     } else if (demo === 'pbr') {
       instancingDemo.setFreezeFrustum(false);
       statusHint.textContent = i18n.t('hintPbr');
@@ -675,6 +701,8 @@ async function bootstrap() {
     if (demo === 'instancing') statusHint.textContent = i18n.t('hintInstancing');
     else if (demo === 'picking') statusHint.textContent = i18n.t('hintPicking');
     else if (demo === 'custom-wgsl') statusHint.textContent = i18n.t('hintCustomWgsl');
+    else if (demo === 'shadows-bloom') statusHint.textContent = i18n.t('hintShadowsBloom');
+    else if (demo === 'offscreen-png') statusHint.textContent = i18n.t('hintOffscreenPng');
     else if (demo === 'pbr') statusHint.textContent = i18n.t('hintPbr');
     else if (demo === 'hierarchy') statusHint.textContent = i18n.t('hintHierarchy');
     else if (demo === 'benchmark') {
@@ -722,6 +750,18 @@ async function bootstrap() {
   btnBrokenWgsl.addEventListener('click', async () => {
     shaderDiag.textContent = i18n.t('shaderDiagValidating');
     shaderDiag.textContent = await customWgslDemo.testBrokenShaderError();
+  });
+  toggleSbShadows.addEventListener('change', () => {
+    shadowsBloomDemo.setShadowsEnabled(toggleSbShadows.checked);
+  });
+  toggleSbOrbit.addEventListener('change', () => {
+    shadowsBloomDemo.setOrbitAnimated(toggleSbOrbit.checked);
+  });
+  togglePngSpin.addEventListener('change', () => {
+    offscreenPngDemo.setTurntable(togglePngSpin.checked);
+  });
+  btnExportPng.addEventListener('click', () => {
+    pendingPngExport = true;
   });
 
   demoSelect.addEventListener('change', syncDemoSections);
@@ -872,7 +912,16 @@ async function bootstrap() {
   const initialDemo = urlParams.get('demo');
   if (
     initialDemo &&
-    ['pbr', 'instancing', 'benchmark', 'picking', 'custom-wgsl', 'hierarchy'].includes(initialDemo)
+    [
+      'pbr',
+      'instancing',
+      'benchmark',
+      'picking',
+      'custom-wgsl',
+      'shadows-bloom',
+      'offscreen-png',
+      'hierarchy',
+    ].includes(initialDemo)
   ) {
     demoSelect.value = initialDemo;
     syncDemoSections();
@@ -968,6 +1017,45 @@ async function bootstrap() {
     } else if (demo === 'custom-wgsl') {
       customWgslDemo.update(dt, elapsed);
       renderer.render(customWgslDemo.scene, customWgslDemo.camera);
+    } else if (demo === 'shadows-bloom') {
+      shadowsBloomDemo.update(dt, elapsed);
+      renderer.render(shadowsBloomDemo.scene, shadowsBloomDemo.camera);
+    } else if (demo === 'offscreen-png') {
+      offscreenPngDemo.update(dt, elapsed);
+      renderer.render(offscreenPngDemo.scene, offscreenPngDemo.camera);
+      if (pendingPngExport) {
+        pendingPngExport = false;
+        const resVal = pngResSelect.value;
+        let outW = gpuCanvas.width;
+        let outH = gpuCanvas.height;
+        if (resVal === '1280x720') {
+          outW = 1280;
+          outH = 720;
+        } else if (resVal === '1920x1080') {
+          outW = 1920;
+          outH = 1080;
+        }
+        const snap = document.createElement('canvas');
+        snap.width = outW;
+        snap.height = outH;
+        const ctx2d = snap.getContext('2d');
+        if (ctx2d) {
+          ctx2d.drawImage(gpuCanvas, 0, 0, outW, outH);
+          snap.toBlob((blob) => {
+            if (!blob) return;
+            const filename = `mojing-render-${outW}x${outH}.png`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            pngExportStatus.textContent = `${i18n.t('pngExportSaved')}${filename} (${(blob.size / 1024).toFixed(1)} KB)`;
+          }, 'image/png');
+        }
+      }
     } else if (demo === 'pbr') {
       pbrScene.environmentRotation = elapsed * 0.18;
       if (loadedModel) loadedModel.rotation.y = elapsed * 0.55;

@@ -328,6 +328,8 @@
             <option value="benchmark" data-i18n="demoBenchmark">Demo 3: Fair Three.js Benchmark</option>
             <option value="picking" data-i18n="demoPicking">Demo 4: Dual Picking (100k GPU + BVH)</option>
             <option value="custom-wgsl" data-i18n="demoCustomWgsl">Demo 5: Custom WGSL (Raw + PBR Hook)</option>
+            <option value="shadows-bloom" data-i18n="demoShadowsBloom">Demo 6: Reverse-Z Shadows, Bloom &amp; ACES/AgX</option>
+            <option value="offscreen-png" data-i18n="demoOffscreenPng">Demo 7: Offscreen Studio &amp; PNG Export</option>
             <option value="hierarchy" data-i18n="demoHierarchy">Demo 0: Reverse-Z Hierarchy</option>
           </select>
         </label>
@@ -448,6 +450,43 @@
           <button id="btn-broken-wgsl" data-i18n="btnBrokenWgsl">Test Broken WGSL (Error Recovery)</button>
         </div>
         <div id="shader-diag" data-i18n="shaderDiagDefault">Raw WGSL Hologram (left) + PBR-Hook Wave &amp; Displaced Shadow (right).</div>
+      </div>
+
+      <!-- Demo 6 Controls: Reverse-Z Shadows, Bloom & ACES/AgX -->
+      <div class="section" id="sec-shadows-bloom">
+        <label>
+          <span data-i18n="labelShadows">PCF Soft Shadows</span>
+          <input type="checkbox" id="toggle-sb-shadows" checked />
+        </label>
+        <label>
+          <span data-i18n="labelOrbitOrbs">Orbit Emissive Orbs</span>
+          <input type="checkbox" id="toggle-sb-orbit" checked />
+        </label>
+        <div class="hint" data-i18n="sbHint">
+          Adjust Tone Mapping (ACES / AgX) and HDR Bloom sliders below to inspect highlight roll-off.
+        </div>
+      </div>
+
+      <!-- Demo 7 Controls: Offscreen Studio & PNG Export -->
+      <div class="section" id="sec-offscreen-png">
+        <label>
+          <span data-i18n="labelExportRes">Export Resolution</span>
+          <select id="png-res-select">
+            <option value="viewport" selected data-i18n="resViewport">Current Viewport</option>
+            <option value="1280x720">1280 × 720 (HD)</option>
+            <option value="1920x1080">1920 × 1080 (Full HD)</option>
+          </select>
+        </label>
+        <label>
+          <span data-i18n="labelTurntable">Rotate Accent Rings</span>
+          <input type="checkbox" id="toggle-png-spin" checked />
+        </label>
+        <div class="btn-row">
+          <button id="btn-export-png" class="primary" data-i18n="btnExportPng">Export PNG Frame</button>
+        </div>
+        <div id="png-export-status" class="hint" data-i18n="pngExportDefault">
+          Click Export PNG Frame to capture a crisp RGBA8 PNG directly from the GPU framebuffer.
+        </div>
       </div>
 
       <!-- Global HDR Render Graph & Post-Processing Controls -->
